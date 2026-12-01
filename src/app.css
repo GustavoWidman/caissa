@@ -33,8 +33,10 @@
 	--selected: light-dark(#ffffff, #4f4d49);
 	--thumb: #ffffff;
 	--scrim: rgb(0 0 0 / 0.5);
-	--clock-active: #e9e7e2;
-	--on-clock-active: #1b1a18;
+	/* A running clock is the high-contrast one: light on the dark theme, dark on the light. */
+	--clock-active: light-dark(#2e2d2a, #e9e7e2);
+	--on-clock-active: light-dark(#f1efea, #1b1a18);
+	--clock-low: light-dark(#ee6b60, #c4473d);
 	--eval-white: #f1efea;
 	--eval-black: #3a3835;
 	--on-eval-white: #2a2826;
@@ -44,7 +46,7 @@
 
 	/*
 	 * Board marks, painted as background images on chessground squares so they stack with the
-	 * highlight colour, and the volume track. The app's only gradients.
+	 * highlight colour. With the range track below, the app's only gradients.
 	 */
 	--mark-check: radial-gradient(
 		circle,
@@ -66,11 +68,6 @@
 		-45deg,
 		rgb(226 56 48 / 0.4) 0 calc(12.5cqw * 0.07),
 		transparent 0 calc(12.5cqw * 0.16)
-	);
-	--volume-track: linear-gradient(
-		to right,
-		var(--primary) var(--fill, 0%),
-		var(--track) var(--fill, 0%)
 	);
 
 	--font:
@@ -233,6 +230,15 @@ button {
 	overflow: hidden;
 	clip-path: inset(50%);
 	white-space: nowrap;
+}
+
+/* WebKit has no progress part, so a range input fills up to --fill, set on the input. */
+input[type='range']::-webkit-slider-runnable-track {
+	background: linear-gradient(
+		to right,
+		var(--primary) var(--fill, 0%),
+		var(--track) var(--fill, 0%)
+	);
 }
 
 .card {
