@@ -1,13 +1,25 @@
-import { opposite, parseSquare } from 'chessops/util';
-import { attackersOf } from '#lib/chess/material.ts';
-import { hangingPieces, sacrificeOf } from '#lib/chess/motifs.ts';
-import { play, positionOf, sanOf, turnOf } from '#lib/chess/position.ts';
+import { opposite } from 'chessops/util';
+import { hangingPieces, materialAlongPv, sacrificeOf } from '#lib/chess/motifs.ts';
+import { play, sanOf, turnOf } from '#lib/chess/position.ts';
 import type { Color, EngineLine, Evaluation, Fen, Uci } from '#lib/chess/types.ts';
 import type { MoveClass, MoveJudgement } from '#lib/review/index.ts';
 import { pointsFor } from '#lib/review/points.ts';
-import { ideaOf, ideaSentence, type Idea } from './ideas.ts';
+import { purposeOf, purposeSentence, type Threat } from './better.ts';
+import {
+	ideaName,
+	ideaOf,
+	ideaReason,
+	ideaSentence,
+	ideaTarget,
+	lineRun,
+	lineSentence,
+	mateLine,
+	outcomeOf,
+	spoils,
+	type Idea
+} from './ideas.ts';
 import type { CoachBrush, CoachNote, CoachShape, CoachTone, ExplainArgs } from './index.ts';
-import { arrow, capitalize, outlook, pieceName, sanLine, sideName } from './words.ts';
+import { arrow, capitalize, numberedLine, outlook, pieceName, sideName } from './words.ts';
 
 const LABEL: Readonly<Record<MoveClass, string>> = {
 	brilliant: 'Brilliant',
@@ -36,6 +48,8 @@ const TONE: Readonly<Record<MoveClass, CoachTone>> = {
 	mistake: 'alarm',
 	blunder: 'alarm'
 };
+
+const MAX_SENTENCES = 3;
 
 interface Move {
 	readonly fenBefore: Fen;
@@ -77,7 +91,7 @@ export function explainMove(args: ExplainArgs): CoachNote {
 	return {
 		tone: TONE[cls],
 		headline: reason ? `${LABEL[cls]}. ${reason}` : `${LABEL[cls]}.`,
-		body: body.filter(Boolean).join(' '),
+		body: body.filter(Boolean).slice(0, MAX_SENTENCES).join(' '),
 		shapes
 	};
 }
@@ -85,7 +99,7 @@ export function explainMove(args: ExplainArgs): CoachNote {
 const EXPLAIN: Readonly<Record<MoveClass, (move: Move) => Explanation>> = {
 	brilliant: explainSacrifice,
 	great: explainOnlyMove,
-	best: (move) => ({ reason: '', body: [pointOf(move)], shapes: [] }),
+	best: (move) => ({ reason: '', body: pointOf(move), shapes: [] }),
 	excellent: (move) => explainAlmost(move, 'a little more precise'),
 	good: (move) => explainAlmost(move, 'more precise'),
 	book: () => ({ reason: '', body: [], shapes: [] }),
@@ -118,12 +132,20 @@ function standing(move: Move, line: EngineLine): string {
 	return 'This puts up the most resistance.';
 }
 
-function pointOf(move: Move): string {
+/** What the line does, why it works and how it runs. */
+function story(fen: Fen, line: EngineLine, idea: Idea, student: Color): [string, string, string] {
+	return [
+		ideaSentence(fen, line, idea, student),
+		ideaReason(idea, student),
+		lineSentence(fen, line, student)
+	];
+}
+
+function pointOf(move: Move): string[] {
 	const line = playedLine(move);
 	const idea = ideaOf(move.fenBefore, line);
-	return idea.kind === 'quiet'
-		? standing(move, line)
-		: ideaSentence(move.fenBefore, line, idea, move.student);
+	if (idea.kind === 'quiet') return [standing(move, line)];
+	return story(move.fenBefore, line, idea, move.student);
 }
 
 function explainSacrifice(move: Move): Explanation {
@@ -131,28 +153,53 @@ function explainSacrifice(move: Move): Explanation {
 	const side = sideName(move.mover, move.student);
 	const reason = offered ? `${side} ${move.yours ? 'offer' : 'offers'} the ${offered.role}.` : '';
 	const line = playedLine(move);
-	const moves = sanLine(move.fenBefore, line.pv, 5);
-	const mates = line.score.kind === 'mate' && line.score.winner === move.mover;
-	const body = mates ? `It forces mate: ${moves}.` : `The main line runs ${moves}.`;
-	return { reason, body: [body, mates ? '' : standing(move, line)], shapes: [] };
+	const mating = mateLine(move.fenBefore, line);
+	if (mating && line.score.kind === 'mate' && line.score.winner === move.mover)
+		return { reason, body: [`It forces mate: ${mating}.`], shapes: [] };
+	const idea = ideaOf(move.fenBefore, line);
+	if (idea.kind !== 'quiet' && idea.kind !== 'material')
+		return { reason, body: story(move.fenBefore, line, idea, move.student), shapes: [] };
+	const moves = numberedLine(move.fenBefore, line.pv, 5);
+	return { reason, body: [`The main line runs ${moves}.`, standing(move, line)], shapes: [] };
 }
 
 function explainOnlyMove(move: Move): Explanation {
 	const others = move.before.lines.filter((line) => line.pv[0] !== move.uci);
 	const second = Math.max(...others.map((line) => pointsFor(line.score, move.mover)));
-	const rest = second < 0.3 ? 'Every other move loses.' : 'Other moves were clearly worse.';
-	return { reason: 'It was the only good move.', body: [pointOf(move), rest], shapes: [] };
+	const loses = second < 0.3 ? 'Every other move loses.' : 'Other moves were clearly worse.';
+	const line = playedLine(move);
+	const idea = ideaOf(move.fenBefore, line);
+	if (idea.kind === 'quiet')
+		return {
+			reason: 'It was the only good move.',
+			body: [standing(move, line), loses],
+			shapes: []
+		};
+	const [sentence, ...rest] = story(move.fenBefore, line, idea, move.student);
+	return { reason: sentence!, body: [...rest, alone(move, others, idea) ?? loses], shapes: [] };
+}
+
+/** Says the move's win is the only one, when the engine's other lines bear that out. */
+function alone(move: Move, others: readonly EngineLine[], idea: Idea): string | undefined {
+	if (idea.kind === 'mate') {
+		const mates = others.some((l) => l.score.kind === 'mate' && l.score.winner === move.mover);
+		return mates ? undefined : 'Nothing else forces mate.';
+	}
+	const wins = others.some((l) => materialAlongPv(move.fenBefore, l.pv).gain >= 1);
+	return wins ? undefined : 'Nothing else wins material here.';
 }
 
 function explainAlmost(move: Move, precise: string): Explanation {
-	if (!move.better) return { reason: '', body: [pointOf(move)], shapes: [] };
+	const better = move.better;
+	if (!better) return { reason: '', body: pointOf(move), shapes: [] };
+	const idea = ideaOf(move.fenBefore, better);
+	const point = sameIdea(move)
+		? []
+		: [betterPoint(move, undefined), idea.kind === 'quiet' ? '' : ideaReason(idea, move.student)];
 	return {
 		reason: '',
-		body: [
-			`${sanOf(move.fenBefore, move.better.pv[0]!)} was ${precise}.`,
-			sameIdea(move) ? '' : betterPoint(move, '')
-		],
-		shapes: [arrow(move.better.pv[0]!, 'best')]
+		body: [`${sanOf(move.fenBefore, better.pv[0]!)} was ${precise}.`, ...point],
+		shapes: [arrow(better.pv[0]!, 'best')]
 	};
 }
 
@@ -162,11 +209,31 @@ function sameIdea(move: Move): boolean {
 	);
 }
 
-function betterPoint(move: Move, lead: string): string {
+/** What the better move does: what it wins, or its purpose, or nothing the board shows. */
+function betterPoint(move: Move, threat: Threat | undefined): string {
 	if (!move.better) return '';
+	const uci = move.better.pv[0]!;
 	const idea = ideaOf(move.fenBefore, move.better);
-	if (idea.kind === 'quiet') return '';
-	return lead + ideaSentence(move.fenBefore, move.better, idea, move.student);
+	if (idea.kind !== 'quiet') return ideaSentence(move.fenBefore, move.better, idea, move.student);
+	const purpose = purposeOf(move.fenBefore, uci, threat);
+	return purpose ? purposeSentence(move.fenBefore, uci, purpose, move.student) : '';
+}
+
+function betterMove(move: Move, threat: Threat | undefined): string {
+	if (!move.better) return '';
+	const point = betterPoint(move, threat);
+	if (point) return point;
+	const san = sanOf(move.fenBefore, move.better.pv[0]!);
+	const keeps = outlook(pointsFor(move.better.score, move.mover));
+	return keeps ? `${san} was better and keeps ${keeps}.` : `${san} held out better.`;
+}
+
+function instead(move: Move, threat: Threat | undefined): string {
+	if (!move.yours || !move.better) return '';
+	const idea = ideaOf(move.fenBefore, move.better);
+	if (idea.kind !== 'quiet')
+		return `Instead, ${ideaSentence(move.fenBefore, move.better, idea, move.student)}`;
+	return betterMove(move, threat);
 }
 
 type Fault = (move: Move) => Explanation | undefined;
@@ -179,122 +246,165 @@ function explainError(move: Move, faults: readonly Fault[]): Explanation {
 	const shapes: CoachShape[] = [arrow(move.uci, 'played')];
 	if (move.yours && move.better) shapes.push(arrow(move.better.pv[0]!, 'best'));
 	if (found) return { ...found, shapes: [...shapes, ...found.shapes] };
-	return { reason: '', body: [betterMove(move)], shapes };
-}
-
-function betterMove(move: Move): string {
-	if (!move.better) return '';
-	const san = sanOf(move.fenBefore, move.better.pv[0]!);
-	const keeps = outlook(pointsFor(move.better.score, move.mover));
-	return keeps ? `${san} was better and keeps ${keeps}.` : `${san} held out better.`;
-}
-
-function instead(move: Move): string {
-	if (!move.yours) return '';
-	return betterPoint(move, 'Instead, ') || betterMove(move);
+	return { reason: '', body: [betterMove(move, undefined)], shapes };
 }
 
 const answer = (move: Move): CoachBrush => (move.yours ? 'threat' : 'best');
 
 const allowsMate: Fault = (move) => {
 	const { reply, after } = move;
-	const opponent = opposite(move.mover);
-	if (!reply?.pv[0] || after.score.kind !== 'mate' || after.score.winner !== opponent)
+	const opponent = capitalize(opposite(move.mover));
+	if (!reply?.pv[0] || after.score.kind !== 'mate' || after.score.winner === move.mover)
 		return undefined;
 	const replySan = sanOf(move.fenAfter, reply.pv[0]);
+	const idea = ideaOf(move.fenAfter, reply);
+	const where = idea.kind === 'mate' && idea.backRank ? ' on the back rank' : '';
 	const n = after.score.moves;
+	const mating = mateLine(move.fenAfter, reply);
 	const reason = move.yours ? 'This allows mate.' : `${capitalize(move.mover)} allows mate.`;
 	const body = move.yours
 		? n <= 1
-			? `${capitalize(opponent)} mates with ${replySan}.`
-			: `${capitalize(opponent)} can force mate in ${n}, starting with ${replySan}.`
+			? `${opponent} mates${where} with ${replySan}.`
+			: mating
+				? `${opponent} forces mate${where}: ${mating}.`
+				: `${opponent} can force mate in ${n}, starting with ${replySan}.`
 		: n <= 1
 			? `Can you find it? ${replySan} is mate.`
 			: `Can you find it? ${replySan} starts a mate in ${n}.`;
-	return { reason, body: [body, instead(move)], shapes: [arrow(reply.pv[0], answer(move))] };
+	const threat = { fen: move.fenAfter, uci: reply.pv[0], idea };
+	return {
+		reason,
+		body: [body, instead(move, threat)],
+		shapes: [arrow(reply.pv[0], answer(move))]
+	};
 };
 
 const missedMate: Fault = (move) => {
 	const best = move.better;
 	if (!best || best.score.kind !== 'mate' || best.score.winner !== move.mover) return undefined;
-	const idea: Idea = { kind: 'mate', moves: best.score.moves };
-	const side = sideName(move.mover, move.student);
+	const idea = ideaOf(move.fenBefore, best);
+	const mating = mateLine(move.fenBefore, best);
 	return {
-		reason: `${side} missed mate.`,
-		body: [ideaSentence(move.fenBefore, best, idea, move.student)],
+		reason: `${sideName(move.mover, move.student)} missed mate.`,
+		body: [
+			ideaSentence(move.fenBefore, best, idea, move.student),
+			mating ? `The line runs ${mating}.` : ''
+		],
 		shapes: []
 	};
 };
 
-const leftHanging: Fault = (move) => {
-	const replyUci = move.reply?.pv[0];
-	const loose = hangingPieces(move.fenAfter, move.mover).find(
-		(hanging) => !replyUci || hanging.capture === replyUci
-	);
-	if (!loose) return undefined;
-	const { piece, capture } = loose;
-	const captureSan = sanOf(move.fenAfter, capture);
-	const shapes = [arrow(capture, answer(move))];
-	if (!move.yours)
+/** The other side's best answer: the engine's, or the capture of a piece left loose. */
+function replyLine(move: Move): EngineLine | undefined {
+	if (move.reply?.pv[0]) return move.reply;
+	const loose = hangingPieces(move.fenAfter, move.mover)[0];
+	return loose && { score: move.after.score, pv: [loose.capture], depth: move.after.depth };
+}
+
+/** Ideas that win a piece without a named pattern: the headline names the piece instead. */
+const PLAIN_WIN: ReadonlySet<Idea['kind']> = new Set(['capture', 'material']);
+
+const allowsWin: Fault = (move) => {
+	const reply = replyLine(move);
+	if (!reply) return undefined;
+	const { fenBefore, fenAfter, student } = move;
+	const idea = ideaOf(fenAfter, reply, { fen: fenBefore, uci: move.uci });
+	if (idea.kind === 'quiet' || idea.kind === 'mate') return undefined;
+	const first = reply.pv[0]!;
+	const san = sanOf(fenAfter, first);
+	const shapes = [arrow(first, answer(move))];
+	const why = ideaReason(idea, student);
+	const whole = { ...reply, pv: [move.uci, ...reply.pv] };
+	const view = { side: opposite(move.mover), lead: 1 };
+	const line = lineSentence(fenBefore, whole, student, view);
+	const won = spoils(outcomeOf(fenBefore, whole, view));
+	const loose = idea.kind === 'capture' && idea.reason?.kind === 'undefended';
+	if (!move.yours) {
+		const mover = capitalize(move.mover);
+		const name = ideaName(idea);
+		const target = ideaTarget(fenAfter, reply, idea);
+		if (loose)
+			return {
+				reason: `${mover} just left the ${idea.target.role} on ${idea.target.square} loose.`,
+				body: [`Can you punish it? ${san} wins it.`, line],
+				shapes
+			};
 		return {
-			reason: `${capitalize(move.mover)} just left the ${piece.role} on ${piece.square} loose.`,
-			body: [`Can you punish it? ${captureSan} wins it.`],
+			reason:
+				name && !PLAIN_WIN.has(idea.kind)
+					? `${mover} allows ${name}.`
+					: `${mover} lets you win ${target ? pieceName(target, student) : won}.`,
+			body: [`Can you find it? ${ideaSentence(fenAfter, reply, idea, student)}`, why, line],
 			shapes
 		};
-	const defended = attackersOf(
-		positionOf(move.fenAfter).board,
-		parseSquare(piece.square),
-		piece.color
-	).nonEmpty();
-	const name = capitalize(pieceName(piece, move.student));
-	return {
-		reason: defended ? `${name} can be won.` : `${name} is undefended.`,
-		body: [`${capitalize(opposite(move.mover))} takes it with ${captureSan}.`, instead(move)],
-		shapes
-	};
+	}
+	const threat: Threat = { fen: fenAfter, uci: first, idea };
+	const opponent = capitalize(opposite(move.mover));
+	switch (idea.kind) {
+		case 'capture': {
+			const headline = loose
+				? `${capitalize(pieceName(idea.target, student))} is undefended.`
+				: `Your ${idea.target.square} ${idea.target.role} falls to ${san}.`;
+			const takes = loose ? `${opponent} takes it with ${san}.` : why;
+			return { reason: headline, body: [takes, line, instead(move, threat)], shapes };
+		}
+		case 'material':
+			return {
+				reason: `${opponent} wins ${won} by force.`,
+				body: [lineRun(fenBefore, whole, view), instead(move, threat)],
+				shapes
+			};
+		case 'intermezzo':
+			return {
+				reason: `${opponent} wins ${won} with an in-between move.`,
+				body: [ideaSentence(fenAfter, reply, idea, student), line, instead(move, threat)],
+				shapes
+			};
+		default:
+			return {
+				reason: ideaSentence(fenAfter, reply, idea, student),
+				body: [why, line, instead(move, threat)],
+				shapes
+			};
+	}
 };
 
-const TACTIC_NAME: Partial<Record<Idea['kind'], string>> = {
-	fork: 'a fork',
-	pin: 'a pin',
-	skewer: 'a skewer',
-	discovered: 'a discovered attack',
-	capture: 'a winning capture',
-	material: 'a tactic',
-	promotion: 'a promotion'
+const missedWin: Fault = (move) => {
+	const best = move.better;
+	if (!best) return undefined;
+	const fen = move.fenBefore;
+	const idea = ideaOf(fen, best);
+	if (idea.kind === 'quiet' || idea.kind === 'mate') return undefined;
+	const side = sideName(move.mover, move.student);
+	const san = sanOf(fen, best.pv[0]!);
+	const [sentence, why, line] = story(fen, best, idea, move.student);
+	switch (idea.kind) {
+		case 'capture':
+			return {
+				reason: `${side} could have won ${pieceName(idea.target, move.student)}.`,
+				body: [`${san} takes it.`, why, line],
+				shapes: []
+			};
+		case 'trapped':
+			return {
+				reason: `${side} could have trapped ${pieceName(idea.piece, move.student)}.`,
+				body: [`${san} does it.`, why, line],
+				shapes: []
+			};
+		case 'material':
+			return {
+				reason: `${side} could have won ${spoils(outcomeOf(fen, best))}.`,
+				body: [lineRun(fen, best)],
+				shapes: []
+			};
+		default:
+			return {
+				reason: `${side} missed ${ideaName(idea)}.`,
+				body: [sentence, why, line],
+				shapes: []
+			};
+	}
 };
 
-const allowsTactic: Fault = (move) => {
-	const { reply } = move;
-	if (!reply?.pv[0]) return undefined;
-	const idea = ideaOf(move.fenAfter, reply);
-	const name = TACTIC_NAME[idea.kind];
-	if (!name) return undefined;
-	const sentence = ideaSentence(move.fenAfter, reply, idea, move.student);
-	return {
-		reason: move.yours ? `This allows ${name}.` : `${capitalize(move.mover)} allows ${name}.`,
-		body: move.yours ? [sentence, instead(move)] : [`Can you find it? ${sentence}`],
-		shapes: [arrow(reply.pv[0], answer(move))]
-	};
-};
-
-const missedTactic: Fault = (move) => {
-	if (!move.better) return undefined;
-	const idea = ideaOf(move.fenBefore, move.better);
-	const name = TACTIC_NAME[idea.kind];
-	if (!name) return undefined;
-	return {
-		reason: `${sideName(move.mover, move.student)} missed ${name}.`,
-		body: [ideaSentence(move.fenBefore, move.better, idea, move.student)],
-		shapes: []
-	};
-};
-
-const FAULTS: readonly Fault[] = [allowsMate, missedMate, leftHanging, allowsTactic, missedTactic];
-const MISSED_FIRST: readonly Fault[] = [
-	missedMate,
-	missedTactic,
-	allowsMate,
-	leftHanging,
-	allowsTactic
-];
+const FAULTS: readonly Fault[] = [allowsMate, missedMate, allowsWin, missedWin];
+const MISSED_FIRST: readonly Fault[] = [missedMate, missedWin, allowsMate, allowsWin];

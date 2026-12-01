@@ -22,7 +22,8 @@ export function hintFor(args: {
 		return { tone: 'neutral', headline: 'No move to suggest.', body: '', shapes: [] };
 	const student = turnOf(fen);
 	const idea = ideaOf(fen, line);
-	const named = (idea.kind === 'quiet' && danger(fen, student)) || ideaHint(idea, student);
+	const named =
+		(idea.kind === 'quiet' && danger(fen, student)) || ideaHint(fen, line, idea, student);
 	if (level === 1) return { tone: 'neutral', headline: named, body: '', shapes: [] };
 	const [from] = squaresOf(uci);
 	if (level === 2) {

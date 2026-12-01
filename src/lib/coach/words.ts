@@ -10,6 +10,11 @@ export function pieceName(piece: PieceAt, student: Color): string {
 	return `${owner(piece.color, student)} ${piece.role} on ${piece.square}`;
 }
 
+/** "your knight on f3" or "the knight on f3": the square already tells the pieces apart. */
+export function pieceRef(piece: PieceAt, student: Color): string {
+	return `${piece.color === student ? 'your' : 'the'} ${piece.role} on ${piece.square}`;
+}
+
 /** "your" or "the black", before a piece name. */
 export function owner(color: Color, student: Color): string {
 	return color === student ? 'your' : `the ${color}`;
@@ -38,6 +43,23 @@ export function sanLine(fen: Fen, pv: readonly Uci[], plies: number): string {
 		position = play(position, uci);
 	}
 	return out.join(' ');
+}
+
+/** "5...Nxe4 6.Bd3 d5": a line in SAN with move numbers, stopping at the first illegal move. */
+export function numberedLine(fen: Fen, pv: readonly Uci[], plies: number): string {
+	const [, turn, , , , fullmove] = fen.split(' ');
+	let number = Number(fullmove);
+	let white = turn === 'w';
+	return sanLine(fen, pv, plies)
+		.split(' ')
+		.filter(Boolean)
+		.map((san, i) => {
+			const text = white ? `${number}.${san}` : i === 0 ? `${number}...${san}` : san;
+			if (!white) number++;
+			white = !white;
+			return text;
+		})
+		.join(' ');
 }
 
 export const squaresOf = (uci: Uci) =>
