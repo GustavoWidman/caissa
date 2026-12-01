@@ -6,7 +6,6 @@ import type { CoachShape } from '#lib/coach/index.ts';
 import { discSvg } from '#lib/ui/classes.ts';
 import { MARK_COLORS } from './themes.ts';
 
-/** The badges a marked piece can carry, in the order they sit from the corner. */
 const BADGES = ['hanging', 'undefended', 'checkable', 'pinned', 'trapped'] as const;
 
 type Badge = (typeof BADGES)[number];
@@ -14,7 +13,6 @@ type Badge = (typeof BADGES)[number];
 const stroke = (d: string) =>
 	`<path d="${d}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`;
 
-/** White glyphs drawn in a disc of radius 10. */
 const GLYPHS: Readonly<Record<Badge, string>> = {
 	undefended: '<circle r="4.4" fill="none" stroke="currentColor" stroke-width="2.4"/>',
 	hanging: stroke('M0-5.2V1.2') + '<circle cy="5" r="1.5" fill="currentColor"/>',
@@ -31,12 +29,10 @@ const GLYPHS: Readonly<Record<Badge, string>> = {
 const badgeOf = (mark: Mark): Badge =>
 	mark.kind === 'undefended' && mark.attacked ? 'hanging' : mark.kind;
 
-/** Badge radius and the centre of the first one, in hundredths of a square. */
 const BADGE_RADIUS = 14;
 const BADGE_X = 17;
 const BADGE_Y = 83;
 
-/** A square's badges side by side from its bottom-left corner. */
 function badgeShape(square: SquareName, badges: readonly Badge[]): DrawShape {
 	const scale = BADGE_RADIUS / 10;
 	const html = badges

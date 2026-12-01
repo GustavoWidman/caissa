@@ -1,10 +1,3 @@
-/*
- * Board skin for chessground. Board.svelte sets the theme and piece custom properties on
- * .board-frame, which is also the size container: 12.5cqw is one square. The gradient images
- * for the square marks and the arrow colours are tokens in app.css.
- */
-
-/* The promotion picker stays light on every theme so the pieces read the same. */
 .board-frame {
 	--promotion: #f8f7f4;
 	--promotion-hover: #e6e4de;
@@ -23,7 +16,6 @@
 	border-radius: var(--board-radius, 4px);
 }
 
-/* Pieces */
 .board-frame piece.king.white {
 	background-image: var(--piece-white-king);
 }
@@ -80,12 +72,10 @@
 	opacity: 0.35;
 }
 
-/* Square highlights */
 .board-frame square.last-move {
 	background-color: rgb(247 222 92 / 0.38);
 }
 
-/* A judged last move tints its squares in the class colour, half over the square. */
 .board-frame.classed square.last-move {
 	background-color: color-mix(in srgb, var(--move-class) 50%, transparent);
 }
@@ -133,7 +123,6 @@
 	box-shadow: inset 0 0 0 calc(12.5cqw * 0.06) rgb(240 165 42 / 0.9);
 }
 
-/* Coordinates tucked into the corners of the edge squares, in the opposite square colour */
 .board-frame coords {
 	font-family: var(--font);
 	font-weight: 600;
@@ -179,16 +168,11 @@
 	line-height: 1;
 }
 
-/*
- * Arrows and square highlights, the app's and the user's, are drawn by Board.svelte, so
- * chessground's own shape layers stay hidden. Its custom SVG layer still carries the badges.
- */
 .board-frame .cg-shapes,
 .board-frame .cg-shapes-below {
 	display: none;
 }
 
-/* Over the pieces and badges, under a dragged piece. Sized like chessground's container. */
 .board-frame .arrows {
 	position: absolute;
 	top: 0;
@@ -223,7 +207,6 @@
 	fill: var(--arrow-best);
 }
 
-/* A right click on a square, or a coach's circle, tints the whole square. */
 .board-frame square.highlight.brush-green {
 	background-color: var(--square-highlight);
 }
@@ -247,7 +230,6 @@
 	background-color: var(--arrow-best);
 }
 
-/* Move badges pop in once with a little overshoot, the board's only bounce. */
 .board-frame .move-badge {
 	transform-box: fill-box;
 	transform-origin: center;

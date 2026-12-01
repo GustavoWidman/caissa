@@ -20,7 +20,6 @@ const checkable: Mark = {
 	checks: [{ from: 'c4', to: 'f7' }]
 };
 
-/** The badge classes on each square, in the order they sit from the corner. */
 const badges = (marks: readonly Mark[]) =>
 	Object.fromEntries(
 		marksToShapes(marks).map((s) => [

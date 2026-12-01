@@ -93,9 +93,7 @@
 		done: (role: Role | null) => void;
 	} | null>(null);
 	let drawFrom = $state<SquareName | null>(null);
-	/** The user's own arrows and highlights, as chessground holds them. */
 	let drawn = $state.raw<readonly DrawShape[]>([]);
-	/** The arrow being right-dragged, until the button comes up. */
 	let drawing = $state.raw<DrawShape | null>(null);
 
 	const planned = $derived([...shapes, ...drawn].filter((s) => !s.customSvg));
@@ -137,7 +135,6 @@
 				check: true,
 				custom
 			},
-			// Chessground draws only the custom SVG; arrows and highlights are the board's own.
 			drawable: { autoShapes: shapes.filter((s) => s.customSvg) }
 		};
 	}
@@ -184,7 +181,6 @@
 		api.setShapes([...drawn]);
 	}
 
-	/** Follows chessground's in-progress drawing each frame while a right-drag lasts. */
 	function followDrawing() {
 		const step = () => {
 			const current = api?.state.drawable.current;
@@ -231,7 +227,6 @@
 		const { fen: nextFen, ...rest } = next;
 		const moved = nextFen !== shown.fen;
 		api.set(moved ? next : rest);
-		// A new position clears the user's drawings inside chessground.
 		if (moved && drawn.length) drawn = [];
 		shown.fen = fen;
 		if (coordinates !== shown.coordinates || orientation !== shown.orientation) {
@@ -242,7 +237,6 @@
 		else if (next.movable?.color === next.turnColor) api.playPremove();
 	});
 
-	// A right click cancels a premove, as a tap on an empty square does, and may start a drawing.
 	function onRightClick(event: MouseEvent) {
 		if (event.button !== 2) return;
 		if (api?.state.premovable.current) api.cancelPremove();

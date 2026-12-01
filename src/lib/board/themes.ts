@@ -47,7 +47,6 @@ export function pieceUrl(set: PieceSetId, color: Color, role: Role): string {
 	return asset(`pieces/${set}/${color === 'white' ? 'w' : 'b'}${ROLE_LETTER[role]}.svg`);
 }
 
-/** An 8×8 checkerboard as an SVG data URI, a8 light. */
 function boardImage({ light, dark }: BoardTheme): string {
 	let darks = '';
 	for (let y = 0; y < 8; y++)
