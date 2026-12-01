@@ -97,8 +97,11 @@ test('a premove plays as soon as the bot moves', async ({ page }) => {
 	await startAgainst(page, 'Pip');
 	await drag(page, 'e2e4');
 	await drag(page, 'd2d4');
-	await expect(page.locator('.move-list button.move')).toHaveCount(3, { timeout: 15_000 });
-	await expect(page.locator('.move-list button.move').nth(2)).toHaveText(/d4/);
+	await expect(page.locator('square.current-premove')).toHaveCount(2);
+	// The bot may answer the premove at once, so the third move is checked, not the count.
+	await expect(page.locator('.move-list button.move').nth(2)).toHaveText(/d4/, {
+		timeout: 15_000
+	});
 });
 
 test('the undefended overlay turns on from the aids sheet', async ({ page }) => {
