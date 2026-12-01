@@ -38,12 +38,17 @@ a game starts with the aids you pick, and you can switch any of them during the 
 - **eval bar** streams the engine's score for the position on screen.
 - **move badges** label every move, from brilliant to blunder, with the move's squares tinted
   in the badge colour.
-- **undefended pieces** glow amber, and red when something is also attacking them.
-- **pinned pieces** get a line from the pinner and a small pin marker.
-- **checkable king** glows when the other side has a check available.
-- **trapped pieces** glow violet when they are attacked at a loss and every square they can
-  reach loses them too.
+- **undefended pieces** get a small amber badge in their corner, and a red one when something
+  is also attacking them.
+- **pinned pieces** get a blue pin badge.
+- **checkable king** gets a red plus when the other side has a check available.
+- **trapped pieces** get a violet lock when they are attacked at a loss and every square they
+  can reach loses them too.
 - **coach**, **hints** and **takebacks** do what they say.
+
+the aids only ever draw badges. arrows are for planning: right-drag one, or tap two squares in
+draw mode on a phone, and a right-click tints a square. knight moves bend into an l instead of
+cutting a diagonal, since that is how the knight gets there.
 
 a game counts toward your rating only when every aid stayed off for the whole game. the game
 keeps a record of every aid that was ever on, so switching the eval bar on for one move is
