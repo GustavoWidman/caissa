@@ -15,7 +15,7 @@
  * classes. Exits 1 when the coach paused on a move the reference does not call a mistake,
  * blunder or miss, or called a move brilliant that the reference does not.
  */
-import { plugin } from 'bun';
+import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { compileModule } from 'svelte/compiler';
 import type { BotId } from '#lib/bots/roster.ts';
@@ -33,13 +33,26 @@ if (!import.meta.resolve('svelte/reactivity').includes('client')) {
 	console.error('Run with `bun --conditions=browser`, so Svelte loads its browser runtime.');
 	process.exit(2);
 }
-plugin({
+/** The part of Bun's runtime this script uses; the project carries no Bun types. */
+declare const Bun: {
+	plugin(plugin: {
+		name: string;
+		setup(build: {
+			onLoad(
+				options: { filter: RegExp },
+				load: (args: { path: string }) => { contents: string; loader: 'js' }
+			): void;
+		}): void;
+	}): void;
+	Transpiler: new (options: { loader: 'ts' }) => { transformSync(code: string): string };
+};
+Bun.plugin({
 	name: 'svelte-modules',
 	setup(build) {
-		build.onLoad({ filter: /\.svelte\.ts$/ }, async ({ path }) => {
-			const ts = await Bun.file(path).text();
-			const js = new Bun.Transpiler({ loader: 'ts' }).transformSync(ts);
-			return { contents: compileModule(js, { filename: path, generate: 'client' }).js.code };
+		build.onLoad({ filter: /\.svelte\.ts$/ }, ({ path }) => {
+			const js = new Bun.Transpiler({ loader: 'ts' }).transformSync(readFileSync(path, 'utf8'));
+			const compiled = compileModule(js, { filename: path, generate: 'client' });
+			return { contents: compiled.js.code, loader: 'js' };
 		});
 	}
 });
