@@ -107,11 +107,11 @@ test('a premove plays as soon as the bot moves', async ({ page }) => {
 test('the undefended overlay turns on from the aids sheet', async ({ page }) => {
 	await settle(page);
 	await startAgainst(page, 'Pip');
-	await expect(page.locator('square.mark-undefended')).toHaveCount(0);
+	await expect(page.locator('.aid-undefended')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Aids' }).click();
 	const sheet = page.getByRole('dialog', { name: 'Aids' });
 	await sheet.getByText('Undefended pieces').click();
 	await expect(sheet.getByRole('switch', { name: 'Undefended pieces' })).toBeChecked();
 	await page.keyboard.press('Escape');
-	await expect(page.locator('square.mark-undefended').first()).toBeAttached();
+	await expect(page.locator('.aid-undefended').first()).toBeAttached();
 });

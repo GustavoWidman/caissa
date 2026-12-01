@@ -6,7 +6,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Board from '#lib/board/Board.svelte';
-	import { coachShapes, marksToShapes, marksToSquareClasses } from '#lib/board/overlays.ts';
+	import { coachShapes, marksToShapes } from '#lib/board/overlays.ts';
 	import { findMarks, type OverlayKind } from '#lib/chess/overlays.ts';
 	import { sanOf } from '#lib/chess/position.ts';
 	import type { Color, GameResult, Score, SquareName } from '#lib/chess/types.ts';
@@ -284,7 +284,6 @@
 			{lastMove}
 			{lastMoveClass}
 			{shapes}
-			squareClasses={marksToSquareClasses(marks)}
 			onmove={(uci) => session.move(uci)}
 		/>
 		{#if !session.isLive}

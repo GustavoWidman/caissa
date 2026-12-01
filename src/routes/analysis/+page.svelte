@@ -25,7 +25,7 @@
 		type TreeNode
 	} from '#lib/analysis/tree.ts';
 	import Board from '#lib/board/Board.svelte';
-	import { marksToShapes, marksToSquareClasses } from '#lib/board/overlays.ts';
+	import { marksToShapes } from '#lib/board/overlays.ts';
 	import { loadOpeningBook, type OpeningBook } from '#lib/chess/openings.ts';
 	import { findMarks, type OverlayKind } from '#lib/chess/overlays.ts';
 	import { fromPgn, lineToPgn, pgnErrorMessage } from '#lib/chess/pgn.ts';
@@ -286,7 +286,6 @@
 				{lastMove}
 				lastMoveClass={moveClass}
 				{shapes}
-				squareClasses={marksToSquareClasses(marks)}
 				{drawMode}
 				onmove={playMove}
 			/>

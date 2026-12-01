@@ -133,36 +133,6 @@
 	box-shadow: inset 0 0 0 calc(12.5cqw * 0.06) rgb(240 165 42 / 0.9);
 }
 
-/*
- * Analysis overlays: one soft glow under the piece, the most urgent winning when marks share a
- * square (hanging over checkable over trapped over undefended). Pinned and trapped pieces also
- * get a corner marker, drawn as a shape by overlays.ts.
- */
-.board-frame square.mark-undefended::before,
-.board-frame square.mark-trapped::before,
-.board-frame square.mark-checkable::before {
-	content: '';
-	position: absolute;
-	inset: 3%;
-	background: var(--glow);
-}
-
-.board-frame square.mark-undefended {
-	--glow: var(--mark-undefended);
-}
-
-.board-frame square.mark-trapped {
-	--glow: var(--mark-trapped);
-}
-
-.board-frame square.mark-checkable {
-	--glow: var(--mark-checkable);
-}
-
-.board-frame square.mark-attacked {
-	--glow: var(--mark-hanging);
-}
-
 /* Coordinates tucked into the corners of the edge squares, in the opposite square colour */
 .board-frame coords {
 	font-family: var(--font);

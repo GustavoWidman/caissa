@@ -39,8 +39,6 @@
 		premoves?: boolean;
 		/** Arrows, circles and square glyphs drawn by the app, above the user's own drawings. */
 		shapes?: readonly DrawShape[];
-		/** Extra CSS classes per square, for the analysis overlays. */
-		squareClasses?: ReadonlyMap<SquareName, string>;
 		/** Defaults to the animation setting; zero when the OS asks for reduced motion. */
 		animationMs?: number;
 		/** Defaults to the coordinates setting. */
@@ -67,7 +65,6 @@
 		lastMoveClass = null,
 		premoves: premovesProp,
 		shapes = [],
-		squareClasses = new Map(),
 		animationMs: animationProp,
 		coordinates: coordinatesProp,
 		showDests: showDestsProp,
@@ -102,7 +99,7 @@
 	function config(): Config {
 		const turn = turnOf(fen);
 		const canMove = movable === 'both' || movable === turn;
-		const custom = new Map(squareClasses) as Map<Key, string>;
+		const custom = new Map<Key, string>();
 		if (drawFrom) custom.set(drawFrom as Key, `${custom.get(drawFrom as Key) ?? ''} draw-origin`);
 		return {
 			fen,
