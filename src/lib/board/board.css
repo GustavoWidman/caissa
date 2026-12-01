@@ -205,3 +205,8 @@
 .board-frame .cg-shapes {
 	opacity: 0.85;
 }
+
+/* Chessground pins its SVG layers to the light scheme; move badges ring in the page colour. */
+.board-frame cg-container svg {
+	color-scheme: inherit !important;
+}
