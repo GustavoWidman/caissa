@@ -47,7 +47,7 @@
 				<path
 					d="M6 6l12 12M18 6L6 18"
 					stroke="currentColor"
-					stroke-width="2.4"
+					stroke-width="2"
 					stroke-linecap="round"
 				/>
 			</svg>
@@ -60,7 +60,7 @@
 		position: absolute;
 		inset: 0;
 		z-index: 30;
-		background: rgb(0 0 0 / 0.35);
+		background: var(--promotion-scrim);
 		animation: fade var(--dur) var(--ease);
 	}
 
@@ -70,11 +70,11 @@
 		width: 12.5%;
 		display: flex;
 		flex-direction: column-reverse;
-		background: #fbfaf7;
-		border-radius: 6px;
+		background: var(--promotion);
+		border-radius: var(--radius-md);
 		box-shadow: var(--shadow-3);
 		overflow: hidden;
-		animation: pop var(--dur) var(--ease-spring);
+		animation: pop var(--dur) var(--ease);
 	}
 
 	.column.from-top {
@@ -94,26 +94,21 @@
 
 	.choice:hover,
 	.choice:focus-visible {
-		background: #e9ecd9;
+		background: var(--promotion-hover);
 	}
 
 	.choice img {
 		width: 100%;
 		height: 100%;
 		display: block;
-		transition: scale var(--dur-fast) var(--ease);
-	}
-
-	.choice:hover img {
-		scale: 1.08;
 	}
 
 	.cancel {
 		height: 6cqw;
 		min-height: 22px;
 		border: 0;
-		background: #ecebe7;
-		color: #6a665f;
+		background: var(--promotion-hover);
+		color: var(--on-promotion-cancel);
 		display: grid;
 		place-items: center;
 	}
@@ -131,7 +126,7 @@
 	@keyframes pop {
 		from {
 			opacity: 0;
-			scale: 0.92;
+			translate: 0 4px;
 		}
 	}
 </style>

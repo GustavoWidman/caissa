@@ -15,7 +15,7 @@
 	import { Chessground } from '@lichess-org/chessground';
 	import type { Api } from '@lichess-org/chessground/api';
 	import type { Config } from '@lichess-org/chessground/config';
-	import type { DrawBrushes, DrawShape } from '@lichess-org/chessground/draw';
+	import type { DrawShape } from '@lichess-org/chessground/draw';
 	import type { Key } from '@lichess-org/chessground/types';
 	import '@lichess-org/chessground/assets/chessground.base.css';
 	import './board.css';
@@ -23,7 +23,7 @@
 	import type { Color, Fen, Role, SquareName, Uci } from '#lib/chess/types.ts';
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import Promotion from './Promotion.svelte';
-	import { boardStyle } from './themes.ts';
+	import { BRUSHES, boardStyle } from './themes.ts';
 
 	interface Props {
 		fen: Fen;
@@ -92,27 +92,6 @@
 		rook: 'r',
 		bishop: 'b',
 		knight: 'n'
-	};
-
-	const brush = (key: string, color: string, opacity = 1, lineWidth = 10) => ({
-		key,
-		color,
-		opacity,
-		lineWidth
-	});
-
-	// Right-drag draws green, with shift red, with alt blue, with both yellow.
-	const BRUSHES: DrawBrushes = {
-		green: brush('g', '#f0a52a', 0.85),
-		red: brush('r', '#e0483c', 0.85),
-		blue: brush('b', '#4a8fd8', 0.85),
-		yellow: brush('y', '#86c045', 0.85),
-		pin: brush('pin', '#8a68ff', 0.7, 7),
-		check: brush('chk', '#e5483c', 0.45, 7),
-		best: brush('best', '#6fae3f', 0.85),
-		played: brush('played', '#e9a23b', 0.75),
-		threat: brush('threat', '#e0483c', 0.8),
-		idea: brush('idea', '#4a8fd8', 0.75)
 	};
 
 	function config(): Config {

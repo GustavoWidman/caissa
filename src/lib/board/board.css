@@ -1,7 +1,16 @@
 /*
  * Board skin for chessground. Board.svelte sets the theme and piece custom properties on
- * .board-frame, which is also the size container: 12.5cqw is one square.
+ * .board-frame, which is also the size container: 12.5cqw is one square. The gradient images
+ * for the square marks are tokens in app.css.
  */
+
+/* The promotion picker stays light on every theme so the pieces read the same. */
+.board-frame {
+	--promotion: #f8f7f4;
+	--promotion-hover: #e6e4de;
+	--promotion-scrim: rgb(0 0 0 / 0.35);
+	--on-promotion-cancel: #6a665f;
+}
 
 .board-frame cg-board {
 	background-color: var(--board-dark);
@@ -64,7 +73,7 @@
 	inset: -7%;
 	background-image: inherit;
 	background-size: cover;
-	filter: drop-shadow(0 6px 6px rgb(0 0 0 / 0.3));
+	filter: drop-shadow(0 4px 4px rgb(0 0 0 / 0.25));
 }
 
 .board-frame piece.ghost {
@@ -73,41 +82,35 @@
 
 /* Square highlights */
 .board-frame square.last-move {
-	background-color: rgb(255 214 64 / 0.42);
+	background-color: rgb(247 222 92 / 0.38);
 }
 
 .board-frame square.selected {
-	background-color: rgb(255 214 64 / 0.58);
+	background-color: rgb(247 222 92 / 0.52);
 }
 
 .board-frame square.current-premove {
-	background-color: rgb(222 72 62 / 0.55);
+	background-color: rgb(212 84 74 / 0.5);
 }
 
 .board-frame square.check {
-	background: radial-gradient(
-		circle,
-		rgb(255 52 40) 0%,
-		rgb(240 40 30 / 0.9) 30%,
-		rgb(210 20 20 / 0.45) 60%,
-		transparent 80%
-	);
+	background: var(--mark-check);
 }
 
 .board-frame square.move-dest {
-	background-image: radial-gradient(circle, rgb(0 0 0 / 0.16) 0 17%, transparent 18%);
+	background-image: var(--mark-dest);
 }
 
 .board-frame square.move-dest.oc {
-	background-image: radial-gradient(circle, transparent 0 77%, rgb(0 0 0 / 0.16) 78% 100%);
+	background-image: var(--mark-dest-capture);
 }
 
 .board-frame square.premove-dest {
-	background-image: radial-gradient(circle, rgb(170 40 30 / 0.28) 0 17%, transparent 18%);
+	background-image: var(--mark-premove);
 }
 
 .board-frame square.premove-dest.oc {
-	background-image: radial-gradient(circle, transparent 0 77%, rgb(170 40 30 / 0.28) 78% 100%);
+	background-image: var(--mark-premove-capture);
 }
 
 .board-frame.hide-dests square.move-dest,
@@ -117,38 +120,32 @@
 
 .board-frame square.move-dest.hover,
 .board-frame square.premove-dest.hover {
-	background-image: linear-gradient(rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.14));
-	box-shadow: inset 0 0 0 calc(12.5cqw * 0.07) rgb(255 255 255 / 0.9);
+	background-image: var(--mark-hover);
+	box-shadow: inset 0 0 0 calc(12.5cqw * 0.06) rgb(255 255 255 / 0.75);
 }
 
 .board-frame square.draw-origin {
-	box-shadow: inset 0 0 0 calc(12.5cqw * 0.06) rgb(245 166 35 / 0.9);
+	box-shadow: inset 0 0 0 calc(12.5cqw * 0.06) rgb(240 165 42 / 0.9);
 }
 
 /* Analysis overlays, one property each so they stack on one square */
 .board-frame square.mark-undefended {
-	box-shadow: inset 0 0 0 calc(12.5cqw * 0.05) rgb(246 186 46 / 0.85);
+	box-shadow: inset 0 0 0 calc(12.5cqw * 0.05) rgb(236 180 52 / 0.85);
 }
 
 .board-frame square.mark-undefended.mark-attacked {
-	box-shadow:
-		inset 0 0 0 calc(12.5cqw * 0.075) rgb(240 84 50 / 0.95),
-		inset 0 0 calc(12.5cqw * 0.3) rgb(240 84 50 / 0.45);
+	box-shadow: inset 0 0 0 calc(12.5cqw * 0.07) rgb(228 88 60 / 0.9);
 }
 
 .board-frame square.mark-pinned {
-	background-image: linear-gradient(rgb(138 104 255 / 0.4), rgb(138 104 255 / 0.4));
+	background-image: var(--mark-pinned);
 }
 
 .board-frame square.mark-trapped::before {
 	content: '';
 	position: absolute;
 	inset: 0;
-	background: repeating-linear-gradient(
-		-45deg,
-		rgb(226 56 48 / 0.42) 0 calc(12.5cqw * 0.07),
-		transparent 0 calc(12.5cqw * 0.16)
-	);
+	background: var(--mark-trapped);
 }
 
 .board-frame square.mark-checkable::after {
@@ -156,14 +153,14 @@
 	position: absolute;
 	inset: 7%;
 	border-radius: 50%;
-	border: calc(12.5cqw * 0.055) dashed rgb(236 64 52 / 0.9);
+	border: calc(12.5cqw * 0.05) dashed rgb(228 70 58 / 0.85);
 }
 
-/* Coordinates inside the edge squares, in the opposite square colour */
+/* Coordinates tucked into the corners of the edge squares, in the opposite square colour */
 .board-frame coords {
 	font-family: var(--font);
-	font-weight: 700;
-	font-size: max(9px, calc(12.5cqw * 0.2));
+	font-weight: 600;
+	font-size: 11px;
 	opacity: 1;
 	text-transform: none;
 }
@@ -186,7 +183,7 @@
 
 .board-frame .cg-wrap coords.ranks coord {
 	transform: none;
-	padding: calc(12.5cqw * 0.05) 0 0 calc(12.5cqw * 0.07);
+	padding: 3px 0 0 4px;
 	line-height: 1;
 }
 
@@ -201,7 +198,7 @@
 
 .board-frame .cg-wrap coords.files coord {
 	text-align: right;
-	padding: 0 calc(12.5cqw * 0.06) calc(12.5cqw * 0.03) 0;
+	padding: 0 4px 3px 0;
 	line-height: 1;
 }
 
