@@ -33,11 +33,6 @@ export interface Engine {
 	dispose(): void;
 }
 
-export interface EngineInfo {
-	readonly flavor: 'lite-threaded' | 'lite-single';
-	readonly threads: number;
-}
-
 export { createEngine, createPool } from './browser.ts';
 export { createAnalyser } from './analyser.ts';
 

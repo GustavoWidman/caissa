@@ -5,7 +5,7 @@
  * event loop so `stop` arrives while it runs.
  */
 import { Worker } from 'node:worker_threads';
-import type { Engine, EngineInfo } from './index.ts';
+import type { Engine } from './index.ts';
 import { startEngine } from './uci-engine.ts';
 
 const THREAD = `
@@ -20,19 +20,18 @@ export async function createNodeEngine(
 		readonly hashMb?: number;
 		readonly uci?: Readonly<Record<string, string | number | boolean>>;
 	} = {}
-): Promise<Engine & { readonly info: EngineInfo }> {
+): Promise<Engine> {
 	const worker = new Worker(THREAD, { eval: true, workerData: import.meta.url });
 	const failed = new Promise<never>((_, reject) => worker.once('error', reject));
-	const engine = await Promise.race([
+	return Promise.race([
 		startEngine(
 			{
 				send: (command) => worker.postMessage(command),
 				listen: (onLine) => worker.on('message', (line: string) => onLine(line)),
 				terminate: () => void worker.terminate()
 			},
-			{ threads: 1, hashMb: options.hashMb ?? 16, uci: options.uci }
+			{ hashMb: options.hashMb ?? 16, uci: options.uci }
 		),
 		failed
 	]);
-	return { ...engine, info: { flavor: 'lite-single', threads: 1 } };
 }
