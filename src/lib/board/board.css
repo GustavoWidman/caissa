@@ -85,6 +85,11 @@
 	background-color: rgb(247 222 92 / 0.38);
 }
 
+/* A judged last move tints its squares in the class colour, half over the square. */
+.board-frame.classed square.last-move {
+	background-color: color-mix(in srgb, var(--move-class) 50%, transparent);
+}
+
 .board-frame square.selected {
 	background-color: rgb(247 222 92 / 0.52);
 }
@@ -206,7 +211,22 @@
 	opacity: 0.85;
 }
 
-/* Chessground pins its SVG layers to the light scheme; move badges ring in the page colour. */
-.board-frame cg-container svg {
-	color-scheme: inherit !important;
+/* Move badges pop in once with a little overshoot, the board's only bounce. */
+.board-frame .move-badge {
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: badge-pop 220ms cubic-bezier(0.3, 1.6, 0.6, 1);
+}
+
+@keyframes badge-pop {
+	from {
+		transform: scale(0.5);
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.board-frame .move-badge {
+		animation: none;
+	}
 }

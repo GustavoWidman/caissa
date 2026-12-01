@@ -78,10 +78,14 @@
 		return kinds.size ? findMarks(session.fen, kinds) : [];
 	});
 
+	const lastMoveClass = $derived(
+		(session.active.annotations && session.judgements.get(session.ply - 1)?.class) || null
+	);
+
 	const shapes = $derived.by(() => {
 		const out = marksToShapes(marks);
-		const judged = session.active.annotations ? session.judgements.get(session.ply - 1) : undefined;
-		if (judged && lastMove) out.push(annotationShape(lastMove[1], judged.class));
+		if (lastMoveClass && lastMove)
+			out.push(annotationShape(lastMove[1], lastMoveClass, orientation));
 		if (phase.kind === 'coach' && session.isLive) out.push(...coachShapes(phase.note.shapes));
 		else if (session.hint?.fen === session.fen) out.push(...coachShapes(session.hint.note.shapes));
 		else if (session.coachNote?.plies === session.ply)
@@ -276,6 +280,7 @@
 			{orientation}
 			movable={session.movable}
 			{lastMove}
+			{lastMoveClass}
 			{shapes}
 			squareClasses={marksToSquareClasses(marks)}
 			onmove={(uci) => session.move(uci)}
