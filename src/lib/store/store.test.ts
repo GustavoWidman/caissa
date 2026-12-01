@@ -1,0 +1,175 @@
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
+import { openDB } from 'idb';
+import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_SETTINGS } from './defaults.ts';
+import { game } from './fixtures.ts';
+import type { GameId, Store } from './index.ts';
+
+/** The app starting up: store modules that have not opened this device's database yet. */
+async function launch() {
+	vi.resetModules();
+	const mod = await import('./index.ts');
+	return { ...mod, store: await mod.openStore() };
+}
+
+/** The app starting on a new device, with an empty database. */
+function device() {
+	globalThis.indexedDB = new IDBFactory();
+	return launch();
+}
+
+/** The export with its timestamp removed, to compare the data alone. */
+async function snapshot(store: Store) {
+	const { exportedAt: _, ...data } = JSON.parse(await store.exportAll());
+	return data;
+}
+
+describe('games', () => {
+	it('lists the newest game first and honours the limit', async () => {
+		const { store } = await device();
+		await store.games.put(game({ id: 'old', createdAt: 1 }));
+		await store.games.put(game({ id: 'new', createdAt: 3 }));
+		await store.games.put(game({ id: 'mid', createdAt: 2 }));
+
+		expect((await store.games.list()).map((g) => g.id)).toEqual(['new', 'mid', 'old']);
+		expect((await store.games.list({ limit: 2 })).map((g) => g.id)).toEqual(['new', 'mid']);
+		expect(await store.games.get('mid' as GameId)).toEqual(game({ id: 'mid', createdAt: 2 }));
+	});
+
+	it('hides a removed game but keeps its tombstone in the export', async () => {
+		const { store } = await device();
+		await store.games.put(game({ id: 'a', updatedAt: 5 }));
+		await store.games.put(game({ id: 'b' }));
+		await store.games.remove('a' as GameId);
+
+		expect(await store.games.get('a' as GameId)).toBeUndefined();
+		expect((await store.games.list()).map((g) => g.id)).toEqual(['b']);
+		const exported = (await snapshot(store)).games.find((g: { id: string }) => g.id === 'a');
+		expect(exported.deleted).toBe(true);
+		expect(exported.updatedAt).toBeGreaterThan(5);
+	});
+
+	it('gives time-ordered UUIDv7 ids', async () => {
+		const { newGameId } = await device();
+		const first = newGameId();
+		await new Promise((r) => setTimeout(r, 2));
+		const second = newGameId();
+		expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+		expect(second > first).toBe(true);
+	});
+});
+
+describe('export and import', () => {
+	it('round-trips games, tombstones and settings to another device', async () => {
+		const a = await device();
+		await a.store.games.put(game({ id: 'kept', createdAt: 2 }));
+		await a.store.games.put(game({ id: 'gone', createdAt: 1 }));
+		await a.store.games.remove('gone' as GameId);
+		await a.store.settings.put({ ...DEFAULT_SETTINGS, playerName: 'Ana', updatedAt: 10 });
+		const file = await a.store.exportAll();
+
+		const b = await device();
+		expect(await b.store.importAll(file)).toEqual({ games: 2 });
+		expect(await snapshot(b.store)).toEqual(await snapshot(a.store));
+		expect((await b.store.settings.get()).playerName).toBe('Ana');
+	});
+
+	it('changes nothing when the same file is imported twice', async () => {
+		const { store } = await device();
+		await store.games.put(game({ id: 'a' }));
+		const file = await store.exportAll();
+		const before = await snapshot(store);
+
+		expect(await store.importAll(file)).toEqual({ games: 0 });
+		expect(await store.importAll(file)).toEqual({ games: 0 });
+		expect(await snapshot(store)).toEqual(before);
+	});
+
+	it('never lets an older copy overwrite a newer record', async () => {
+		const { store } = await device();
+		await store.games.put(game({ id: 'a', updatedAt: 1, moves: [] }));
+		await store.settings.put({ ...DEFAULT_SETTINGS, playerName: 'Old', updatedAt: 1 });
+		const stale = await store.exportAll();
+		await store.games.put(game({ id: 'a', updatedAt: 2 }));
+		await store.settings.put({ ...DEFAULT_SETTINGS, playerName: 'New', updatedAt: 2 });
+		await store.games.remove('a' as GameId);
+
+		await store.importAll(stale);
+
+		expect(await store.games.get('a' as GameId)).toBeUndefined();
+		expect((await store.settings.get()).playerName).toBe('New');
+	});
+
+	it.each([
+		['text that is not JSON', 'not json {'],
+		['JSON from another app', JSON.stringify({ format: 'other', version: 1 })],
+		[
+			'a file from a newer version',
+			JSON.stringify({ format: 'caissa', version: 99, exportedAt: 0, games: [], settings: {} })
+		]
+	])('rejects %s and keeps the data', async (_, file) => {
+		const { store, ImportError } = await device();
+		await store.games.put(game({ id: 'a' }));
+		const before = await snapshot(store);
+
+		await expect(store.importAll(file)).rejects.toBeInstanceOf(ImportError);
+		expect(await snapshot(store)).toEqual(before);
+	});
+
+	it('rejects the whole file when one record is malformed', async () => {
+		const { store, ImportError } = await device();
+		await store.games.put(game({ id: 'a' }));
+		const before = await snapshot(store);
+		const file = JSON.parse(await store.exportAll());
+		file.games.push(game({ id: 'new', updatedAt: 9 }));
+		file.games.push({ ...game({ id: 'bad', updatedAt: 9 }), moves: ['e2e4', 'castle'] });
+
+		const error = await store.importAll(JSON.stringify(file)).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(ImportError);
+		expect((error as InstanceType<typeof ImportError>).path).toBe('games[2].moves[1]');
+		expect(await snapshot(store)).toEqual(before);
+	});
+});
+
+describe('settings', () => {
+	it('starts from the defaults', async () => {
+		const { store } = await device();
+		expect(await store.settings.get()).toEqual(DEFAULT_SETTINGS);
+	});
+
+	it('fills fields an older version did not save from the defaults', async () => {
+		const { store } = await device();
+		const db = await openDB('caissa');
+		await db.put(
+			'settings',
+			{ updatedAt: 3, playerName: 'Ana', sound: { volume: 0.2 } },
+			'settings'
+		);
+		db.close();
+
+		expect(await store.settings.get()).toEqual({
+			...DEFAULT_SETTINGS,
+			updatedAt: 3,
+			playerName: 'Ana',
+			sound: { ...DEFAULT_SETTINGS.sound, volume: 0.2 }
+		});
+	});
+
+	it('loads at startup and saves every update', async () => {
+		await device();
+		const first = await import('./settings.svelte.ts');
+		await first.initSettings();
+		first.settings.update({ board: 'walnut' });
+		await vi.waitFor(async () => {
+			const { store } = await launch();
+			expect((await store.settings.get()).board).toBe('walnut');
+		});
+
+		await launch();
+		const second = await import('./settings.svelte.ts');
+		expect(second.settings.current.board).toBe('green');
+		await second.initSettings();
+		expect(second.settings.current.board).toBe('walnut');
+	});
+});

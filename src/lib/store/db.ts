@@ -1,0 +1,143 @@
+import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import { DEFAULT_SETTINGS } from './defaults.ts';
+import type { GameAnalysis, GameId, GameRecord, Settings, Store } from './index.ts';
+import {
+	EXPORT_FORMAT,
+	EXPORT_VERSION,
+	parseExport,
+	parseSettings,
+	type ExportFile
+} from './parse.ts';
+
+const DB_NAME = 'caissa';
+const DB_VERSION = 1;
+const SETTINGS_KEY = 'settings';
+
+interface Schema extends DBSchema {
+	games: { key: string; value: GameRecord; indexes: { createdAt: number } };
+	settings: { key: string; value: Settings };
+	analyses: { key: string; value: GameAnalysis };
+}
+
+type Db = IDBPDatabase<Schema>;
+
+function upgrade(db: Db, oldVersion: number) {
+	// Each step moves the database up one version, so any older database reaches the current one.
+	if (oldVersion < 1) {
+		db.createObjectStore('games', { keyPath: 'id' }).createIndex('createdAt', 'createdAt');
+		db.createObjectStore('settings');
+		db.createObjectStore('analyses', { keyPath: 'gameId' });
+	}
+}
+
+let opening: Promise<Store> | undefined;
+
+/** Opens the database once per page; later calls share the connection. */
+export function openStore(): Promise<Store> {
+	opening ??= openDB<Schema>(DB_NAME, DB_VERSION, {
+		upgrade,
+		// A newer build in another tab needs this connection gone to upgrade.
+		blocking(_current, _blocked, event) {
+			opening = undefined;
+			(event.target as IDBDatabase).close();
+		}
+	}).then(storeOver);
+	return opening;
+}
+
+/** A UUIDv7: 48 bits of Unix milliseconds, then random bits, so ids sort by creation time. */
+export function newGameId(): GameId {
+	const bytes = crypto.getRandomValues(new Uint8Array(16));
+	let ms = Date.now();
+	for (let i = 5; i >= 0; i--) {
+		bytes[i] = ms % 256;
+		ms = Math.floor(ms / 256);
+	}
+	bytes[6] = (bytes[6]! & 0x0f) | 0x70;
+	bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+	const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}` as GameId;
+}
+
+function storeOver(db: Db): Store {
+	const live = (game: GameRecord | undefined) => (game?.deleted ? undefined : game);
+
+	return {
+		games: {
+			async get(id) {
+				return live(await db.get('games', id));
+			},
+			async list({ limit = Infinity } = {}) {
+				const out: GameRecord[] = [];
+				let cursor = await db
+					.transaction('games')
+					.store.index('createdAt')
+					.openCursor(null, 'prev');
+				while (cursor && out.length < limit) {
+					if (!cursor.value.deleted) out.push(cursor.value);
+					cursor = await cursor.continue();
+				}
+				return out;
+			},
+			async put(game) {
+				await db.put('games', game);
+			},
+			async remove(id) {
+				const tx = db.transaction(['games', 'analyses'], 'readwrite');
+				const game = await tx.objectStore('games').get(id);
+				if (game && !game.deleted) {
+					// Past the old stamp even when this clock runs behind the device that wrote it.
+					const updatedAt = Math.max(Date.now(), game.updatedAt + 1);
+					await tx.objectStore('games').put({ ...game, deleted: true, updatedAt });
+				}
+				await tx.objectStore('analyses').delete(id);
+				await tx.done;
+			}
+		},
+		settings: {
+			async get() {
+				const saved = await db.get('settings', SETTINGS_KEY);
+				return saved === undefined ? DEFAULT_SETTINGS : parseSettings(saved, 'settings');
+			},
+			async put(settings) {
+				await db.put('settings', settings, SETTINGS_KEY);
+			}
+		},
+		analyses: {
+			get: (id) => db.get('analyses', id),
+			async put(analysis) {
+				await db.put('analyses', analysis);
+			}
+		},
+		async exportAll() {
+			const file: ExportFile = {
+				format: EXPORT_FORMAT,
+				version: EXPORT_VERSION,
+				exportedAt: Date.now(),
+				games: await db.getAll('games'),
+				settings: (await db.get('settings', SETTINGS_KEY)) ?? DEFAULT_SETTINGS
+			};
+			return JSON.stringify(file);
+		},
+		async importAll(json) {
+			const file = parseExport(json);
+			const tx = db.transaction(['games', 'settings'], 'readwrite');
+			const games = tx.objectStore('games');
+			let written = 0;
+			for (const game of file.games) {
+				const mine = await games.get(game.id);
+				if (!mine || game.updatedAt > mine.updatedAt) {
+					await games.put(game);
+					written++;
+				}
+			}
+			const settings = tx.objectStore('settings');
+			const mine = await settings.get(SETTINGS_KEY);
+			if (file.settings.updatedAt > (mine?.updatedAt ?? DEFAULT_SETTINGS.updatedAt)) {
+				await settings.put(file.settings, SETTINGS_KEY);
+			}
+			await tx.done;
+			return { games: written };
+		}
+	};
+}

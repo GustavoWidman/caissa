@@ -1,0 +1,254 @@
+import type { BotId } from '#lib/bots/roster.ts';
+import { isUci, parseFenText } from '#lib/chess/position.ts';
+import type { GameResult, Termination } from '#lib/chess/types.ts';
+import { DEFAULT_SETTINGS } from './defaults.ts';
+import {
+	ASSIST_KEYS,
+	type Assists,
+	type BoardThemeId,
+	type GameId,
+	type GameRecord,
+	type PieceSetId,
+	type Player,
+	type Settings,
+	type TimeControl
+} from './index.ts';
+
+/**
+ * The export file. `version` changes whenever a field changes meaning, so an older app
+ * refuses a file it would misread instead of guessing.
+ */
+export const EXPORT_FORMAT = 'caissa';
+export const EXPORT_VERSION = 1;
+
+export interface ExportFile {
+	readonly format: typeof EXPORT_FORMAT;
+	readonly version: number;
+	readonly exportedAt: number;
+	readonly games: readonly GameRecord[];
+	readonly settings: Settings;
+}
+
+/** An import that was refused. `path` names the first field that failed, such as `games[3].moves[12]`. */
+export class ImportError extends Error {
+	override readonly name = 'ImportError';
+	readonly path: string;
+
+	constructor(path: string, problem: string) {
+		super(`${path || 'file'}: ${problem}`);
+		this.path = path;
+	}
+}
+
+type Fields = Readonly<Record<string, unknown>>;
+
+function object(value: unknown, path: string): Fields {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+		throw new ImportError(path, 'expected an object');
+	}
+	return value as Fields;
+}
+
+function array(value: unknown, path: string): readonly unknown[] {
+	if (!Array.isArray(value)) throw new ImportError(path, 'expected an array');
+	return value;
+}
+
+function string(value: unknown, path: string): string {
+	if (typeof value !== 'string') throw new ImportError(path, 'expected a string');
+	return value;
+}
+
+function number(value: unknown, path: string): number {
+	if (typeof value !== 'number' || !Number.isFinite(value)) {
+		throw new ImportError(path, 'expected a number');
+	}
+	return value;
+}
+
+function count(value: unknown, path: string): number {
+	const n = number(value, path);
+	if (!Number.isInteger(n) || n < 0) throw new ImportError(path, 'expected a whole number');
+	return n;
+}
+
+function boolean(value: unknown, path: string): boolean {
+	if (typeof value !== 'boolean') throw new ImportError(path, 'expected true or false');
+	return value;
+}
+
+function oneOf<T extends string>(value: unknown, path: string, options: Record<T, true>): T {
+	if (typeof value !== 'string' || !Object.hasOwn(options, value)) {
+		throw new ImportError(path, `expected one of ${Object.keys(options).join(', ')}`);
+	}
+	return value as T;
+}
+
+const TERMINATIONS: Record<Termination, true> = {
+	checkmate: true,
+	resignation: true,
+	timeout: true,
+	stalemate: true,
+	insufficient: true,
+	threefold: true,
+	'fifty-move': true,
+	agreement: true,
+	aborted: true
+};
+const BOARDS: Record<BoardThemeId, true> = {
+	green: true,
+	brown: true,
+	blue: true,
+	slate: true,
+	walnut: true
+};
+const PIECES: Record<PieceSetId, true> = {
+	cburnett: true,
+	merida: true,
+	chessnut: true,
+	fantasy: true,
+	spatial: true,
+	celtic: true,
+	mpchess: true
+};
+
+function player(value: unknown, path: string): Player {
+	const v = object(value, path);
+	const name = string(v.name, `${path}.name`);
+	if (v.kind === 'human') return { kind: 'human', name };
+	if (v.kind === 'bot') {
+		return {
+			kind: 'bot',
+			botId: string(v.botId, `${path}.botId`) as BotId,
+			name,
+			rating: number(v.rating, `${path}.rating`)
+		};
+	}
+	throw new ImportError(`${path}.kind`, 'expected human or bot');
+}
+
+function timeControl(value: unknown, path: string): TimeControl | null {
+	if (value === null) return null;
+	const v = object(value, path);
+	return {
+		initialMs: count(v.initialMs, `${path}.initialMs`),
+		incrementMs: count(v.incrementMs, `${path}.incrementMs`)
+	};
+}
+
+/**
+ * `fallback` fills keys the record lacks, as when it predates an assist. A game without one
+ * never had that assist on.
+ */
+function assists(value: unknown, path: string, fallback?: Assists): Assists {
+	const v = object(value, path);
+	const out: Record<string, boolean> = {};
+	for (const key of ASSIST_KEYS) {
+		out[key] =
+			v[key] === undefined ? (fallback?.[key] ?? false) : boolean(v[key], `${path}.${key}`);
+	}
+	return out as Assists;
+}
+
+function result(value: unknown, path: string): GameResult | null {
+	if (value === null) return null;
+	const v = object(value, path);
+	const winner = v.winner;
+	if (winner !== null && winner !== 'white' && winner !== 'black') {
+		throw new ImportError(`${path}.winner`, 'expected white, black or null');
+	}
+	return { winner, termination: oneOf(v.termination, `${path}.termination`, TERMINATIONS) };
+}
+
+export function parseGame(value: unknown, path: string): GameRecord {
+	const v = object(value, path);
+	const id = string(v.id, `${path}.id`);
+	if (id === '') throw new ImportError(`${path}.id`, 'expected a non-empty id');
+	const startFen = parseFenText(string(v.startFen, `${path}.startFen`));
+	if (!startFen) throw new ImportError(`${path}.startFen`, 'expected a legal position');
+	return {
+		id: id as GameId,
+		createdAt: number(v.createdAt, `${path}.createdAt`),
+		updatedAt: number(v.updatedAt, `${path}.updatedAt`),
+		deleted: boolean(v.deleted, `${path}.deleted`),
+		white: player(v.white, `${path}.white`),
+		black: player(v.black, `${path}.black`),
+		startFen,
+		moves: array(v.moves, `${path}.moves`).map((m, i) => {
+			const uci = string(m, `${path}.moves[${i}]`);
+			if (!isUci(uci)) throw new ImportError(`${path}.moves[${i}]`, 'expected a UCI move');
+			return uci;
+		}),
+		clocks: array(v.clocks, `${path}.clocks`).map((c, i) => number(c, `${path}.clocks[${i}]`)),
+		timeControl: timeControl(v.timeControl, `${path}.timeControl`),
+		assists: assists(v.assists, `${path}.assists`),
+		takebacks: count(v.takebacks, `${path}.takebacks`),
+		hints: count(v.hints, `${path}.hints`),
+		result: result(v.result, `${path}.result`)
+	};
+}
+
+/**
+ * Fields the record lacks, as when an older version wrote it, take their defaults. Fields it
+ * has must be valid.
+ */
+export function parseSettings(value: unknown, path: string): Settings {
+	const v = object(value, path);
+	const d = DEFAULT_SETTINGS;
+	const field = <T>(key: keyof Settings, parse: (x: unknown, p: string) => T, fallback: T): T =>
+		v[key] === undefined ? fallback : parse(v[key], `${path}.${key}`);
+	const sound = field('sound', object, {});
+	return {
+		updatedAt: field('updatedAt', number, d.updatedAt),
+		playerName: field('playerName', string, d.playerName),
+		theme: field(
+			'theme',
+			(x, p) => oneOf(x, p, { system: true, dark: true, light: true }),
+			d.theme
+		),
+		board: field('board', (x, p) => oneOf(x, p, BOARDS), d.board),
+		pieces: field('pieces', (x, p) => oneOf(x, p, PIECES), d.pieces),
+		coordinates: field('coordinates', boolean, d.coordinates),
+		showLegalMoves: field('showLegalMoves', boolean, d.showLegalMoves),
+		highlightLastMove: field('highlightLastMove', boolean, d.highlightLastMove),
+		animation: field(
+			'animation',
+			(x, p) => oneOf(x, p, { off: true, fast: true, normal: true, slow: true }),
+			d.animation
+		),
+		premoves: field('premoves', boolean, d.premoves),
+		autoQueen: field('autoQueen', boolean, d.autoQueen),
+		confirmResign: field('confirmResign', boolean, d.confirmResign),
+		sound: {
+			enabled:
+				sound.enabled === undefined
+					? d.sound.enabled
+					: boolean(sound.enabled, `${path}.sound.enabled`),
+			volume:
+				sound.volume === undefined ? d.sound.volume : number(sound.volume, `${path}.sound.volume`)
+		},
+		assists: field('assists', (x, p) => assists(x, p, d.assists), d.assists)
+	};
+}
+
+export function parseExport(json: string): ExportFile {
+	let raw: unknown;
+	try {
+		raw = JSON.parse(json);
+	} catch {
+		throw new ImportError('', 'not JSON');
+	}
+	const v = object(raw, '');
+	if (v.format !== EXPORT_FORMAT) throw new ImportError('format', 'not a caissa export');
+	const version = count(v.version, 'version');
+	if (version > EXPORT_VERSION) {
+		throw new ImportError('version', 'written by a newer version of caissa');
+	}
+	return {
+		format: EXPORT_FORMAT,
+		version,
+		exportedAt: number(v.exportedAt, 'exportedAt'),
+		games: array(v.games, 'games').map((g, i) => parseGame(g, `games[${i}]`)),
+		settings: parseSettings(v.settings, 'settings')
+	};
+}
