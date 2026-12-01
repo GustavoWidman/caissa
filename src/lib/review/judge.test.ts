@@ -3,6 +3,7 @@ import { START_FEN, replay } from '#lib/chess/position.ts';
 import type { Uci } from '#lib/chess/types.ts';
 import { cp, fen, judging, line, mate } from './fixtures.ts';
 import { expectedPoints, judgeMove } from './index.ts';
+import { CP_SCALE } from './points.ts';
 
 describe('expected points', () => {
 	it('is even at zero and symmetric', () => {
@@ -17,7 +18,7 @@ describe('expected points', () => {
 	});
 });
 
-const cpFor = (points: number) => Math.log(points / (1 - points)) / 0.00368208;
+const cpFor = (points: number) => Math.log(points / (1 - points)) / CP_SCALE;
 
 describe('classes by expected-points loss', () => {
 	const start = expectedPoints(cp(30));

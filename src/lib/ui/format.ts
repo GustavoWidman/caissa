@@ -10,12 +10,6 @@ export function formatClock(ms: number): string {
 	return `${Math.floor(s / 60)}:${pad(s % 60)}`;
 }
 
-/** White's share of the eval bar, from 0 to 1, on the same curve as winning chances. */
-export function whiteShare(score: Score): number {
-	if (score.kind === 'mate') return score.winner === 'white' ? 1 : 0;
-	return 1 / (1 + Math.exp(-0.00368208 * score.cp));
-}
-
 /** The score as the eval bar prints it: `1.3`, `M3`, or `1-0` on the board's mate. */
 export function formatScore(score: Score): string {
 	if (score.kind === 'mate')

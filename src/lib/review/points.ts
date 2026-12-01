@@ -1,7 +1,7 @@
 import type { Color, Score } from '#lib/chess/types.ts';
 
 /** The lichess fit of game results to centipawns. */
-const CP_SCALE = 0.00368208;
+export const CP_SCALE = 0.00368208;
 
 /** White's expected score in a position, from 0 to 1. */
 export function expectedPoints(score: Score): number {

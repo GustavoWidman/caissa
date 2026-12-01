@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Color, Score } from '#lib/chess/types.ts';
-	import { formatScore, whiteShare } from './format.ts';
+	import { expectedPoints } from '#lib/review/points.ts';
+	import { formatScore } from './format.ts';
 
 	interface Props {
 		/** From White's point of view. Null shows an even bar while the engine starts. */
@@ -16,7 +17,7 @@
 
 	let { score, orientation, direction = 'vertical' }: Props = $props();
 
-	const share = $derived(score ? whiteShare(score) : 0.5);
+	const share = $derived(score ? expectedPoints(score) : 0.5);
 	const whiteAhead = $derived(score ? share >= 0.5 : true);
 	const label = $derived.by(() => {
 		if (!score) return '';
