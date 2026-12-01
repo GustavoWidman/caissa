@@ -1,12 +1,6 @@
 import type { BotId } from '#lib/bots/roster.ts';
 import type { Evaluation, Fen, GameResult, Uci } from '#lib/chess/types.ts';
 
-/**
- * Everything persists in IndexedDB on this device. Records carry a random id and an
- * `updatedAt` stamp, and deletions leave a tombstone, so a later sync can merge two devices
- * record by record with last-writer-wins.
- */
-
 export type GameId = string & { readonly __brand: 'GameId' };
 
 export type Player =

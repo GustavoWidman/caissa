@@ -5,7 +5,6 @@ import { playerRating, START_DEVIATION, START_RATING } from './rating.ts';
 
 const UNAIDED = Object.fromEntries(ASSIST_KEYS.map((key) => [key, false])) as Assists;
 
-/** A finished game against a bot with every assist off. */
 const botGame = (...[id, at, rating, winner, extra]: Parameters<typeof aidedGame>) =>
 	aidedGame(id, at, rating, winner, { assists: UNAIDED, ...extra });
 
@@ -70,8 +69,6 @@ describe('playerRating', () => {
 	});
 
 	it('follows the Glicko-2 update for a first win against an equal bot', () => {
-		// By hand from Glickman's steps: E = 0.5 and v = 4, so φ' = 1.4197 and μ' = 1.0078,
-		// with the volatility moving too little to show at this precision.
 		const after = playerRating([botGame('a', 1, 1500, 'white')]);
 		expect(Math.abs(after.rating - 1675.1)).toBeLessThan(0.5);
 		expect(Math.abs(after.deviation - 246.6)).toBeLessThan(0.5);
