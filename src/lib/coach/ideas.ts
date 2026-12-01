@@ -24,7 +24,6 @@ export type Idea =
 	| { readonly kind: 'material'; readonly gain: number; readonly target: PieceAt | undefined }
 	| { readonly kind: 'quiet' };
 
-/** The plies in which the mover must take something: the move, a reply and one more each. */
 const HORIZON = 4;
 
 /** The idea behind the first move of `line`, played by the side to move at `fen`. */
@@ -37,8 +36,6 @@ export function ideaOf(fen: Fen, line: EngineLine): Idea {
 	const position = positionOf(fen);
 	const material = materialAlongPv(fen, line.pv);
 	const early = material.captures.filter((c) => c.ply < HORIZON && c.by === mover);
-	// The mover must take something early in the line, and a recapture that only restores the
-	// balance wins nothing.
 	const wins =
 		material.gain >= 1 &&
 		materialBalance(position.board, mover) + material.gain >= 1 &&

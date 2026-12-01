@@ -37,22 +37,18 @@ const TONE: Readonly<Record<MoveClass, CoachTone>> = {
 	blunder: 'alarm'
 };
 
-/** Everything the explanations read, worked out once per move. */
 interface Move {
 	readonly fenBefore: Fen;
 	readonly fenAfter: Fen;
 	readonly uci: Uci;
 	readonly mover: Color;
 	readonly student: Color;
-	/** Whether the student made the move. */
 	readonly yours: boolean;
 	readonly before: Evaluation;
 	readonly after: Evaluation;
 	readonly judgement: MoveJudgement;
 	readonly best: EngineLine | null;
-	/** The best line when the move played is not its first move. */
 	readonly better: EngineLine | null;
-	/** The opponent's best reply line. */
 	readonly reply: EngineLine | null;
 }
 
@@ -100,7 +96,6 @@ const EXPLAIN: Readonly<Record<MoveClass, (move: Move) => Explanation>> = {
 	miss: (move) => explainError(move, MISSED_FIRST)
 };
 
-/** The line that follows the move played: the best line, or the move and the best reply. */
 function playedLine(move: Move): EngineLine {
 	if (move.best && !move.better) return move.best;
 	return {
@@ -123,7 +118,6 @@ function standing(move: Move, line: EngineLine): string {
 	return 'This puts up the most resistance.';
 }
 
-/** What the move played achieves, or where it leaves the mover. */
 function pointOf(move: Move): string {
 	const line = playedLine(move);
 	const idea = ideaOf(move.fenBefore, line);
@@ -168,7 +162,6 @@ function sameIdea(move: Move): boolean {
 	);
 }
 
-/** What the better move does, as a sentence, or nothing when it is a quiet move. */
 function betterPoint(move: Move, lead: string): string {
 	if (!move.better) return '';
 	const idea = ideaOf(move.fenBefore, move.better);
@@ -176,7 +169,6 @@ function betterPoint(move: Move, lead: string): string {
 	return lead + ideaSentence(move.fenBefore, move.better, idea, move.student);
 }
 
-/** A problem with the move played: why it lost points, with what shows it on the board. */
 type Fault = (move: Move) => Explanation | undefined;
 
 function explainError(move: Move, faults: readonly Fault[]): Explanation {
@@ -197,13 +189,11 @@ function betterMove(move: Move): string {
 	return keeps ? `${san} was better and keeps ${keeps}.` : `${san} held out better.`;
 }
 
-/** What the student should have played instead, when the move was the student's. */
 function instead(move: Move): string {
 	if (!move.yours) return '';
 	return betterPoint(move, 'Instead, ') || betterMove(move);
 }
 
-/** The opponent's reply is a threat to the student, or the student's own chance. */
 const answer = (move: Move): CoachBrush => (move.yours ? 'threat' : 'best');
 
 const allowsMate: Fault = (move) => {
