@@ -286,3 +286,30 @@ export function exchangeOf(fen: Fen, uci: Uci): number {
 	const move = moveOf(pos, uci);
 	return move ? see(pos.board, move) : 0;
 }
+
+export interface Sacrifice {
+	readonly piece: PieceAt;
+	/** Material put up for capture, in pawns, net of anything the move took. */
+	readonly material: number;
+}
+
+/**
+ * The material a move puts up for capture: what the moved piece loses by exchange, or the
+ * most another piece that was safe before the move now loses, less what the move took.
+ */
+export function sacrificeOf(fen: Fen, uci: Uci): Sacrifice | undefined {
+	const played = playMove(fen, uci);
+	if (!played) return undefined;
+	const { before, move, to } = played;
+	const taken = capturedSquare(before, move);
+	const captured = taken === undefined ? 0 : PIECE_VALUE[before.board.getRole(taken)!];
+	const exchange = see(before.board, move);
+	const wasLoose = new Set(hangingPieces(fen, before.turn).map((h) => h.piece.square));
+	const loose = hangingPieces(fenOf(played.after), before.turn).find(
+		(hanging) => hanging.piece.square !== makeSquare(to) && !wasLoose.has(hanging.piece.square)
+	);
+	if (loose && loose.gain - captured > -exchange)
+		return { piece: loose.piece, material: loose.gain - captured };
+	if (exchange < 0) return { piece: pieceAt(played.after, to), material: -exchange };
+	return undefined;
+}

@@ -1,6 +1,6 @@
 import { PIECE_VALUE, materialBalance } from '#lib/chess/material.ts';
-import { capturedSquare, exchangeOf, hangingPieces, materialAlongPv } from '#lib/chess/motifs.ts';
-import { legalMoves, moveOf, play, positionOf, turnOf } from '#lib/chess/position.ts';
+import { capturedSquare, exchangeOf, materialAlongPv, sacrificeOf } from '#lib/chess/motifs.ts';
+import { legalMoves, moveOf, positionOf, turnOf } from '#lib/chess/position.ts';
 import type { Fen, Uci } from '#lib/chess/types.ts';
 import type { JudgeArgs, MoveClass, MoveJudgement } from './index.ts';
 import { pointsFor } from './points.ts';
@@ -51,7 +51,7 @@ export function judgeMove(args: JudgeArgs): MoveJudgement {
 		(byLoss === 'best' || byLoss === 'excellent') &&
 		!winningAnyway &&
 		playedPoints >= BRILLIANT_AFTER &&
-		sacrificed(fenBefore, uci) >= SACRIFICE
+		(sacrificeOf(fenBefore, uci)?.material ?? 0) >= SACRIFICE
 	)
 		return judged('brilliant');
 	if (byLoss === 'best') {
@@ -66,23 +66,6 @@ export function judgeMove(args: JudgeArgs): MoveJudgement {
 	const givesBack = playedPoints < 0.5 + (bestPoints - 0.5) / 2;
 	if (loss >= 0.05 && punishing && givesBack && playedPoints >= LOST) return judged('miss');
 	return judged(byLoss);
-}
-
-/**
- * Material the move puts up for capture: what the moved piece loses by exchange, or the most
- * another piece that was safe before the move now loses, less what the move took.
- */
-export function sacrificed(fen: Fen, uci: Uci): number {
-	const pos = positionOf(fen);
-	const move = moveOf(pos, uci)!;
-	const taken = capturedSquare(pos, move);
-	const captured = taken === undefined ? 0 : PIECE_VALUE[pos.board.getRole(taken)!];
-	const wasLoose = new Set(hangingPieces(fen, pos.turn).map((hanging) => hanging.piece.square));
-	const loose = hangingPieces(play(fen, uci), pos.turn)
-		.filter((hanging) => hanging.piece.square !== uci.slice(2, 4))
-		.filter((hanging) => !wasLoose.has(hanging.piece.square))
-		.reduce((most, hanging) => Math.max(most, hanging.gain), 0);
-	return Math.max(-exchangeOf(fen, uci), loose - captured);
 }
 
 /**
