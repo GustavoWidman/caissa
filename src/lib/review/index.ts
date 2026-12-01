@@ -32,6 +32,8 @@ export interface JudgeArgs {
 	readonly after: Evaluation;
 	/** Whether the position after the move is in the opening book. */
 	readonly book: boolean;
+	/** The opponent's move just before, when known. Taking the piece that just moved is never great. */
+	readonly previous?: Uci;
 }
 
 export { expectedPoints, pointsFor } from './points.ts';

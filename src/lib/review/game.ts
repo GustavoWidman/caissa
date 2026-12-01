@@ -34,7 +34,14 @@ export function reviewGame({ startFen, moves, evals, book, student }: ReviewArgs
 		const uci = moves[ply]!;
 		const [before, after] = [evals[ply]!, evals[ply + 1]!];
 		const color = turnOf(fenBefore);
-		const judgement = judgeMove({ fenBefore, uci, before, after, book: book.isBook(fenAfter) });
+		const judgement = judgeMove({
+			fenBefore,
+			uci,
+			before,
+			after,
+			book: book.isBook(fenAfter),
+			previous: moves[ply - 1]
+		});
 		const note = explainMove({
 			fenBefore,
 			uci,

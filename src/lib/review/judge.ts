@@ -57,7 +57,7 @@ export function judgeMove(args: JudgeArgs): MoveJudgement {
 	if (byLoss === 'best') {
 		const second = Math.max(...others.map((line) => pointsFor(line.score, mover)));
 		const onlyMove = others.length > 0 && playedPoints - second >= GREAT_GAP;
-		return judged(onlyMove && !isRecapture(fenBefore, uci) ? 'great' : 'best');
+		return judged(onlyMove && !isObviousCapture(fenBefore, uci, args.previous) ? 'great' : 'best');
 	}
 	const punishing =
 		best !== null &&
@@ -69,21 +69,36 @@ export function judgeMove(args: JudgeArgs): MoveJudgement {
 }
 
 /**
- * Material the move puts up for capture: what it loses by exchange on its square, or the
- * most any of the mover's pieces now loses to a capture.
+ * Material the move puts up for capture: what the moved piece loses by exchange, or the most
+ * another piece that was safe before the move now loses, less what the move took.
  */
 export function sacrificed(fen: Fen, uci: Uci): number {
-	const mover = turnOf(fen);
-	const loose = hangingPieces(play(fen, uci), mover)[0]?.gain ?? 0;
-	return Math.max(-exchangeOf(fen, uci), loose);
-}
-
-/** A capture that wins back about as much as the mover is behind, so anyone would find it. */
-function isRecapture(fen: Fen, uci: Uci): boolean {
 	const pos = positionOf(fen);
 	const move = moveOf(pos, uci)!;
 	const taken = capturedSquare(pos, move);
-	if (taken === undefined || exchangeOf(fen, uci) < 0) return false;
+	const captured = taken === undefined ? 0 : PIECE_VALUE[pos.board.getRole(taken)!];
+	const wasLoose = new Set(hangingPieces(fen, pos.turn).map((hanging) => hanging.piece.square));
+	const loose = hangingPieces(play(fen, uci), pos.turn)
+		.filter((hanging) => hanging.piece.square !== uci.slice(2, 4))
+		.filter((hanging) => !wasLoose.has(hanging.piece.square))
+		.reduce((most, hanging) => Math.max(most, hanging.gain), 0);
+	return Math.max(-exchangeOf(fen, uci), loose - captured);
+}
+
+/**
+ * A capture anyone would find: taking the piece the opponent just moved, taking a free piece,
+ * or, when the last move is unknown, winning back about as much as the mover is behind.
+ */
+function isObviousCapture(fen: Fen, uci: Uci, previous: Uci | undefined): boolean {
+	const pos = positionOf(fen);
+	const move = moveOf(pos, uci)!;
+	const taken = capturedSquare(pos, move);
+	if (taken === undefined) return false;
+	const value = PIECE_VALUE[pos.board.getRole(taken)!];
+	const exchange = exchangeOf(fen, uci);
+	if (exchange < 0) return false;
+	if (value >= 3 && exchange >= value) return true;
+	if (previous) return previous.slice(2, 4) === uci.slice(2, 4);
 	const behind = -materialBalance(pos.board, pos.turn);
-	return behind > 0 && behind >= PIECE_VALUE[pos.board.getRole(taken)!] - 1;
+	return behind > 0 && behind >= value - 1;
 }
