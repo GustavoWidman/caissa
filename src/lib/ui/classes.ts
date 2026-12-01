@@ -85,11 +85,10 @@ export const MOVE_CLASSES: Readonly<Record<MoveClass, MoveClassStyle>> = {
 };
 
 /**
- * The badge for a move class: a disc of radius 10 centred on the origin with a white symbol,
- * resting on a soft shadow that reaches about 1.3 below the disc.
+ * A disc of radius 10 centred on the origin with a white symbol, resting on a soft shadow
+ * that reaches about 1.3 below the disc. `glyph` is drawn in `currentColor`.
  */
-export function badgeSvg(moveClass: MoveClass): string {
-	const { color, glyph } = MOVE_CLASSES[moveClass];
+export function discSvg(color: string, glyph: string): string {
 	return (
 		'<circle cy="1.3" r="10" fill="#000" opacity="0.12"/>' +
 		'<circle cy="0.7" r="10" fill="#000" opacity="0.16"/>' +
@@ -97,6 +96,12 @@ export function badgeSvg(moveClass: MoveClass): string {
 		`<g color="#000" opacity="0.2" transform="translate(0 0.6)">${glyph}</g>` +
 		`<g color="#fff">${glyph}</g>`
 	);
+}
+
+/** The badge for a move class, as `discSvg` draws it. */
+export function badgeSvg(moveClass: MoveClass): string {
+	const { color, glyph } = MOVE_CLASSES[moveClass];
+	return discSvg(color, glyph);
 }
 
 /** Badge radius and its overhang past the square's corner, in hundredths of a square. */
