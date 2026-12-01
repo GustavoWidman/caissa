@@ -22,7 +22,12 @@ export function terminalEvaluation(fen: Fen): Evaluation {
 /** Speaks UCI to a transport: handshakes, applies the options, and serializes searches. */
 export async function startEngine(
 	transport: Transport,
-	options: { readonly threads: number; readonly hashMb: number }
+	options: {
+		readonly threads: number;
+		readonly hashMb: number;
+		/** Further UCI options, such as `UCI_LimitStrength`. */
+		readonly uci?: Readonly<Record<string, string | number | boolean>>;
+	}
 ): Promise<Engine> {
 	let onLine: ((line: string) => void) | undefined;
 	let failPending: ((error: Error) => void) | undefined;
@@ -52,6 +57,8 @@ export async function startEngine(
 	await handshake;
 	transport.send(`setoption name Threads value ${options.threads}`);
 	transport.send(`setoption name Hash value ${options.hashMb}`);
+	for (const [name, value] of Object.entries(options.uci ?? {}))
+		transport.send(`setoption name ${name} value ${value}`);
 	await ready();
 
 	let tail: Promise<unknown> = Promise.resolve();
