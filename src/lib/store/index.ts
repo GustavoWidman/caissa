@@ -1,0 +1,116 @@
+import type { BotId } from '#lib/bots/roster.ts';
+import type { Evaluation, Fen, GameResult, Uci } from '#lib/chess/types.ts';
+
+/**
+ * Everything persists in IndexedDB on this device. Records carry a random id and an
+ * `updatedAt` stamp, and deletions leave a tombstone, so a later sync can merge two devices
+ * record by record with last-writer-wins.
+ */
+
+export type GameId = string & { readonly __brand: 'GameId' };
+
+export type Player =
+	| { readonly kind: 'human'; readonly name: string }
+	| { readonly kind: 'bot'; readonly botId: BotId; readonly name: string; readonly rating: number };
+
+/** The help a game allows. Every key is a switch on the game screen. */
+export const ASSIST_KEYS = [
+	'evalBar',
+	'annotations',
+	'undefended',
+	'pinned',
+	'checkable',
+	'trapped',
+	'coach',
+	'hints',
+	'takebacks'
+] as const;
+
+export type AssistKey = (typeof ASSIST_KEYS)[number];
+
+export type Assists = Readonly<Record<AssistKey, boolean>>;
+
+export interface TimeControl {
+	readonly initialMs: number;
+	readonly incrementMs: number;
+}
+
+export interface GameRecord {
+	readonly id: GameId;
+	readonly createdAt: number;
+	readonly updatedAt: number;
+	readonly deleted: boolean;
+	readonly white: Player;
+	readonly black: Player;
+	readonly startFen: Fen;
+	readonly moves: readonly Uci[];
+	/** The mover's remaining time after each move. Empty in untimed games. */
+	readonly clocks: readonly number[];
+	readonly timeControl: TimeControl | null;
+	/** The assists switched on when the game started. */
+	readonly assists: Assists;
+	/** Takebacks and hints used. A game with either counts as assisted and leaves the rating alone. */
+	readonly takebacks: number;
+	readonly hints: number;
+	/** Null while the game is in progress. */
+	readonly result: GameResult | null;
+}
+
+export type BoardThemeId = 'green' | 'brown' | 'blue' | 'slate' | 'walnut';
+export type PieceSetId =
+	'cburnett' | 'merida' | 'chessnut' | 'fantasy' | 'spatial' | 'celtic' | 'mpchess';
+
+export interface Settings {
+	readonly updatedAt: number;
+	readonly playerName: string;
+	readonly theme: 'system' | 'dark' | 'light';
+	readonly board: BoardThemeId;
+	readonly pieces: PieceSetId;
+	readonly coordinates: boolean;
+	readonly showLegalMoves: boolean;
+	readonly highlightLastMove: boolean;
+	readonly animation: 'off' | 'fast' | 'normal' | 'slow';
+	readonly premoves: boolean;
+	readonly autoQueen: boolean;
+	readonly confirmResign: boolean;
+	readonly sound: { readonly enabled: boolean; readonly volume: number };
+	/** The assists a new game starts with. */
+	readonly assists: Assists;
+}
+
+/** A cached engine pass over one game. Derived data: a sync can skip it. */
+export interface GameAnalysis {
+	readonly gameId: GameId;
+	/** Engine build and depth, so a stronger pass replaces a weaker one. */
+	readonly engine: string;
+	readonly depth: number;
+	readonly evals: readonly Evaluation[];
+}
+
+export interface Store {
+	readonly games: {
+		get(id: GameId): Promise<GameRecord | undefined>;
+		/** Newest first, tombstones excluded. */
+		list(options?: { readonly limit?: number }): Promise<GameRecord[]>;
+		put(game: GameRecord): Promise<void>;
+		/** Leaves a tombstone. */
+		remove(id: GameId): Promise<void>;
+	};
+	readonly settings: {
+		get(): Promise<Settings>;
+		put(settings: Settings): Promise<void>;
+	};
+	readonly analyses: {
+		get(id: GameId): Promise<GameAnalysis | undefined>;
+		put(analysis: GameAnalysis): Promise<void>;
+	};
+	/** Everything but the analysis cache, as JSON a later import or sync can read back. */
+	exportAll(): Promise<string>;
+	/** Merges an export into this device's data, newest `updatedAt` winning per record. */
+	importAll(json: string): Promise<{ readonly games: number }>;
+}
+
+/** Opens the IndexedDB database. Implementation: src/lib/store. */
+export declare function openStore(): Promise<Store>;
+
+export declare function newGameId(): GameId;
