@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAX_THINK_MS } from '#lib/bots/choose.ts';
+import { MAX_THINK_MS, MIN_THINK_MS } from '#lib/bots/choose.ts';
 import type { BotId } from '#lib/bots/roster.ts';
 import { loadOpeningBook, type OpeningBook } from '#lib/chess/openings.ts';
 import {
@@ -244,6 +244,59 @@ describe('GameSession against a bot', () => {
 		session.resign();
 		expect(session.record.result).toEqual({ winner: 'black', termination: 'resignation' });
 		expect(session.speech).toBe('Wait, I won? Can we play again?');
+	});
+});
+
+describe('premoves', () => {
+	it('queue while the bot thinks and play one per turn as its moves land', async () => {
+		const h = harness();
+		const session = open(record(), h);
+		session.move('e2e4' as Uci);
+		expect(session.premove('g1f3' as Uci)).toBe(true);
+		expect(session.premove('b1c3' as Uci)).toBe(true);
+		expect(session.premoves).toEqual(['g1f3', 'b1c3']);
+		expect(h.sounds.at(-1)).toBe('premove');
+		const until = async (plies: number) => {
+			for (let waited = 0; waited < MAX_THINK_MS * 2; waited += MIN_THINK_MS / 4) {
+				if (session.record.moves.length >= plies) break;
+				await vi.advanceTimersByTimeAsync(MIN_THINK_MS / 4);
+			}
+			expect(session.record.moves).toHaveLength(plies);
+		};
+		await until(3);
+		expect(session.record.moves[2]).toBe('g1f3');
+		expect(session.premoves).toEqual(['b1c3']);
+		expect(session.phase.kind).toBe('bot');
+		await until(5);
+		expect(session.record.moves[4]).toBe('b1c3');
+		expect(session.premoves).toEqual([]);
+	});
+
+	it('drop the whole queue when the first turns illegal', async () => {
+		const forced = parseFenText('k7/p6p/N7/7P/8/8/8/1RK5 w - - 0 1')!;
+		const h = harness();
+		const session = open(record({ startFen: forced }), h);
+		session.move('c1d1' as Uci);
+		session.premove('h5h6' as Uci);
+		session.premove('d1e1' as Uci);
+		await botMoves();
+		expect(session.record.moves).toEqual(['c1d1', 'h7h6']);
+		expect(session.premoves).toEqual([]);
+		expect(session.phase.kind).toBe('human');
+		expect(h.sounds.at(-1)).toBe('illegal');
+	});
+
+	it('are refused on the human’s own turn, and dropped on a takeback or a look back', () => {
+		const session = open(record({ assists: { ...OFF, takebacks: true } }), harness());
+		expect(session.premove('e2e4' as Uci)).toBe(false);
+		session.move('e2e4' as Uci);
+		session.premove('d2d4' as Uci);
+		session.view(0);
+		expect(session.premoves).toEqual([]);
+		session.view(1);
+		session.premove('d2d4' as Uci);
+		session.takeback();
+		expect(session.premoves).toEqual([]);
 	});
 });
 
