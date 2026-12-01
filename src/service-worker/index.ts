@@ -16,7 +16,6 @@ const PREFIX = 'caissa-';
 const CACHE = `${PREFIX}${version}`;
 const SHELL = '/';
 const PRECACHE = [SHELL, ...immutable.map((f) => `/${f.path}`), ...assets.map((f) => `/${f.path}`)];
-/** Large static files kept on first use too, in case a build ships them outside the manifest. */
 const KEEP = ['/engine/', '/pieces/'];
 
 self.addEventListener('install', (event) => {
