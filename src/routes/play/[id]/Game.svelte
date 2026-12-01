@@ -625,7 +625,7 @@
 	.desktop {
 		--pad: var(--space-5);
 		--side: clamp(16rem, 30cqw, 23rem);
-		--eval: 1.5rem;
+		--eval: 1.25rem;
 		--gap: var(--space-3);
 		--size: min(
 			100cqw - var(--side) - var(--eval) - 2 * var(--pad) - 2 * var(--gap),
@@ -718,7 +718,7 @@
 	}
 
 	.phone.with-eval {
-		--eval: 0.875rem;
+		--eval: 1.25rem;
 	}
 
 	.phone .bar {
