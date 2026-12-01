@@ -43,6 +43,9 @@
 		height: 100%;
 		background: var(--eval-black);
 		overflow: hidden;
+		/* Keeps the white end's edge on a light page. */
+		outline: 1px solid var(--border);
+		outline-offset: -1px;
 	}
 
 	.white {
