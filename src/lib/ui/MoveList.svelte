@@ -103,7 +103,7 @@
 	}
 
 	li.odd {
-		background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+		background: var(--surface-2);
 	}
 
 	.number {
@@ -117,16 +117,16 @@
 		align-items: center;
 		gap: 0.3rem;
 		justify-self: start;
-		min-height: 1.75rem;
-		padding: 0 0.45rem;
+		min-height: 1.625rem;
+		padding: 0 0.4rem;
 		border: 0;
 		border-radius: var(--radius-sm);
 		background: none;
 		font-weight: 600;
-		font-size: var(--text-sm);
+		font-size: var(--text-md);
 		white-space: nowrap;
 		color: var(--text);
-		transition: background-color var(--dur-fast);
+		transition: background-color var(--dur-fast) var(--ease);
 	}
 
 	button.move:hover {
@@ -134,8 +134,7 @@
 	}
 
 	.move.current {
-		background: color-mix(in srgb, var(--text) 16%, transparent);
-		box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--text) 30%, transparent);
+		background: var(--selected);
 	}
 
 	.empty {

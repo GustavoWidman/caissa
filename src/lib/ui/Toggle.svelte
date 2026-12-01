@@ -44,7 +44,7 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-4);
-		min-height: 2.75rem;
+		min-height: 3rem;
 		cursor: pointer;
 	}
 
@@ -61,12 +61,13 @@
 	}
 
 	.label {
-		font-weight: 600;
+		line-height: 1.3;
 	}
 
 	.description {
-		color: var(--text-muted);
+		color: var(--text-faint);
 		font-size: var(--text-sm);
+		line-height: 1.3;
 	}
 
 	input {
@@ -80,11 +81,10 @@
 	.track {
 		flex: none;
 		position: relative;
-		width: 2.75rem;
-		height: 1.625rem;
+		width: 2.5rem;
+		height: 1.5rem;
 		border-radius: var(--radius-full);
-		background: var(--surface-3);
-		box-shadow: inset 0 0 0 1px var(--border-strong);
+		background: var(--track);
 		transition: background-color var(--dur) var(--ease);
 	}
 
@@ -92,21 +92,19 @@
 		position: absolute;
 		top: 3px;
 		left: 3px;
-		width: 1.25rem;
-		height: 1.25rem;
+		width: 1.125rem;
+		height: 1.125rem;
 		border-radius: 50%;
-		background: #fff;
-		box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
-		transition: translate var(--dur) var(--ease-spring);
+		background: var(--thumb);
+		transition: translate var(--dur) var(--ease);
 	}
 
 	input:checked + .track {
 		background: var(--primary);
-		box-shadow: none;
 	}
 
 	input:checked + .track .thumb {
-		translate: 1.125rem 0;
+		translate: 1rem 0;
 	}
 
 	input:focus-visible + .track {

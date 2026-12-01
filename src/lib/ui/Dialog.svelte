@@ -56,7 +56,7 @@
 		<div class="actions">
 			<Button variant="ghost" onclick={() => dialog.close()}>{cancelLabel}</Button>
 			<Button
-				variant={danger ? 'danger' : 'primary'}
+				variant={danger ? 'danger-solid' : 'primary'}
 				onclick={() => {
 					confirmed = true;
 					dialog.close();
@@ -73,29 +73,30 @@
 		width: min(400px, calc(100vw - 2rem));
 		padding: 0;
 		border: 0;
-		border-radius: var(--radius-xl);
+		border-radius: var(--radius-lg);
 		background: var(--surface);
 		color: var(--text);
 		box-shadow: var(--shadow-3);
 	}
 
 	.dialog[open] {
-		animation: pop var(--dur) var(--ease-spring);
+		animation: pop var(--dur) var(--ease);
 	}
 
 	.dialog::backdrop {
-		background: rgb(0 0 0 / 0.55);
+		background: var(--scrim);
 	}
 
 	.panel {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
-		padding: var(--space-6);
+		gap: var(--space-2);
+		padding: var(--space-5);
 	}
 
 	.body {
 		color: var(--text-muted);
+		line-height: 1.5;
 	}
 
 	.actions {
@@ -108,7 +109,7 @@
 	@keyframes pop {
 		from {
 			opacity: 0;
-			scale: 0.95;
+			translate: 0 6px;
 		}
 	}
 </style>

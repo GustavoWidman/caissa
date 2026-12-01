@@ -58,7 +58,7 @@
 	}
 
 	.sheet::backdrop {
-		background: rgb(0 0 0 / 0.5);
+		background: var(--scrim);
 		animation: fade var(--dur) var(--ease);
 	}
 
@@ -67,7 +67,7 @@
 		flex-direction: column;
 		max-height: min(88dvh, 100%);
 		background: var(--surface);
-		border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+		border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 		box-shadow: var(--shadow-3);
 		padding-bottom: var(--safe-bottom);
 		animation: rise var(--dur-slow) var(--ease);
@@ -87,13 +87,13 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-2);
-		padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
+		padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
 	}
 
 	.body {
 		overflow-y: auto;
 		overscroll-behavior: contain;
-		padding: 0 var(--space-5) var(--space-5);
+		padding: 0 var(--space-4) var(--space-4);
 	}
 
 	@media (min-width: 760px) {
@@ -107,7 +107,7 @@
 		.panel {
 			height: 100%;
 			max-height: none;
-			border-radius: var(--radius-xl) 0 0 var(--radius-xl);
+			border-radius: 0;
 			animation-name: slide;
 		}
 

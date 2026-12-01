@@ -23,7 +23,7 @@
 	title={label}
 	{...rest}
 >
-	<Icon name={icon} size={size === 'lg' ? 24 : size === 'sm' ? 16 : 20} />
+	<Icon name={icon} size={size === 'sm' ? 16 : 20} />
 </button>
 
 <style>
@@ -39,8 +39,7 @@
 		color: var(--text-muted);
 		transition:
 			background-color var(--dur-fast) var(--ease),
-			color var(--dur-fast) var(--ease),
-			scale var(--dur-fast) var(--ease);
+			color var(--dur-fast) var(--ease);
 	}
 
 	.sm {
@@ -50,8 +49,8 @@
 	}
 
 	.lg {
-		width: 3rem;
-		height: 3rem;
+		width: 2.75rem;
+		height: 2.75rem;
 	}
 
 	.icon-button:hover:not(:disabled) {
@@ -60,7 +59,7 @@
 	}
 
 	.icon-button:active:not(:disabled) {
-		scale: 0.92;
+		background: var(--surface-3);
 	}
 
 	.icon-button:disabled {
@@ -68,8 +67,9 @@
 		cursor: not-allowed;
 	}
 
-	.active {
-		color: var(--primary);
-		background: color-mix(in srgb, var(--primary) 14%, transparent);
+	.active,
+	.active:hover:not(:disabled) {
+		color: var(--text);
+		background: var(--surface-3);
 	}
 </style>
