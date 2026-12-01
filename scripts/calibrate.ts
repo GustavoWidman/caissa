@@ -9,11 +9,10 @@
  *   bun scripts/calibrate.ts [--games 20] [--jobs 6] [--minutes 45] [--pairs pip-juniper,...]
  *                            [--no-anchors] [--write]
  *
- * Every game runs in its own process. Creating ~/.ferrisync-hold stops all games at once.
+ * Every game runs in its own process.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { format, resolveConfig } from 'prettier';
@@ -23,8 +22,8 @@ import { START_FEN, outcomeOf, play, replay, turnOf } from '#lib/chess/position.
 import type { Fen, Uci } from '#lib/chess/types.ts';
 import type { Engine } from '#lib/engine/index.ts';
 import { createNodeEngine } from '#lib/engine/node.ts';
+import { mulberry32 } from '#lib/random.ts';
 
-const HOLD = join(homedir(), '.ferrisync-hold');
 const ROOT = resolve(import.meta.dirname, '..');
 const MAX_PLIES = 300;
 /** Stockfish's `UCI_Elo` range. */
@@ -58,16 +57,6 @@ const { values: args } = parseArgs({
 		write: { type: 'boolean', default: false }
 	}
 });
-
-function mulberry32(seed: number): () => number {
-	let a = seed >>> 0;
-	return () => {
-		a = (a + 0x6d2b79f5) >>> 0;
-		let t = Math.imul(a ^ (a >>> 15), 1 | a);
-		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-	};
-}
 
 /**
  * The depth at which Stockfish's limited strength picks its move. Stockfish maps `UCI_Elo` to a
@@ -109,7 +98,6 @@ async function playGame(job: Job): Promise<Game> {
 	const fens = replay(START_FEN, history);
 	let result = outcomeOf(fens);
 	while (!result && history.length < MAX_PLIES) {
-		if (existsSync(HOLD)) process.exit(3);
 		const fen = fens.at(-1)!;
 		const uci = await movers.get(turnOf(fen) === 'white' ? job.white : job.black)!(fen, history);
 		history.push(uci);
@@ -181,16 +169,8 @@ async function runMatches() {
 	const results: Game[] = [];
 	const running = new Set<ChildProcess>();
 	const started = performance.now();
-	let held = false;
-
-	const hold = setInterval(() => {
-		if (!existsSync(HOLD)) return;
-		held = true;
-		for (const child of running) child.kill();
-	}, 500);
-
 	const worker = async () => {
-		while (jobs.length && !held && performance.now() - started < budgetMs) {
+		while (jobs.length && performance.now() - started < budgetMs) {
 			const job = jobs.shift()!;
 			const child = spawn(process.execPath, [import.meta.filename, '--game', JSON.stringify(job)], {
 				cwd: ROOT,
@@ -211,12 +191,11 @@ async function runMatches() {
 		}
 	};
 	await Promise.all(Array.from({ length: Number(args.jobs) }, worker));
-	clearInterval(hold);
 
 	const minutes = (performance.now() - started) / 60_000;
-	const report = reportOf(results, minutes, held);
+	const report = reportOf(results, minutes);
 	console.log(report);
-	if (args.write && !held) {
+	if (args.write) {
 		const path = join(ROOT, 'docs/calibration.md');
 		writeFileSync(path, await format(report, { ...(await resolveConfig(path)), filepath: path }));
 	}
@@ -259,7 +238,7 @@ function intervalOf(t: Tally): [number, number] {
 	return [at(s - 1.96 * se), at(s + 1.96 * se)];
 }
 
-function reportOf(results: readonly Game[], minutes: number, held: boolean): string {
+function reportOf(results: readonly Game[], minutes: number): string {
 	const tallies = new Map<string, Tally & { a: Player; b: Player }>();
 	for (const g of results) {
 		const [a, b] = [g.white, g.black].sort((x, y) => order(x) - order(y)) as [Player, Player];
@@ -289,7 +268,7 @@ function reportOf(results: readonly Game[], minutes: number, held: boolean): str
 		'bun scripts/calibrate.ts --write',
 		'```',
 		'',
-		`Latest run: ${results.length} games, ${plies} moves, ${minutes.toFixed(0)} minutes on ${args.jobs} processes${held ? ', stopped early by the hold file' : ''}.`,
+		`Latest run: ${results.length} games, ${plies} moves, ${minutes.toFixed(0)} minutes on ${args.jobs} processes.`,
 		'',
 		'## ratings',
 		'',
