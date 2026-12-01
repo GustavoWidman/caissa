@@ -22,7 +22,6 @@
 	const s = $derived(settings.current);
 	const set = (patch: Partial<Omit<Settings, 'updatedAt'>>) => settings.update(patch);
 
-	/* Preview: White has just trapped the bishop on a2 with b3. */
 	const SAMPLE = 'r2q1rk1/ppp2ppp/2np1n2/2b1p1B1/2B1P3/1PNP1N2/b1P2PPP/R2Q1RK1 b - - 0 10' as Fen;
 
 	const OVERLAY_KINDS: readonly OverlayKind[] = ['undefended', 'pinned', 'checkable', 'trapped'];
@@ -393,7 +392,6 @@
 		color: var(--text-muted);
 	}
 
-	/* One panel per group, rows split by hairlines inset to the text. */
 	.group {
 		display: flex;
 		flex-direction: column;
@@ -421,7 +419,6 @@
 		white-space: nowrap;
 	}
 
-	/* A control too wide to share the row moves under its label instead of squeezing. */
 	.control {
 		flex: none;
 		margin-left: auto;
@@ -455,7 +452,6 @@
 		min-width: 0;
 	}
 
-	/* One row that scrolls sideways inside the panel, so a set never wraps into orphans. */
 	.swatches {
 		display: flex;
 		gap: var(--space-2);

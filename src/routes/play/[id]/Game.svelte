@@ -39,10 +39,6 @@
 	const COACH_HUE = 150;
 	const other = (color: Color): Color => (color === 'white' ? 'black' : 'white');
 
-	/**
-	 * The colour at the bottom: yours against a bot, the setup's choice on a shared device. The
-	 * page mounts a new Game for each session, so reading it once is enough.
-	 */
 	const home: Color = untrack(() =>
 		session.humanColor !== 'both'
 			? session.humanColor
@@ -95,7 +91,6 @@
 		return out;
 	});
 
-	/** The bot's line shows for a few seconds, then gets out of the board's way. */
 	let speech = $state<string | null>(null);
 	$effect(() => {
 		const line = session.speech;
@@ -105,7 +100,6 @@
 		return () => clearTimeout(timer);
 	});
 
-	/** The last score seen, so the bar holds still while the next position is analysed. */
 	let shownScore = $state<Score | null>(null);
 	$effect(() => {
 		const score = session.evaluations.get(session.fen)?.score;
@@ -118,7 +112,6 @@
 		return () => clearInterval(timer);
 	});
 
-	// The card opens a beat after the last move, so the move and the bot's line land first.
 	let sawEnd = untrack(() => session.phase.kind === 'over');
 	$effect(() => {
 		if (!over || sawEnd) return;
@@ -298,7 +291,6 @@
 {#snippet boardRow()}
 	<div class="board-row">
 		{#if session.active.evalBar}
-			<!-- On a phone the bar takes a row above the board, so it slides in rather than jumping. -->
 			<div
 				class="eval"
 				transition:slide={{ duration: desktop.current || prefersReducedMotion.current ? 0 : 200 }}
@@ -625,10 +617,6 @@
 		gap: var(--space-2);
 	}
 
-	/*
-	 * Desktop: board between the player bars, side panel. The eval bar hangs in the left gutter,
-	 * which is always there, so turning it on moves nothing.
-	 */
 	.desktop {
 		--pad: var(--space-5);
 		--side: clamp(16rem, 30cqw, 23rem);
@@ -715,7 +703,6 @@
 		padding: var(--space-3) var(--space-4) var(--space-4);
 	}
 
-	/* Phone: full-width board, move strip and a bottom toolbar. */
 	.phone {
 		--eval-row: 0px;
 		--size: min(

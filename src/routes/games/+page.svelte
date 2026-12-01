@@ -16,7 +16,6 @@
 	import { getStore } from '../store.ts';
 
 	let games = $state<GameRecord[] | null>(null);
-	/** Your accuracy in each reviewed game. */
 	let accuracy = $state<Record<GameId, number>>({});
 
 	onMount(async () => {

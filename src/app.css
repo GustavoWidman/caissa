@@ -1,11 +1,6 @@
-/*
- * Every colour is a light-dark() pair. `color-scheme` on the root picks the side: the OS by
- * default, or the theme in settings through data-theme.
- */
 :root {
 	color-scheme: dark;
 
-	/* Surfaces, from the page up: panel, raised or hovered, input or pressed. */
 	--bg: light-dark(#ebe9e4, #1e1d1b);
 	--surface: light-dark(#f8f7f4, #262522);
 	--surface-2: light-dark(#f0eeea, #2e2d2a);
@@ -16,12 +11,10 @@
 	--text-muted: light-dark(#5e5a53, #b3b0aa);
 	--text-faint: light-dark(#86827a, #85827c);
 
-	/* Green marks the primary action, the current place in the nav and success, nothing else. */
 	--primary: #77a344;
 	--primary-hover: #82ae4f;
 	--primary-edge: #5a8235;
 	--on-primary: #ffffff;
-	/* Red marks destructive confirmations and low time, nothing else. */
 	--danger: light-dark(#c4473d, #d4544a);
 	--danger-hover: light-dark(#b23e35, #dc6056);
 	--warning: light-dark(#a86f12, #d9a03f);
@@ -29,11 +22,9 @@
 	--focus: light-dark(#3f78b5, #8cbcf0);
 
 	--track: light-dark(#d3d0c9, #4a4844);
-	/* The chosen option of a segmented control. */
 	--selected: light-dark(#ffffff, #4f4d49);
 	--thumb: #ffffff;
 	--scrim: rgb(0 0 0 / 0.5);
-	/* A running clock is the high-contrast one: light on the dark theme, dark on the light. */
 	--clock-active: light-dark(#2e2d2a, #e9e7e2);
 	--on-clock-active: light-dark(#f1efea, #1b1a18);
 	--clock-low: light-dark(#ee6b60, #c4473d);
@@ -44,10 +35,6 @@
 	--white-side: #f1efea;
 	--black-side: #3a3835;
 
-	/*
-	 * Board marks, painted as background images on chessground squares so they stack with the
-	 * highlight colour. With the range track below, the app's only gradients.
-	 */
 	--mark-check: radial-gradient(
 		circle,
 		rgb(235 64 52 / 0.85) 0%,
@@ -63,7 +50,6 @@
 		rgb(170 40 30 / 0.26) 81% 100%
 	);
 	--mark-hover: linear-gradient(rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.12));
-	/* Planning arrows, drawn over the pieces, and the flat tint of a right-clicked square. */
 	--arrow-user: rgb(255 170 0 / 0.8);
 	--arrow-best: rgb(115 175 60 / 0.8);
 	--arrow-threat: rgb(230 70 55 / 0.8);
@@ -75,7 +61,6 @@
 		sans-serif;
 	--font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
-	/* 12, 13, 14, 16, 20 and 26px. */
 	--text-xs: 0.75rem;
 	--text-sm: 0.8125rem;
 	--text-md: 0.875rem;
@@ -94,14 +79,12 @@
 	--space-10: 2.5rem;
 	--space-12: 3rem;
 
-	/* Badges and inputs, buttons, panels. */
 	--radius-sm: 4px;
 	--radius-md: 6px;
 	--radius-lg: 8px;
 	--radius-xl: 8px;
 	--radius-full: 999px;
 
-	/* Panels are flat. Only floating layers (sheets, dialogs, popovers) cast a shadow. */
 	--shadow-1: none;
 	--shadow-2: 0 6px 20px rgb(0 0 0 / 0.24);
 	--shadow-3: 0 12px 32px rgb(0 0 0 / 0.3);
