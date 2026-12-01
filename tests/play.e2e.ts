@@ -89,7 +89,7 @@ test('a game against Pip: moves, reload, resign, then it is in the list', async 
 	await expect(page.getByRole('heading', { name: 'Pip won' })).toBeVisible();
 
 	await page.goto('/games');
-	await expect(page.getByText('Pip').first()).toBeVisible();
+	await expect(page.getByText('Pip').filter({ visible: true }).first()).toBeVisible();
 });
 
 test('a premove plays as soon as the bot moves', async ({ page }) => {
