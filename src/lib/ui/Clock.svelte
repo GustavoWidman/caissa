@@ -44,6 +44,6 @@
 	}
 
 	.low {
-		color: var(--danger);
+		color: var(--clock-low);
 	}
 </style>
