@@ -110,7 +110,5 @@ export interface Store {
 	importAll(json: string): Promise<{ readonly games: number }>;
 }
 
-/** Opens the IndexedDB database. Implementation: src/lib/store. */
-export declare function openStore(): Promise<Store>;
-
-export declare function newGameId(): GameId;
+export { newGameId, openStore } from './db.ts';
+export { ImportError } from './parse.ts';
