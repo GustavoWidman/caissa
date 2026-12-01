@@ -57,7 +57,9 @@ export function attackersWithXrays(board: Board, square: Square, color: Color): 
 	}
 }
 
-const exchangeValue = (role: Role) => (role === 'king' ? 100 : PIECE_VALUE[role]);
+/** Above any material, so an exchange never trades the king away. */
+const KING_EXCHANGE_VALUE = 100;
+const exchangeValue = (role: Role) => (role === 'king' ? KING_EXCHANGE_VALUE : PIECE_VALUE[role]);
 
 function leastValuable(board: Board, squares: Iterable<Square>): Square | undefined {
 	let best: Square | undefined;
