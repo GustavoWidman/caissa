@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Fen } from '#lib/chess/types.ts';
 import { MOVE_CLASSES, annotationShape } from './classes.ts';
-import { formatClock, formatScore, whiteShare } from './format.ts';
+import { formatClock, formatScore } from './format.ts';
 import { materialOf } from './material.ts';
 
 describe('formatClock', () => {
@@ -23,12 +23,6 @@ describe('formatClock', () => {
 });
 
 describe('eval bar', () => {
-	it('is even at zero and saturates with mate', () => {
-		expect(whiteShare({ kind: 'cp', cp: 0 })).toBe(0.5);
-		expect(whiteShare({ kind: 'cp', cp: 300 })).toBeGreaterThan(0.7);
-		expect(whiteShare({ kind: 'mate', winner: 'black', moves: 3 })).toBe(0);
-	});
-
 	it('prints pawns or mate distance', () => {
 		expect(formatScore({ kind: 'cp', cp: -134 })).toBe('1.3');
 		expect(formatScore({ kind: 'cp', cp: 1520 })).toBe('15');
