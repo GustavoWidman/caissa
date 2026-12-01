@@ -19,7 +19,6 @@ const url = option('--url', 'http://localhost:5173');
 const runs = Number(option('--runs', '2'));
 const depths = args.length ? args.map(Number) : [14, 16, 18];
 
-// Kasparov v Topalov, Wijk aan Zee 1999.
 const PGN = `1. e4 d6 2. d4 Nf6 3. Nc3 g6 4. Be3 Bg7 5. Qd2 c6 6. f3 b5 7. Nge2 Nbd7 8. Bh6 Bxh6
 9. Qxh6 Bb7 10. a3 e5 11. O-O-O Qe7 12. Kb1 a6 13. Nc1 O-O-O 14. Nb3 exd4 15. Rxd4 c5
 16. Rd1 Nb6 17. g3 Kb8 18. Na5 Ba8 19. Bh3 d5 20. Qf4+ Ka7 21. Rhe1 d4 22. Nd5 Nbxd5

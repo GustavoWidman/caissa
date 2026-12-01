@@ -1,9 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-/** Moves that stay legal in almost any opening, so a bot's reply rarely blocks the plan. */
 const KNIGHT_SHUFFLE = ['g1f3', 'b1c3', 'f3g1', 'c3b1', 'g1f3', 'b1c3'];
 
-/** Waits out the service worker's first install, which reloads the page once. */
 async function settle(page: Page) {
 	await page.goto('/');
 	await expect
@@ -35,7 +33,6 @@ async function point(page: Page, square: string) {
 	return { x: box.x + (file + 0.5) * size, y: box.y + (7 - rank + 0.5) * size };
 }
 
-/** Drags a piece in small steps, as a hand would. */
 async function drag(page: Page, uci: string) {
 	const a = await point(page, uci.slice(0, 2));
 	const b = await point(page, uci.slice(2, 4));
@@ -48,7 +45,6 @@ async function drag(page: Page, uci: string) {
 	await page.mouse.up();
 }
 
-/** Plays the first legal move of `plan` from `from` on, and returns the index after it. */
 async function playOne(page: Page, plan: readonly string[], from: number): Promise<number> {
 	const before = await moveCount(page);
 	for (let i = from; i < plan.length; i++) {
@@ -98,7 +94,6 @@ test('a premove plays as soon as the bot moves', async ({ page }) => {
 	await drag(page, 'e2e4');
 	await drag(page, 'd2d4');
 	await expect(page.locator('square.current-premove')).toHaveCount(2);
-	// The bot may answer the premove at once, so the third move is checked, not the count.
 	await expect(page.locator('.move-list button.move').nth(2)).toHaveText(/d4/, {
 		timeout: 15_000
 	});
