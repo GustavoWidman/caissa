@@ -124,7 +124,7 @@ async function openings(count: number, random: () => number): Promise<Uci[][]> {
 		const line: Uci[] = [];
 		let fen = START_FEN;
 		while (line.length < length) {
-			const next = book.continuations(fen);
+			const next = book.continuations(fen).map((c) => c.uci);
 			if (!next.length) break;
 			const uci = next[Math.floor(random() * next.length)]!;
 			line.push(uci);

@@ -1,3 +1,4 @@
+import { openingAlong } from '#lib/chess/openings.ts';
 import { replay, sanOf, turnOf } from '#lib/chess/position.ts';
 import { explainMove } from '#lib/coach/index.ts';
 import { gameAccuracy, moveAccuracy, performanceOf } from './accuracy.ts';
@@ -86,7 +87,7 @@ export function reviewGame({ startFen, moves, evals, book, student }: ReviewArgs
 			white: performanceOf(accuracy.white),
 			black: performanceOf(accuracy.black)
 		},
-		opening: fens.reduce((found, fen) => book.opening(fen) ?? found, book.opening(startFen)),
+		opening: openingAlong(book, fens),
 		keyMoments: swings
 			.filter((moment) => moment.swing >= KEY_SWING)
 			.sort((a, b) => b.swing - a.swing)

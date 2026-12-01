@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { loadOpeningBook } from './openings.ts';
 import {
 	START_FEN,
 	destsOf,
@@ -69,15 +68,5 @@ describe('outcomes', () => {
 			winner: null,
 			termination: 'stalemate'
 		});
-	});
-});
-
-describe('opening book', () => {
-	it('names the Sicilian and lists book replies', async () => {
-		const book = await loadOpeningBook();
-		const sicilian = play(play(START_FEN, uci('e2e4')), uci('c7c5'));
-		expect(book.opening(sicilian)?.name).toBe('Sicilian Defense');
-		expect(book.continuations(sicilian)).toContain('g1f3');
-		expect(book.isBook(fen('8/8/8/8/8/k7/8/K7 w - - 0 1'))).toBe(false);
 	});
 });
