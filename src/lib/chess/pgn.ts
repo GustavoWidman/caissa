@@ -128,18 +128,31 @@ export function toPgn(game: GameRecord): string {
 	const tc = game.timeControl;
 	set('TimeControl', tc ? `${tc.initialMs / 1000}+${tc.incrementMs / 1000}` : '-');
 	set('Termination', termination(game));
-	if (game.startFen !== START_FEN) {
-		set('SetUp', '1');
-		set('FEN', game.startFen);
-	}
+	return writePgn(headers, game.startFen, game.moves, game.clocks);
+}
 
+/** A line of moves as PGN, for a position studied outside a game. */
+export function lineToPgn(startFen: Fen, moves: readonly Uci[]): string {
+	return writePgn(new Map([['Result', '*']]), startFen, moves, []);
+}
+
+function writePgn(
+	headers: Map<string, string>,
+	startFen: Fen,
+	moves: readonly Uci[],
+	clocks: readonly number[]
+): string {
+	if (startFen !== START_FEN) {
+		headers.set('SetUp', '1');
+		headers.set('FEN', startFen);
+	}
 	const pgn = defaultGame<PgnNodeData>(() => headers);
-	const pos = positionOf(game.startFen);
+	const pos = positionOf(startFen);
 	let node = pgn.moves;
-	for (const [ply, uci] of game.moves.entries()) {
+	for (const [ply, uci] of moves.entries()) {
 		const move = moveOf(pos, uci) as NormalMove;
 		const san = makeSanAndPlay(pos, move);
-		const clock = game.clocks[ply];
+		const clock = clocks[ply];
 		const child = new ChildNode<PgnNodeData>({
 			san,
 			comments: clock === undefined ? undefined : [makeComment({ clock: Math.floor(clock / 1000) })]

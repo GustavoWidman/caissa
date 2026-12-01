@@ -1,4 +1,5 @@
-import type { Color, Fen, Score } from '#lib/chess/types.ts';
+import { play, sanOf } from '#lib/chess/position.ts';
+import type { Color, Fen, Score, Uci } from '#lib/chess/types.ts';
 import { formatScore } from '#lib/ui/format.ts';
 
 /** A score with its sign from White's view: `+1.3`, `−0.4`, `#3`, `#−2`, or `1-0` on mate. */
@@ -18,3 +19,16 @@ export function moveLabel(fen: Fen): string {
 }
 
 export const other = (color: Color): Color => (color === 'white' ? 'black' : 'white');
+
+/** The first `max` moves of a line in SAN, numbered: `12. Nf3 Nc6 13. d4`. */
+export function sanLine(fen: Fen, pv: readonly Uci[], max = 10): string {
+	const out: string[] = [];
+	let at = fen;
+	for (const [i, uci] of pv.slice(0, max).entries()) {
+		const white = at.split(' ')[1] === 'w';
+		if (white || i === 0) out.push(moveLabel(at));
+		out.push(sanOf(at, uci));
+		at = play(at, uci);
+	}
+	return out.join(' ');
+}
