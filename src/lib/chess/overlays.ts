@@ -117,7 +117,7 @@ function pinnedPieces(pos: Chess, color: Color): MarkOf<'pinned'>[] {
 const PROMOTIONS = ['queen', 'rook', 'bishop', 'knight'] as const;
 
 /** Every legal move of the side to move that gives check, once per origin and destination. */
-export function checkingMoves(pos: Chess): { from: Square; to: Square }[] {
+function checkingMoves(pos: Chess): { from: Square; to: Square }[] {
 	const checks = new Map<string, { from: Square; to: Square }>();
 	for (const [from, dests] of pos.allDests()) {
 		for (const to of dests) {
@@ -150,7 +150,7 @@ function checkableKing(pos: Chess, color: Color): MarkOf<'checkable'>[] {
  * Pieces of `color` other than pawns and the king that the opponent wins by capture, and whose
  * every legal move loses them too. Empty when it cannot legally be `color`'s turn.
  */
-export function findTrapped(pos: Chess, color: Color): Square[] {
+function findTrapped(pos: Chess, color: Color): Square[] {
 	const own = withTurn(pos, color);
 	if (!own) return [];
 	const { board } = own;
