@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { START_FEN, legalMoves, parseFenText, play, turnOf } from '#lib/chess/position.ts';
-import type { Color, Fen, Score } from '#lib/chess/types.ts';
+import type { Fen } from '#lib/chess/types.ts';
 import type { Engine } from '#lib/engine/index.ts';
 import { createNodeEngine } from '#lib/engine/node.ts';
+import { mulberry32 } from '#lib/random.ts';
+import { pointsFor } from '#lib/review/points.ts';
 import { BOTS, botById, chooseMove, type Bot } from './index.ts';
 import { STYLES } from './styles.ts';
 
@@ -16,22 +18,6 @@ const POSITIONS: Fen[] = [
 	fen('8/5k2/8/3K4/8/8/6P1/8 w - - 0 60')
 ];
 
-function seeded(seed: number): () => number {
-	let a = seed >>> 0;
-	return () => {
-		a = (a + 0x6d2b79f5) >>> 0;
-		let t = Math.imul(a ^ (a >>> 15), 1 | a);
-		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-	};
-}
-
-function pointsFor(score: Score, side: Color): number {
-	if (score.kind === 'mate') return score.winner === side ? 1 : 0;
-	const cp = side === 'white' ? score.cp : -score.cp;
-	return 1 / (1 + Math.exp(-0.00368208 * cp));
-}
-
 let engine: Engine;
 beforeAll(async () => {
 	engine = await createNodeEngine();
@@ -39,7 +25,7 @@ beforeAll(async () => {
 afterAll(() => engine.dispose());
 
 const choose = (bot: Bot, position: Fen, seed: number, clockMs: number | null = 10_000) =>
-	chooseMove({ bot, fen: position, history: [], engine, random: seeded(seed), clockMs });
+	chooseMove({ bot, fen: position, history: [], engine, random: mulberry32(seed), clockMs });
 
 describe('chooseMove', () => {
 	it('gives every bot a style', () => {
