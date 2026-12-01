@@ -6,6 +6,10 @@
  */
 import { chromium } from '@playwright/test';
 
+type Pgn = typeof import('#lib/chess/pgn.ts');
+type Runner = typeof import('#lib/analysis/runner.ts');
+type Engines = typeof import('#lib/engine/index.ts');
+
 const args = process.argv.slice(2);
 const option = (name: string, fallback: string) => {
 	const at = args.indexOf(name);
@@ -38,16 +42,22 @@ for (const depth of depths) {
 	for (let run = 0; run < runs; run++) {
 		const result = await page.evaluate(
 			async ({ pgn, depth }) => {
-				const { fromPgn } = await import('/src/lib/chess/pgn.ts');
-				const { analyseGame } = await import('/src/lib/analysis/runner.ts');
-				const { createPool } = await import('/src/lib/engine/index.ts');
+				// The dev server serves the app's modules by path.
+				const load = (path: string) => import(/* @vite-ignore */ path);
+				const { fromPgn } = (await load('/src/lib/chess/pgn.ts')) as Pgn;
+				const { analyseGame } = (await load('/src/lib/analysis/runner.ts')) as Runner;
+				const { createPool } = (await load('/src/lib/engine/index.ts')) as Engines;
 				const parsed = fromPgn(pgn);
 				if (!parsed.ok) throw new Error(parsed.error.kind);
-				const pool = await createPool();
+				let size = 0;
 				const started = performance.now();
 				let summaryAt = 0;
 				await analyseGame({
-					pool,
+					openPool: async () => {
+						const pool = await createPool();
+						size = pool.size;
+						return pool;
+					},
 					startFen: parsed.game.startFen,
 					moves: parsed.game.moves,
 					depth,
@@ -56,8 +66,7 @@ for (const depth of depths) {
 					}
 				});
 				const total = performance.now() - started;
-				pool.dispose();
-				return { plies: parsed.game.moves.length, size: pool.size, summaryAt, total };
+				return { plies: parsed.game.moves.length, size, summaryAt, total };
 			},
 			{ pgn: PGN, depth }
 		);

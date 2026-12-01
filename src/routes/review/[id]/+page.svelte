@@ -291,10 +291,10 @@
 <svelte:window {onkeydown} />
 
 {#if phase.kind === 'missing'}
-	<div class="message card">
-		<p>This game is not on this device.</p>
-		<Button href={resolve('/games')}>Your games</Button>
-	</div>
+	<p class="message">
+		This game is not on this device.
+		<Button size="sm" variant="ghost" href={resolve('/games')}>Your games</Button>
+	</p>
 {:else if game && players}
 	<div class="review" class:summary-mode={mode === 'summary'}>
 		<section class="stage" aria-label="Board">
@@ -325,7 +325,7 @@
 			/>
 		</section>
 
-		<aside class="panel card">
+		<aside class="panel">
 			<header>
 				<h1>Game review</h1>
 				{#if phase.kind === 'analysing'}
@@ -337,7 +337,7 @@
 				{/if}
 			</header>
 			{#if phase.kind === 'analysing'}
-				<div class="progress" style:--progress="{progress}%" aria-hidden="true"></div>
+				<div class="progress" aria-hidden="true"><span style:width="{progress}%"></span></div>
 			{/if}
 
 			{#snippet graph()}
@@ -458,13 +458,10 @@
 <style>
 	.message {
 		display: flex;
-		flex-direction: column;
 		align-items: center;
-		gap: var(--space-4);
-		max-width: 28rem;
-		margin: var(--space-10) auto;
-		padding: var(--space-8) var(--space-5);
-		color: var(--text-muted);
+		gap: var(--space-2);
+		padding: var(--space-5);
+		color: var(--text-faint);
 	}
 
 	.review {
@@ -493,6 +490,9 @@
 		gap: var(--space-3);
 		min-width: 0;
 		padding: var(--space-3);
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-sm);
 	}
 
 	header {
@@ -515,12 +515,16 @@
 
 	.progress {
 		height: 4px;
-		border-radius: var(--radius-full);
-		background: linear-gradient(
-			to right,
-			var(--primary) var(--progress),
-			var(--surface-3) var(--progress)
-		);
+		border-radius: 2px;
+		background: var(--surface-3);
+		overflow: hidden;
+	}
+
+	.progress span {
+		display: block;
+		height: 100%;
+		background: var(--primary);
+		transition: width var(--dur) var(--ease);
 	}
 
 	.controls {
@@ -554,7 +558,6 @@
 			padding: 0;
 			background: none;
 			border: 0;
-			box-shadow: none;
 		}
 
 		.review:not(.summary-mode) header {

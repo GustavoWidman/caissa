@@ -125,7 +125,7 @@
 		position: relative;
 		height: 5.5rem;
 		border-radius: var(--radius-sm);
-		background: #403d39;
+		background: var(--black-side);
 		overflow: hidden;
 		cursor: pointer;
 		touch-action: pan-y;
@@ -141,11 +141,11 @@
 	}
 
 	.white {
-		fill: #f3f1ec;
+		fill: var(--white-side);
 	}
 
 	.mid {
-		stroke: #8b8780;
+		stroke: var(--text-faint);
 		stroke-width: 1;
 		stroke-dasharray: 3 3;
 	}
@@ -156,12 +156,12 @@
 	}
 
 	.cross {
-		stroke: #8b8780;
+		stroke: var(--text-faint);
 		stroke-width: 1;
 	}
 
 	.dot {
-		stroke: #403d39;
+		stroke: var(--black-side);
 		stroke-width: 2;
 	}
 
@@ -171,8 +171,9 @@
 		width: 160px;
 		padding: 2px 6px;
 		border-radius: var(--radius-sm);
-		background: rgb(20 19 18 / 0.85);
-		color: #f3f1ec;
+		background: var(--surface);
+		color: var(--text);
+		border: 1px solid var(--border-strong);
 		font-size: var(--text-xs);
 		font-weight: 650;
 		text-align: center;

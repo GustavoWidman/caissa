@@ -129,7 +129,7 @@
 	.accuracy {
 		min-width: 5.5rem;
 		padding: var(--space-1) var(--space-3);
-		border-radius: var(--radius-md);
+		border-radius: var(--radius-sm);
 		font-size: var(--text-2xl);
 		font-weight: 800;
 		text-align: center;
@@ -137,15 +137,15 @@
 	}
 
 	.white .accuracy {
-		background: #f3f1ec;
-		color: #23211e;
-		box-shadow: inset 0 0 0 1px var(--border-strong);
+		background: var(--white-side);
+		color: var(--black-side);
+		border: 1px solid var(--border-strong);
 	}
 
 	.black .accuracy {
-		background: #3a3835;
-		color: #f3f1ec;
-		box-shadow: inset 0 0 0 1px var(--border-strong);
+		background: var(--black-side);
+		color: var(--white-side);
+		border: 1px solid var(--border-strong);
 	}
 
 	.caption {
