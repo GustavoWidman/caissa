@@ -19,7 +19,6 @@ function pieceAt(pos: Chess, square: Square): PieceAt {
 	return { square: makeSquare(square), role: piece.role, color: piece.color };
 }
 
-/** The position before and after a legal move, and the move itself. */
 interface Played {
 	readonly before: Chess;
 	readonly after: Chess;
@@ -61,14 +60,12 @@ export function hangingPieces(fen: Fen, color: Color): Hanging[] {
 	return [...best.values()].sort((a, b) => b.gain - a.gain);
 }
 
-/** Whether no legal capture by the side to move wins back the piece on `square` or trades it. */
 function holds(pos: Chess, square: Square): boolean {
 	for (const [from, dests] of pos.allDests())
 		if (dests.has(square) && see(pos.board, { from, to: square }) >= 0) return false;
 	return true;
 }
 
-/** Whether `square` holds a target worth attacking for a piece of value `value`. */
 function isTarget(pos: Chess, square: Square, value: number): boolean {
 	const role = pos.board.getRole(square)!;
 	if (role === 'king' || PIECE_VALUE[role] > value) return true;

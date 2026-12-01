@@ -17,7 +17,6 @@ import type { Fen, GameResult, Uci } from './types.ts';
 
 export interface PgnGame {
 	readonly startFen: Fen;
-	/** The mainline. */
 	readonly moves: readonly Uci[];
 	readonly headers: ReadonlyMap<string, string>;
 }

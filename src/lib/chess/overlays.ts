@@ -72,10 +72,6 @@ export interface Pin {
 	readonly absolute: boolean;
 }
 
-/**
- * Pieces of `color` pinned by an enemy slider: to their king (absolute), or to a more valuable
- * piece by a less valuable slider when stepping off the line loses material (relative).
- */
 export function findPins(pos: Chess, color: Color): Pin[] {
 	const { board } = pos;
 	const pins: Pin[] = [];
@@ -116,7 +112,6 @@ function pinnedPieces(pos: Chess, color: Color): MarkOf<'pinned'>[] {
 
 const PROMOTIONS = ['queen', 'rook', 'bishop', 'knight'] as const;
 
-/** Every legal move of the side to move that gives check, once per origin and destination. */
 function checkingMoves(pos: Chess): { from: Square; to: Square }[] {
 	const checks = new Map<string, { from: Square; to: Square }>();
 	for (const [from, dests] of pos.allDests()) {
@@ -146,10 +141,6 @@ function checkableKing(pos: Chess, color: Color): MarkOf<'checkable'>[] {
 	return checks.length ? [{ kind: 'checkable', square: makeSquare(king), color, checks }] : [];
 }
 
-/**
- * Pieces of `color` other than pawns and the king that the opponent wins by capture, and whose
- * every legal move loses them too. Empty when it cannot legally be `color`'s turn.
- */
 function findTrapped(pos: Chess, color: Color): Square[] {
 	const own = withTurn(pos, color);
 	if (!own) return [];
