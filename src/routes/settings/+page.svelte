@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Board from '#lib/board/Board.svelte';
-	import { marksToShapes, marksToSquareClasses } from '#lib/board/overlays.ts';
+	import { marksToShapes } from '#lib/board/overlays.ts';
 	import { BOARD_THEMES, PIECE_SETS, pieceUrl } from '#lib/board/themes.ts';
 	import { findMarks, type OverlayKind } from '#lib/chess/overlays.ts';
 	import { play } from '#lib/chess/position.ts';
@@ -125,15 +125,7 @@
 				{#if s.assists.evalBar}
 					<EvalBar score={atSample ? { kind: 'cp', cp: 260 } : null} orientation="white" />
 				{/if}
-				<Board
-					{fen}
-					orientation="white"
-					movable="both"
-					{lastMove}
-					{shapes}
-					squareClasses={marksToSquareClasses(marks)}
-					onmove={previewMove}
-				/>
+				<Board {fen} orientation="white" movable="both" {lastMove} {shapes} onmove={previewMove} />
 			</div>
 			<Button size="sm" variant="ghost" icon="undo" onclick={resetPreview} disabled={atSample}>
 				Reset board
