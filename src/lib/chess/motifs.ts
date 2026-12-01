@@ -19,7 +19,7 @@ export function pieceAt(pos: Chess, square: Square): PieceAt {
 	return { square: makeSquare(square), role: piece.role, color: piece.color };
 }
 
-export interface Played {
+interface Played {
 	readonly before: Chess;
 	readonly after: Chess;
 	readonly move: NormalMove;
