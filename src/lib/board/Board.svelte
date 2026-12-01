@@ -21,7 +21,9 @@
 	import './board.css';
 	import { destsOf, isCheck, turnOf } from '#lib/chess/position.ts';
 	import type { Color, Fen, Role, SquareName, Uci } from '#lib/chess/types.ts';
+	import type { MoveClass } from '#lib/review/index.ts';
 	import { settings } from '#lib/store/settings.svelte.ts';
+	import { MOVE_CLASSES } from '#lib/ui/classes.ts';
 	import Promotion from './Promotion.svelte';
 	import { BRUSHES, boardStyle } from './themes.ts';
 
@@ -31,6 +33,8 @@
 		/** The colour the user moves by hand. Null blocks moves; the other colour's turn takes premoves. */
 		movable: Color | 'both' | null;
 		lastMove?: readonly [SquareName, SquareName] | null;
+		/** Tints the last move's squares in this class's colour instead of the plain highlight. */
+		lastMoveClass?: MoveClass | null;
 		/** Defaults to the premoves setting. */
 		premoves?: boolean;
 		/** Arrows, circles and square glyphs drawn by the app, above the user's own drawings. */
@@ -60,6 +64,7 @@
 		orientation,
 		movable,
 		lastMove = null,
+		lastMoveClass = null,
 		premoves: premovesProp,
 		shapes = [],
 		squareClasses = new Map(),
@@ -216,7 +221,9 @@
 <div
 	class="board-frame"
 	class:hide-dests={!showDests}
+	class:classed={lastMoveClass !== null}
 	style={boardStyle(settings.current.board, settings.current.pieces)}
+	style:--move-class={lastMoveClass && MOVE_CLASSES[lastMoveClass].color}
 >
 	<div class="board" bind:this={el} onmousedowncapture={cancelPremoveOnRightClick}></div>
 	{#if drawMode}
