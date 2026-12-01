@@ -154,6 +154,18 @@
 		gap: var(--space-1);
 	}
 
+	@media (max-width: 759px) {
+		li {
+			flex-wrap: wrap;
+		}
+
+		.extras {
+			width: 100%;
+			justify-content: flex-end;
+			padding-bottom: var(--space-2);
+		}
+	}
+
 	.accuracy {
 		font-weight: 600;
 		color: var(--text-muted);
