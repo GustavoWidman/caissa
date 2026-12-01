@@ -93,7 +93,9 @@ const GAMES: Readonly<Record<string, Game>> = {
 	}
 };
 
-const PAUSING: ReadonlySet<MoveClass> = new Set(['mistake', 'blunder', 'miss']);
+/** Classes a pause may rest on, and the classes the coach must pause for. */
+const WORTH_A_PAUSE: ReadonlySet<MoveClass> = new Set(['mistake', 'blunder', 'miss']);
+const NEEDS_A_PAUSE: ReadonlySet<MoveClass> = new Set(['blunder', 'miss']);
 const CLASSES: readonly MoveClass[] = [
 	'brilliant',
 	'great',
@@ -372,8 +374,8 @@ const list = (title: string, rows: readonly Verdict[]) => {
 	for (const v of rows)
 		console.log(`  ${v.game} ${v.san}: live ${v.live?.class}, ref ${v.reference.class}`);
 };
-const wrongPauses = pauses.filter((v) => !PAUSING.has(v.reference.class));
-const missed = judged.filter((v) => !v.paused && PAUSING.has(v.reference.class));
+const wrongPauses = pauses.filter((v) => !WORTH_A_PAUSE.has(v.reference.class));
+const missed = judged.filter((v) => !v.paused && NEEDS_A_PAUSE.has(v.reference.class));
 const brilliant = all.filter(
 	(v) => v.live?.class === 'brilliant' || v.reference.class === 'brilliant'
 );
@@ -381,6 +383,6 @@ const wrongBrilliant = all.filter(
 	(v) => v.live?.class === 'brilliant' && v.reference.class !== 'brilliant'
 );
 list('pauses the reference calls no mistake, blunder or miss', wrongPauses);
-list('reference mistakes, blunders and misses played without a pause', missed);
+list('reference blunders and misses played without a pause', missed);
 list('brilliant, live or reference', brilliant);
 process.exit(wrongPauses.length || wrongBrilliant.length ? 1 : 0);
