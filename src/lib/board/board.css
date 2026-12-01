@@ -84,10 +84,6 @@
 	background-color: rgb(247 222 92 / 0.52);
 }
 
-.board-frame square.current-premove {
-	background-color: rgb(212 84 74 / 0.5);
-}
-
 .board-frame square.check {
 	background: var(--mark-check);
 }
@@ -100,23 +96,19 @@
 	background-image: var(--mark-dest-capture);
 }
 
-.board-frame square.premove-dest {
-	background-image: var(--mark-premove);
-}
-
-.board-frame square.premove-dest.oc {
-	background-image: var(--mark-premove-capture);
-}
-
-.board-frame.hide-dests square.move-dest,
-.board-frame.hide-dests square.premove-dest {
+.board-frame.hide-dests square.move-dest {
 	background-image: none;
 }
 
-.board-frame square.move-dest.hover,
-.board-frame square.premove-dest.hover {
+.board-frame square.move-dest.hover {
 	background-image: var(--mark-hover);
 	box-shadow: inset 0 0 0 calc(12.5cqw * 0.06) rgb(255 255 255 / 0.75);
+}
+
+/* Both squares of each queued premove, over the last move's tint. */
+.board-frame square.premove,
+.board-frame.classed square.premove {
+	background-color: var(--premove);
 }
 
 .board-frame square.draw-origin {

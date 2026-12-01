@@ -16,6 +16,7 @@
 	import type { Api } from '@lichess-org/chessground/api';
 	import type { Config } from '@lichess-org/chessground/config';
 	import type { DrawShape } from '@lichess-org/chessground/draw';
+	import { read as readPieces } from '@lichess-org/chessground/fen';
 	import type { Key } from '@lichess-org/chessground/types';
 	import '@lichess-org/chessground/assets/chessground.base.css';
 	import './board.css';
@@ -26,18 +27,24 @@
 	import { MOVE_CLASSES } from '#lib/ui/classes.ts';
 	import Promotion from './Promotion.svelte';
 	import { arrowPath } from './arrows.ts';
+	import { draws, relayPress } from './drawing.ts';
+	import { premoveDests, virtualPlacement } from './premoves.ts';
 	import { boardStyle } from './themes.ts';
 
 	interface Props {
 		fen: Fen;
 		orientation: Color;
-		/** The colour the user moves by hand. Null blocks moves; the other colour's turn takes premoves. */
+		/** The colour the user moves by hand. Null blocks moves. */
 		movable: Color | 'both' | null;
 		lastMove?: readonly [SquareName, SquareName] | null;
 		/** Tints the last move's squares in this class's colour instead of the plain highlight. */
 		lastMoveClass?: MoveClass | null;
-		/** Defaults to the premoves setting. */
-		premoves?: boolean;
+		/** Moves queued for the next turns of the colour in `movable`, shown played out. */
+		premoves?: readonly Uci[];
+		/** Takes a move made during the other colour's turn. Without it, that turn blocks moves. */
+		onpremove?: (uci: Uci) => void;
+		/** Called on a right-click while premoves are queued. That click does nothing else. */
+		oncancelpremoves?: () => void;
 		/**
 		 * Shapes drawn by the app: an arrow for each shape with a dest, a square highlight for each
 		 * with only an orig, and custom SVG such as badges as given. All sit under the user's arrows.
@@ -67,7 +74,9 @@
 		movable,
 		lastMove = null,
 		lastMoveClass = null,
-		premoves: premovesProp,
+		premoves = [],
+		onpremove,
+		oncancelpremoves,
 		shapes = [],
 		animationMs: animationProp,
 		coordinates: coordinatesProp,
@@ -77,7 +86,15 @@
 		onmove
 	}: Props = $props();
 
-	const premoves = $derived(premovesProp ?? settings.current.premoves);
+	const turn = $derived(turnOf(fen));
+	const side = $derived(movable === 'white' || movable === 'black' ? movable : null);
+	/** Whether a move made now is a premove: the other colour is to move. */
+	const premoving = $derived(!!onpremove && side !== null && side !== turn);
+	const queue = $derived(side ? premoves : []);
+	/** The pieces as shown: the real position, or the one the queued premoves leave. */
+	const placement = $derived(
+		side && queue.length ? virtualPlacement(fen, side, queue) : fen.split(' ')[0]!
+	);
 	const coordinates = $derived(coordinatesProp ?? settings.current.coordinates);
 	const showDests = $derived(showDestsProp ?? settings.current.showLegalMoves);
 	const animationMs = $derived(
@@ -107,29 +124,31 @@
 	};
 
 	function config(): Config {
-		const turn = turnOf(fen);
 		const canMove = movable === 'both' || movable === turn;
 		const custom = new Map<Key, string>();
-		for (const s of planned) if (!s.dest) custom.set(s.orig, `highlight brush-${s.brush}`);
-		if (drawFrom) custom.set(drawFrom as Key, `${custom.get(drawFrom as Key) ?? ''} draw-origin`);
+		const tint = (square: string, name: string) =>
+			custom.set(square as Key, `${custom.get(square as Key) ?? ''} ${name}`.trim());
+		for (const s of planned) if (!s.dest) tint(s.orig, `highlight brush-${s.brush}`);
+		for (const uci of queue)
+			for (const square of [uci.slice(0, 2), uci.slice(2, 4)]) tint(square, 'premove');
+		if (drawFrom) tint(drawFrom, 'draw-origin');
 		return {
-			fen,
 			orientation,
-			turnColor: turn,
+			turnColor: premoving ? side! : turn,
 			lastMove: lastMove ? [...lastMove] : undefined,
-			check: isCheck(fen),
+			check: isCheck(fen) ? turn : false,
 			coordinates,
 			ranksPosition: 'left',
 			animation: { enabled: animationMs > 0, duration: animationMs },
 			movable: {
 				free: false,
 				color: movable ?? undefined,
-				dests: canMove ? destsOf(fen) : new Map(),
+				dests: premoving ? premoveDests(fen, side!, queue) : canMove ? destsOf(fen) : new Map(),
 				// Dests stay on so a dragged piece outlines its target; CSS hides the dots.
 				showDests: true,
 				rookCastle: false
 			},
-			premovable: { enabled: premoves && movable !== null && movable !== 'both' },
+			premovable: { enabled: false },
 			highlight: {
 				lastMove: settings.current.highlightLastMove,
 				check: true,
@@ -145,13 +164,21 @@
 		return new Promise((done) => (promotion = { to, color, done }));
 	}
 
+	/** Set while a promotion waits for its piece, so the board keeps the pawn where it was dropped. */
+	let promoting = false;
+
 	async function afterMove(orig: Key, dest: Key) {
 		const piece = api?.state.pieces.get(dest);
 		const promotes = piece?.role === 'pawn' && (dest[1] === '1' || dest[1] === '8');
-		if (!promotes) return onmove?.(`${orig}${dest}` as Uci);
-		const role = await pickPromotion(dest as SquareName, piece.color);
-		if (!role) return api?.set(config());
-		onmove?.(`${orig}${dest}${PROMOTION_CHAR[role]}` as Uci);
+		if (premoving) onpremove?.(`${orig}${dest}` as Uci);
+		else if (!promotes) onmove?.(`${orig}${dest}` as Uci);
+		else {
+			promoting = true;
+			const role = await pickPromotion(dest as SquareName, piece.color);
+			promoting = false;
+			if (role) onmove?.(`${orig}${dest}${PROMOTION_CHAR[role]}` as Uci);
+		}
+		sync();
 	}
 
 	function squareAt(event: MouseEvent): SquareName {
@@ -203,7 +230,10 @@
 			const initial = config();
 			return Chessground(el, {
 				...initial,
+				fen: placement,
 				disableContextMenu: true,
+				// Lets the copy of a mouse press that `onPress` sends start a drag.
+				trustAllEvents: true,
 				addDimensionsCssVarsTo: frame,
 				// Marks the square under a dragged piece with .hover, for touch as well as mouse.
 				jsHover: true,
@@ -218,29 +248,63 @@
 		};
 	});
 
-	let shown = untrack(() => ({ fen, coordinates, orientation }));
+	let shown = untrack(() => ({ fen, coordinates, orientation, virtual: false }));
 
-	$effect(() => {
+	/**
+	 * Puts the opponent's piece that just moved back on its square, so its move animates from
+	 * there even when a premove had taken it off the board.
+	 */
+	function stageMover(from: SquareName) {
+		const piece = readPieces(shown.fen).get(from as Key);
+		if (api && piece && piece.color !== side) api.state.pieces.set(from as Key, piece);
+	}
+
+	/** Brings chessground in line with the props, the pieces included. */
+	function sync() {
+		if (!api || promoting) return;
 		const next = config();
-		if (!api) return;
-		// Setting a fen wipes the user's arrows, so it is sent only when the position changes.
-		const { fen: nextFen, ...rest } = next;
-		const moved = nextFen !== shown.fen;
-		api.set(moved ? next : rest);
-		if (moved && drawn.length) drawn = [];
-		shown.fen = fen;
-		if (coordinates !== shown.coordinates || orientation !== shown.orientation) {
-			shown = { fen, coordinates, orientation };
-			api.redrawAll();
+		const moved = fen !== shown.fen;
+		const redraw = placement !== api.getFen();
+		if (redraw && moved && shown.virtual && lastMove) stageMover(lastMove[0]);
+		// Setting a fen wipes the user's arrows, so it is sent only when the pieces change.
+		api.set(redraw ? { ...next, fen: placement } : next);
+		if ((moved || redraw) && drawn.length) {
+			drawn = [];
+			api.setShapes([]);
 		}
-		if (!next.premovable?.enabled) api.cancelPremove();
-		else if (next.movable?.color === next.turnColor) api.playPremove();
-	});
+		if (coordinates !== shown.coordinates || orientation !== shown.orientation) api.redrawAll();
+		shown = { fen, coordinates, orientation, virtual: queue.length > 0 };
+	}
 
-	function onRightClick(event: MouseEvent) {
-		if (event.button !== 2) return;
-		if (api?.state.premovable.current) api.cancelPremove();
-		followDrawing();
+	$effect(sync);
+
+	function onPress(event: MouseEvent) {
+		if (!event.isTrusted) return;
+		const key = settings.current.drawKey;
+		const drawPress = draws(event, key);
+		if (drawPress && queue.length && oncancelpremoves) {
+			event.stopPropagation();
+			event.preventDefault();
+			return oncancelpremoves();
+		}
+		const relay = relayPress(event, key);
+		if (relay) {
+			event.stopPropagation();
+			event.preventDefault();
+			const { clientX, clientY, screenX, screenY } = event;
+			const init = {
+				...relay,
+				buttons: relay.button === 2 ? 2 : 1,
+				clientX,
+				clientY,
+				screenX,
+				screenY
+			};
+			event.target?.dispatchEvent(
+				new MouseEvent('mousedown', { ...init, bubbles: true, cancelable: true })
+			);
+		}
+		if (drawPress) followDrawing();
 	}
 
 	$effect(() => {
@@ -256,7 +320,7 @@
 	style={boardStyle(settings.current.board, settings.current.pieces)}
 	style:--move-class={lastMoveClass && MOVE_CLASSES[lastMoveClass].color}
 >
-	<div class="board" bind:this={el} onmousedowncapture={onRightClick}></div>
+	<div class="board" bind:this={el} onmousedowncapture={onPress}></div>
 	<svg class="arrows" viewBox="0 0 8 8" aria-hidden="true">
 		{#each arrows as arrow}
 			<path
