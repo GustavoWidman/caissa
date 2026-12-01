@@ -15,7 +15,7 @@ import type { Engine } from '#lib/engine/index.ts';
 import type { SoundKind } from '#lib/sound/index.ts';
 import { DEFAULT_ASSISTS } from '#lib/store/defaults.ts';
 import type { Assists, GameId, GameRecord, TimeControl } from '#lib/store/index.ts';
-import { GameSession, type LiveState, type SessionDeps } from './session.svelte.ts';
+import { ANALYSIS_DEPTH, GameSession, type LiveState, type SessionDeps } from './session.svelte.ts';
 
 const OFF: Assists = {
 	evalBar: false,
@@ -67,6 +67,26 @@ function fakeEngine(scores: ReadonlyMap<string, number>): Engine {
 		},
 		newGame: async () => undefined,
 		dispose: () => undefined
+	};
+}
+
+/**
+ * `fakeEngine`, but each search takes 50 ms, and a search stopped before then answers with
+ * what a real engine would have by then: a depth-3 result.
+ */
+function slowEngine(scores: ReadonlyMap<string, number>): Engine {
+	const engine = fakeEngine(scores);
+	return {
+		...engine,
+		async search(request, { signal } = {}) {
+			await new Promise<void>((resolve) => {
+				const timer = setTimeout(resolve, 50);
+				signal?.addEventListener('abort', () => (clearTimeout(timer), resolve()), { once: true });
+			});
+			const result = await engine.search(request);
+			if (!signal?.aborted) return result;
+			return { ...result, depth: 3, lines: result.lines.map((line) => ({ ...line, depth: 3 })) };
+		}
 	};
 }
 
@@ -415,6 +435,33 @@ describe('assists', () => {
 		session.move('h1h2' as Uci);
 		await vi.advanceTimersByTimeAsync(10);
 		expect(session.judgements.get(0)?.class).toBe('blunder');
+	});
+});
+
+describe('analysis', () => {
+	it('judges only from full-depth evaluations while the game moves on', async () => {
+		const h = harness();
+		const deps = { ...h.deps, startEngine: async () => slowEngine(new Map()) };
+		const assists = { ...OFF, coach: true, annotations: true, evalBar: true, hints: true };
+		const session = new GameSession(record({ assists }), deps);
+		sessions.push(session);
+		session.start();
+		// Every request lands while the analysis of another position is still running.
+		for (let turn = 0; turn < 4; turn++) {
+			session.move(legalMoves(session.liveFen)[0]!);
+			while (session.record.moves.length % 2) await vi.advanceTimersByTimeAsync(10);
+			session.view(0);
+			void session.requestHint();
+			await vi.advanceTimersByTimeAsync(25);
+			session.view(session.record.moves.length);
+			await vi.advanceTimersByTimeAsync(25);
+		}
+		await vi.advanceTimersByTimeAsync(2_000);
+		expect(session.judgements.size).toBe(session.record.moves.length);
+		for (const evaluation of session.evaluations.values()) {
+			expect(evaluation.depth).toBe(ANALYSIS_DEPTH);
+			expect(evaluation.lines.every((line) => line.depth === ANALYSIS_DEPTH)).toBe(true);
+		}
 	});
 });
 
