@@ -37,7 +37,10 @@
 	aria-label={name}
 >
 	{#if piece}
-		<span class="piece" style:--mask="url({pieceUrl('cburnett', 'white', piece)})" aria-hidden="true"
+		<span
+			class="piece"
+			style:--mask="url({pieceUrl('cburnett', 'white', piece)})"
+			aria-hidden="true"
 		></span>
 	{:else}
 		<span aria-hidden="true">{initial}</span>
