@@ -3,7 +3,7 @@
  * app loads them as web workers. The threaded build needs a cross-origin isolated page;
  * the single-threaded build runs anywhere. Safe to rerun: it skips files already current.
  */
-import { copyFileSync, mkdirSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -27,5 +27,7 @@ for (const name of FILES) {
 			return false;
 		}
 	})();
-	if (!current) copyFileSync(from, to);
+	// A plain write, not a copy: under nix the source is read-only and a copy keeps that mode,
+	// which later breaks the build copying static/ into its output a second time.
+	if (!current) writeFileSync(to, readFileSync(from));
 }
