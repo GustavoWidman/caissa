@@ -2,9 +2,11 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { openDB } from 'idb';
 import { describe, expect, it, vi } from 'vitest';
+import { PIECE_SETS } from '#lib/board/themes.ts';
 import { DEFAULT_SETTINGS } from './defaults.ts';
 import { game } from './fixtures.ts';
-import type { GameId, Store } from './index.ts';
+import type { GameId, PieceSetId, Store } from './index.ts';
+import { parseExport } from './parse.ts';
 
 /** The app starting up: store modules that have not opened this device's database yet. */
 async function launch() {
@@ -154,6 +156,23 @@ describe('settings', () => {
 			playerName: 'Ana',
 			sound: { ...DEFAULT_SETTINGS.sound, volume: 0.2 }
 		});
+	});
+
+	it('round-trips every piece set through an export', async () => {
+		for (const pieces of Object.keys(PIECE_SETS) as PieceSetId[]) {
+			const settings = { ...DEFAULT_SETTINGS, updatedAt: 9, pieces };
+			const file = { format: 'caissa', version: 1, exportedAt: 9, games: [], settings };
+			expect(parseExport(JSON.stringify(file)).settings.pieces).toBe(pieces);
+		}
+	});
+
+	it('swaps a piece set the app no longer ships for the default', async () => {
+		const { store } = await device();
+		const db = await openDB('caissa');
+		await db.put('settings', { ...DEFAULT_SETTINGS, pieces: 'celtic' }, 'settings');
+		db.close();
+
+		expect((await store.settings.get()).pieces).toBe(DEFAULT_SETTINGS.pieces);
 	});
 
 	it('loads at startup and saves every update', async () => {

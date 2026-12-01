@@ -17,7 +17,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	playerName: 'You',
 	theme: 'system',
 	board: 'green',
-	pieces: 'cburnett',
+	pieces: 'staunty',
 	coordinates: true,
 	showLegalMoves: true,
 	highlightLastMove: true,

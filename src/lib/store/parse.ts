@@ -103,14 +103,19 @@ const BOARDS: Record<BoardThemeId, true> = {
 	walnut: true
 };
 const PIECES: Record<PieceSetId, true> = {
-	cburnett: true,
-	merida: true,
-	chessnut: true,
-	fantasy: true,
-	spatial: true,
-	celtic: true,
-	mpchess: true
+	staunty: true,
+	tatiana: true,
+	gioco: true,
+	cardinal: true,
+	maestro: true,
+	cburnett: true
 };
+
+/** A set the app no longer ships gives way to the default rather than refusing the settings. */
+function pieceSet(value: unknown, path: string): PieceSetId {
+	const name = string(value, path);
+	return Object.hasOwn(PIECES, name) ? (name as PieceSetId) : DEFAULT_SETTINGS.pieces;
+}
 
 function player(value: unknown, path: string): Player {
 	const v = object(value, path);
@@ -207,7 +212,7 @@ export function parseSettings(value: unknown, path: string): Settings {
 			d.theme
 		),
 		board: field('board', (x, p) => oneOf(x, p, BOARDS), d.board),
-		pieces: field('pieces', (x, p) => oneOf(x, p, PIECES), d.pieces),
+		pieces: field('pieces', pieceSet, d.pieces),
 		coordinates: field('coordinates', boolean, d.coordinates),
 		showLegalMoves: field('showLegalMoves', boolean, d.showLegalMoves),
 		highlightLastMove: field('highlightLastMove', boolean, d.highlightLastMove),

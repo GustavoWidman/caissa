@@ -39,13 +39,12 @@ export const BRUSHES: DrawBrushes = {
 };
 
 export const PIECE_SETS: Readonly<Record<PieceSetId, { readonly name: string }>> = {
-	cburnett: { name: 'Classic' },
-	merida: { name: 'Merida' },
-	chessnut: { name: 'Chessnut' },
-	fantasy: { name: 'Fantasy' },
-	spatial: { name: 'Spatial' },
-	celtic: { name: 'Celtic' },
-	mpchess: { name: 'Modern' }
+	staunty: { name: 'Staunty' },
+	tatiana: { name: 'Tatiana' },
+	gioco: { name: 'Gioco' },
+	cardinal: { name: 'Cardinal' },
+	maestro: { name: 'Maestro' },
+	cburnett: { name: 'Classic' }
 };
 
 const ROLE_LETTER = {
