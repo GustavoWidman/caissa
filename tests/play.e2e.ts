@@ -17,6 +17,8 @@ async function settle(page: Page) {
 async function startAgainst(page: Page, bot: string) {
 	await page.goto('/play');
 	await page.getByRole('radio', { name: new RegExp(`^${bot}\\b`) }).click();
+	const choose = page.getByRole('button', { name: 'Choose' });
+	if (await choose.isVisible()) await choose.click();
 	await page.getByRole('radio', { name: 'Challenge' }).click();
 	await page.getByRole('button', { name: `Play ${bot}` }).click();
 	await expect(page).toHaveURL(/\/play\/[^/]+$/);
