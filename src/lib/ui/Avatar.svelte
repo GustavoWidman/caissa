@@ -68,7 +68,6 @@
 		color: var(--on-primary);
 	}
 
-	/* The piece image as a mask, so its outline fills as one white silhouette. */
 	.piece {
 		width: 74%;
 		height: 74%;

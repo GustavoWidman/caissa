@@ -1,7 +1,3 @@
-/**
- * Line icons on a 24-unit grid, drawn with currentColor at a 1.75-unit round stroke.
- * A path that starts with `F` is filled instead (the `F` is dropped), for dots.
- */
 export const ICONS = {
 	pawn: 'M12 3.5a2.75 2.75 0 1 0 0 5.5 2.75 2.75 0 0 0 0-5.5ZM9 11h6M10.4 11c-.1 2.9-1 4.9-2.6 6.5h8.4c-1.6-1.6-2.5-3.6-2.6-6.5M6.5 20.5h11',
 	board: 'M4 4h16v16H4zM4 12h16M12 4v16M8 4v4M4 8h4M16 12v4M12 16h4M8 12v4M4 16h4M16 4v4M12 8h8',

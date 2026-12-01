@@ -18,13 +18,11 @@
 
 	const share = $derived(score ? whiteShare(score) : 0.5);
 	const whiteAhead = $derived(score ? share >= 0.5 : true);
-	/** A mate for Black reads -M3; every other number is unsigned, placed at the leader's end. */
 	const label = $derived.by(() => {
 		if (!score) return '';
 		const text = formatScore(score);
 		return score.kind === 'mate' && score.winner === 'black' && score.moves > 0 ? `-${text}` : text;
 	});
-	/** The start is the end the bottom side fills from: the bottom, or the left. */
 	const labelAtStart = $derived(whiteAhead === (orientation === 'white'));
 </script>
 
@@ -52,7 +50,6 @@
 		background: var(--eval-black);
 		border-radius: var(--radius-sm);
 		overflow: hidden;
-		/* Keeps the white end's edge on a light page. */
 		outline: 1px solid var(--border);
 		outline-offset: -1px;
 	}

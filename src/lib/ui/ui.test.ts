@@ -39,7 +39,6 @@ describe('eval bar', () => {
 
 describe('materialOf', () => {
 	it('lists what each side took and who is ahead', () => {
-		// White took a knight and a pawn; Black took a pawn.
 		const m = materialOf('r1bqkbnr/ppp1pppp/8/8/8/8/PPPP1PPP/RNBQKBNR w KQkq - 0 1' as Fen);
 		expect(m.captured.white).toEqual(['pawn', 'knight']);
 		expect(m.captured.black).toEqual(['pawn']);
@@ -53,7 +52,6 @@ describe('materialOf', () => {
 });
 
 describe('annotationShape', () => {
-	/** The badge's bounds in hundredths of the square, from its placement and scale. */
 	function bounds(html: string) {
 		const [, x, y, scale] = /translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)/.exec(html)!;
 		const r = 10 * Number(scale);

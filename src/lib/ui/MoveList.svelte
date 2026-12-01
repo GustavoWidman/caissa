@@ -23,7 +23,6 @@
 
 	let { moves, ply, onjump, firstColor = 'white', firstMoveNumber = 1 }: Props = $props();
 
-	/** Rows of [white ply, black ply], with -1 for the empty first cell of a game Black opens. */
 	const rows = $derived.by(() => {
 		const out: { number: number; plies: [number, number] }[] = [];
 		const offset = firstColor === 'black' ? 1 : 0;
