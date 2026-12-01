@@ -6,7 +6,10 @@ export { BOTS, botById, type Bot, type BotId } from './roster.ts';
 
 export interface BotMove {
 	readonly uci: Uci;
-	/** How long the bot should appear to think before the move shows, in milliseconds. */
+	/**
+	 * How long the bot should appear to think, in milliseconds from the request, engine time
+	 * included: show the move once this much time has passed.
+	 */
 	readonly delayMs: number;
 }
 
@@ -23,5 +26,4 @@ export interface ChooseMoveArgs {
 	readonly signal?: AbortSignal;
 }
 
-/** Picks the bot's move in a position it must move in. Implementation: src/lib/bots. */
-export declare function chooseMove(args: ChooseMoveArgs): Promise<BotMove>;
+export { chooseMove } from './choose.ts';
