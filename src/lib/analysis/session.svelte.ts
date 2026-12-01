@@ -69,11 +69,12 @@ export class ReviewSession {
 		const total = game.moves.length + 1;
 		this.phase = { kind: 'analysing', done: 0, total };
 		const signal = this.#controller.signal;
+		const pool = await createPool();
 		let latest: Progress | undefined;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		try {
 			const evals = await analyseGame({
-				openPool: () => createPool(),
+				pool,
 				startFen: game.startFen,
 				moves: game.moves,
 				depth: REVIEW_DEPTH,
@@ -103,6 +104,8 @@ export class ReviewSession {
 					kind: 'failed',
 					message: error instanceof Error ? error.message : String(error)
 				};
+		} finally {
+			pool.dispose();
 		}
 	}
 
