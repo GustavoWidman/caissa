@@ -6,7 +6,7 @@ import { PIECE_SETS } from '#lib/board/themes.ts';
 import { DEFAULT_SETTINGS } from './defaults.ts';
 import { game } from './fixtures.ts';
 import type { GameId, PieceSetId, Store } from './index.ts';
-import { parseExport } from './parse.ts';
+import { ImportError, parseExport } from './parse.ts';
 
 async function launch() {
 	vi.resetModules();
@@ -161,6 +161,20 @@ describe('settings', () => {
 			const file = { format: 'caissa', version: 1, exportedAt: 9, games: [], settings };
 			expect(parseExport(JSON.stringify(file)).settings.pieces).toBe(pieces);
 		}
+	});
+
+	it('round-trips the draw key through an export and refuses an unknown one', () => {
+		const file = (drawKey: string) =>
+			JSON.stringify({
+				format: 'caissa',
+				version: 1,
+				exportedAt: 9,
+				games: [],
+				settings: { ...DEFAULT_SETTINGS, drawKey }
+			});
+		expect(parseExport(file('meta')).settings.drawKey).toBe('meta');
+		expect(parseExport(file('off')).settings.drawKey).toBe('off');
+		expect(() => parseExport(file('hyper'))).toThrow(ImportError);
 	});
 
 	it('swaps a piece set the app no longer ships for the default', async () => {

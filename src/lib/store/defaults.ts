@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	highlightLastMove: true,
 	animation: 'normal',
 	premoves: true,
+	drawKey: 'alt',
 	autoQueen: false,
 	confirmResign: true,
 	sound: { enabled: true, volume: 0.7 },

@@ -52,6 +52,8 @@ export interface GameRecord {
 
 export type BoardThemeId = 'green' | 'brown' | 'blue' | 'slate' | 'walnut';
 export type PieceSetId = 'staunty' | 'tatiana' | 'gioco' | 'cardinal' | 'maestro' | 'cburnett';
+/** The key that makes a left-button drag draw, the way a right-button drag does. */
+export type DrawKeyId = 'alt' | 'ctrl' | 'shift' | 'meta' | 'off';
 
 export interface Settings {
 	readonly updatedAt: number;
@@ -64,6 +66,7 @@ export interface Settings {
 	readonly highlightLastMove: boolean;
 	readonly animation: 'off' | 'fast' | 'normal' | 'slow';
 	readonly premoves: boolean;
+	readonly drawKey: DrawKeyId;
 	readonly autoQueen: boolean;
 	readonly confirmResign: boolean;
 	readonly sound: { readonly enabled: boolean; readonly volume: number };

@@ -6,6 +6,7 @@ import {
 	ASSIST_KEYS,
 	type Assists,
 	type BoardThemeId,
+	type DrawKeyId,
 	type GameId,
 	type GameRecord,
 	type PieceSetId,
@@ -109,6 +110,14 @@ const PIECES: Record<PieceSetId, true> = {
 	cardinal: true,
 	maestro: true,
 	cburnett: true
+};
+
+const DRAW_KEYS: Record<DrawKeyId, true> = {
+	alt: true,
+	ctrl: true,
+	shift: true,
+	meta: true,
+	off: true
 };
 
 function pieceSet(value: unknown, path: string): PieceSetId {
@@ -217,6 +226,7 @@ export function parseSettings(value: unknown, path: string): Settings {
 			d.animation
 		),
 		premoves: field('premoves', boolean, d.premoves),
+		drawKey: field('drawKey', (x, p) => oneOf(x, p, DRAW_KEYS), d.drawKey),
 		autoQueen: field('autoQueen', boolean, d.autoQueen),
 		confirmResign: field('confirmResign', boolean, d.confirmResign),
 		sound: {
