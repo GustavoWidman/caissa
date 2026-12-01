@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { SvelteMap } from 'svelte/reactivity';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { MediaQuery, SvelteMap } from 'svelte/reactivity';
+	import { slide } from 'svelte/transition';
 	import type { DrawShape } from '@lichess-org/chessground/draw';
 	import type { Key } from '@lichess-org/chessground/types';
 	import { page } from '$app/state';
@@ -57,6 +59,8 @@
 		{ value: '2', label: '2 lines' },
 		{ value: '3', label: '3 lines' }
 	] as const;
+
+	const phone = new MediaQuery('(max-width: 759px)');
 
 	let tree = $state.raw<MoveTree>(treeFrom(START_FEN));
 	let selected = $state<NodeId>(ROOT);
@@ -261,8 +265,20 @@
 
 <div class="analysis">
 	<section class="stage" aria-label="Board">
-		<div class="board-row" class:with-eval={engineOn}>
-			{#if engineOn}<EvalBar score={evaluation?.score ?? null} {orientation} />{/if}
+		<div class="board-row">
+			{#if engineOn}
+				<!-- On a phone the bar takes a row above the board, so it slides in rather than jumping. -->
+				<div
+					class="eval"
+					transition:slide={{ duration: phone.current && !prefersReducedMotion.current ? 200 : 0 }}
+				>
+					<EvalBar
+						score={evaluation?.score ?? null}
+						{orientation}
+						direction={phone.current ? 'horizontal' : 'vertical'}
+					/>
+				</div>
+			{/if}
 			<Board
 				fen={node.fen}
 				{orientation}
@@ -420,13 +436,11 @@
 	}
 
 	.board-row {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
+		position: relative;
 	}
 
-	.board-row.with-eval {
-		grid-template-columns: auto minmax(0, 1fr);
-		gap: var(--space-1);
+	.eval {
+		padding-bottom: var(--space-2);
 	}
 
 	.controls {
@@ -591,7 +605,14 @@
 			justify-content: center;
 			align-items: start;
 			gap: var(--space-5);
-			padding: var(--space-5);
+			/* The eval bar hangs in the left gutter, so turning the engine on moves nothing. */
+			padding: var(--space-5) calc(var(--space-5) + 20px + var(--space-2));
+		}
+
+		.eval {
+			position: absolute;
+			inset: 0 calc(100% + var(--space-2)) 0 auto;
+			padding: 0;
 		}
 
 		.panel {
