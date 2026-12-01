@@ -1,10 +1,5 @@
 import type { BotId } from './roster.ts';
 
-/**
- * How a bot picks moves. Moves are rated on the scale of `valueFor` in choose.ts: about one
- * unit per pawn near equality, ln(1 + pawns) beyond, so a knight dropped in a level game costs
- * 1.4 and a won game still rewards winning more material.
- */
 export interface Style {
 	/** The search that rates the candidate moves. `full` is the engine's best move, untouched. */
 	readonly search: { readonly kind: 'nodes'; readonly nodes: number } | { readonly kind: 'full' };

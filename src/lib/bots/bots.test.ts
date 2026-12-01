@@ -16,7 +16,6 @@ const POSITIONS: Fen[] = [
 	fen('8/5k2/8/3K4/8/8/6P1/8 w - - 0 60')
 ];
 
-/** Mulberry32: well spread from the first draw, even for small seeds. */
 function seeded(seed: number): () => number {
 	let a = seed >>> 0;
 	return () => {
@@ -27,7 +26,6 @@ function seeded(seed: number): () => number {
 	};
 }
 
-/** Expected points for `side`: 1 a win, 0 a loss, from the logistic lichess uses for cp. */
 function pointsFor(score: Score, side: Color): number {
 	if (score.kind === 'mate') return score.winner === side ? 1 : 0;
 	const cp = side === 'white' ? score.cp : -score.cp;

@@ -15,12 +15,6 @@ import type { Engine } from '#lib/engine/index.ts';
 import type { BotMove, ChooseMoveArgs } from './index.ts';
 import { styleOf, type Style } from './styles.ts';
 
-/**
- * How good a score looks to a bot, in pawns near equality and flattening as the edge grows: a
- * dropped piece hurts more in a level game than when far ahead, but never stops mattering the
- * way it does in expected points, so a bot that is winning still converts. A forced mate beats
- * any material, a short one more than a long one.
- */
 function valueFor(score: Score, side: Color): number {
 	if (score.kind === 'mate') return (score.winner === side ? 1 : -1) * (5 - 0.02 * score.moves);
 	const pawns = (side === 'white' ? score.cp : -score.cp) / 100;
@@ -29,7 +23,6 @@ function valueFor(score: Score, side: Color): number {
 
 interface Candidate {
 	readonly uci: Uci;
-	/** How good the move looks to the bot, from `valueFor`. */
 	readonly value: number;
 	readonly mates: boolean;
 }
@@ -93,11 +86,6 @@ async function searchCandidates(
 	}));
 }
 
-/**
- * Hope chess: each move is judged by what the bot could do next if the opponent passed. Threats
- * and captures look great, and a piece left hanging costs nothing. A check cannot be judged that
- * way, since the opponent must answer it, so it looks as good as the bot's best idea.
- */
 async function hopeCandidates(
 	engine: Engine,
 	fen: Fen,
@@ -126,7 +114,6 @@ async function hopeCandidates(
 	}));
 }
 
-/** The position with the same side to move again, or undefined when the move gave check. */
 function passed(fen: Fen): Fen | undefined {
 	if (isCheck(fen)) return undefined;
 	const setup = positionOf(fen).toSetup();
@@ -134,7 +121,6 @@ function passed(fen: Fen): Fen | undefined {
 	return pos.isOk ? fenOf(pos.value) : undefined;
 }
 
-/** A missed mate: mating moves look no better than the best ordinary move. */
 function overlookMates(candidates: readonly Candidate[]): Candidate[] {
 	const ordinary = candidates.filter((c) => !c.mates).map((c) => c.value);
 	if (!ordinary.length) return [...candidates];
@@ -142,7 +128,6 @@ function overlookMates(candidates: readonly Candidate[]): Candidate[] {
 	return candidates.map((c) => (c.mates ? { ...c, value: best } : c));
 }
 
-/** Each candidate's appeal: its value plus the pull of its kind of move. */
 function utilities(fen: Fen, candidates: readonly Candidate[], style: Style) {
 	const pos = positionOf(fen);
 	return candidates.map(({ uci, value }) => {
@@ -159,7 +144,6 @@ function utilities(fen: Fen, candidates: readonly Candidate[], style: Style) {
 	});
 }
 
-/** Softmax sampling: a move's chance falls by e for every `temperature` it trails the best by. */
 function sample(
 	options: readonly { uci: Uci; utility: number }[],
 	temperature: number,
@@ -176,7 +160,6 @@ function sample(
 	return options.at(-1)!.uci;
 }
 
-/** A book move from the bot's repertoire: the book moves close to the best one. */
 async function bookMove(args: ChooseMoveArgs, style: Style, book: readonly Uci[]): Promise<Uci> {
 	if (book.length === 1) return book[0]!;
 	const side = turnOf(args.fen);
@@ -200,10 +183,6 @@ async function bookMove(args: ChooseMoveArgs, style: Style, book: readonly Uci[]
 
 type Pace = 'forced' | 'book' | 'think';
 
-/**
- * How long a person of this style would take: a beat for forced and book moves, more when
- * several moves are close, less when one move stands out, and less as the clock runs down.
- */
 function thinkTime(
 	style: Style,
 	pace: Pace,
