@@ -33,10 +33,7 @@ const page = await browser.newPage();
 // The dev server may reload the page once while it optimizes dependencies on first load.
 await page.goto(url, { waitUntil: 'networkidle' });
 await page.goto(url, { waitUntil: 'networkidle' });
-const isolated = await page.evaluate(() => crossOriginIsolated);
-console.log(
-	`cores ${await page.evaluate(() => navigator.hardwareConcurrency)}, isolated ${isolated}`
-);
+console.log(`cores ${await page.evaluate(() => navigator.hardwareConcurrency)}`);
 
 for (const depth of depths) {
 	for (let run = 0; run < runs; run++) {
