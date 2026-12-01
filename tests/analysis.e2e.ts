@@ -98,3 +98,67 @@ test('arrows and square highlights drawn by hand, with the mouse or by tapping',
 	await clickSquare(page, 'd4');
 	await expect(arrows).toHaveCount(1);
 });
+
+async function drag(page: Page, from: string, to: string) {
+	const box = (await page.locator('.board-frame').boundingBox())!;
+	const size = box.width / 8;
+	const at = (square: string) => ({
+		x: box.x + (square.charCodeAt(0) - 'a'.charCodeAt(0) + 0.5) * size,
+		y: box.y + (8.5 - Number(square[1])) * size
+	});
+	const a = at(from);
+	const b = at(to);
+	await page.mouse.move(a.x, a.y);
+	await page.mouse.down();
+	for (let i = 1; i <= 8; i++) {
+		await page.mouse.move(a.x + ((b.x - a.x) * i) / 8, a.y + ((b.y - a.y) * i) / 8);
+		await page.waitForTimeout(16);
+	}
+	await page.mouse.up();
+}
+
+const pieceOn = (page: Page, square: string) =>
+	page.evaluate(
+		(key) =>
+			[...document.querySelectorAll('cg-board piece')]
+				.filter((el) => (el as HTMLElement & { cgKey?: string }).cgKey === key)
+				.filter((el) => !el.classList.contains('fading'))
+				.map((el) => el.className)
+				.join(' '),
+		square
+	);
+
+test('the board keeps following the moves after a promotion picked while the engine runs', async ({
+	page
+}) => {
+	await page.goto('/analysis?fen=' + encodeURIComponent('8/4P1k1/8/8/8/8/6K1/8 w - - 0 1'));
+	await expect(page.getByRole('meter', { name: 'Evaluation' })).toHaveAttribute(
+		'aria-valuetext',
+		/\d/,
+		{ timeout: 30_000 }
+	);
+	await clickSquare(page, 'e7');
+	await clickSquare(page, 'e8');
+	const queen = page.getByRole('button', { name: /queen/i }).first();
+	await expect(queen).toBeVisible();
+	await page.waitForTimeout(1_000);
+	await queen.click();
+	await expect.poll(() => pieceOn(page, 'e8')).toMatch(/queen/);
+
+	await page.keyboard.press('ArrowLeft');
+	await expect.poll(() => pieceOn(page, 'e7')).toMatch(/pawn/);
+	expect(await pieceOn(page, 'e8')).toBe('');
+});
+
+test('a drag lands on the right squares after the eval bar moves the board', async ({ page }) => {
+	await page.goto('/analysis');
+	await expect(page.getByRole('meter', { name: 'Evaluation' })).toHaveCount(1, { timeout: 30_000 });
+	await page.getByText('Engine', { exact: true }).click();
+	await expect(page.getByRole('meter', { name: 'Evaluation' })).toHaveCount(0);
+	await page.waitForTimeout(300);
+	await page.getByText('Engine', { exact: true }).click();
+	await expect(page.getByRole('meter', { name: 'Evaluation' })).toHaveCount(1);
+	await page.waitForTimeout(400);
+	await drag(page, 'e2', 'e4');
+	await expect.poll(() => pieceOn(page, 'e4')).toMatch(/white pawn/);
+});

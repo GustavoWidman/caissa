@@ -10,7 +10,7 @@
 </script>
 
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { Chessground } from '@lichess-org/chessground';
 	import type { Api } from '@lichess-org/chessground/api';
@@ -165,10 +165,10 @@
 	}
 
 	/** Set while a promotion waits for its piece, so the board keeps the pawn where it was dropped. */
-	let promoting = false;
+	let promoting = $state(false);
 
 	async function afterMove(orig: Key, dest: Key) {
-		const piece = api?.state.pieces.get(dest);
+		const piece = readPieces(shown.placement).get(orig);
 		const promotes = piece?.role === 'pawn' && (dest[1] === '1' || dest[1] === '8');
 		if (premoving) onpremove?.(`${orig}${dest}` as Uci);
 		else if (!promotes) onmove?.(`${orig}${dest}` as Uci);
@@ -178,7 +178,8 @@
 			promoting = false;
 			if (role) onmove?.(`${orig}${dest}${PROMOTION_CHAR[role]}` as Uci);
 		}
-		sync();
+		await tick();
+		if (api && !promoting && placement !== api.getFen()) api.set({ fen: placement });
 	}
 
 	function squareAt(event: MouseEvent): SquareName {
@@ -248,7 +249,7 @@
 		};
 	});
 
-	let shown = untrack(() => ({ fen, coordinates, orientation, virtual: false }));
+	let shown = untrack(() => ({ fen, placement, coordinates, orientation, virtual: false }));
 
 	/**
 	 * Puts the opponent's piece that just moved back on its square, so its move animates from
@@ -261,24 +262,34 @@
 
 	/** Brings chessground in line with the props, the pieces included. */
 	function sync() {
-		if (!api || promoting) return;
+		// An effect tracks only what it reads, so every input is read before the early return.
 		const next = config();
+		const target = placement;
 		const moved = fen !== shown.fen;
-		const redraw = placement !== api.getFen();
+		if (!api || promoting) return;
+		// Compared with the last props, not chessground's board: chessground reports a move on a
+		// timer, and redrawing from stale props in between would take the move back.
+		const redraw = target !== shown.placement;
 		if (redraw && moved && shown.virtual && lastMove) stageMover(lastMove[0]);
 		// Setting a fen wipes the user's arrows, so it is sent only when the pieces change.
-		api.set(redraw ? { ...next, fen: placement } : next);
+		api.set(redraw ? { ...next, fen: target } : next);
 		if ((moved || redraw) && drawn.length) {
 			drawn = [];
 			api.setShapes([]);
 		}
 		if (coordinates !== shown.coordinates || orientation !== shown.orientation) api.redrawAll();
-		shown = { fen, coordinates, orientation, virtual: queue.length > 0 };
+		shown = { fen, placement: target, coordinates, orientation, virtual: queue.length > 0 };
 	}
 
 	$effect(sync);
 
+	/** chessground caches where the board sits and only re-measures on a resize or a scroll. */
+	function remeasure() {
+		api?.state.dom.bounds.clear();
+	}
+
 	function onPress(event: MouseEvent) {
+		remeasure();
 		if (!event.isTrusted) return;
 		const key = settings.current.drawKey;
 		const drawPress = draws(event, key);
@@ -320,7 +331,12 @@
 	style={boardStyle(settings.current.board, settings.current.pieces)}
 	style:--move-class={lastMoveClass && MOVE_CLASSES[lastMoveClass].color}
 >
-	<div class="board" bind:this={el} onmousedowncapture={onPress}></div>
+	<div
+		class="board"
+		bind:this={el}
+		onmousedowncapture={onPress}
+		ontouchstartcapture={remeasure}
+	></div>
 	<svg class="arrows" viewBox="0 0 8 8" aria-hidden="true">
 		{#each arrows as arrow}
 			<path
