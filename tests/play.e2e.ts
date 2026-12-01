@@ -125,14 +125,70 @@ test('the result card sums up the game and hands its analysis to the review', as
 	expect(workers).toEqual([]);
 });
 
-test('a premove plays as soon as the bot moves', async ({ page }) => {
-	await settle(page);
-	await startAgainst(page, 'Pip');
-	await drag(page, 'e2e4');
-	await drag(page, 'd2d4');
-	await expect(page.locator('square.current-premove')).toHaveCount(2);
-	await expect(page.locator('.move-list button.move').nth(2)).toHaveText(/d4/, {
-		timeout: 15_000
+/** Holds the engine's script, so the bot cannot move until `release` runs. */
+async function holdBot(page: Page): Promise<() => void> {
+	let release!: () => void;
+	const held = new Promise<void>((done) => (release = done));
+	await page.route('**/engine/**', async (route) => {
+		await held;
+		await route.continue();
+	});
+	return release;
+}
+
+/** The pieces chessground shows, by square, leaving out ones fading away. */
+function shownPieces(page: Page): Promise<Record<string, string>> {
+	return page.evaluate(() => {
+		const out: Record<string, string> = {};
+		for (const el of document.querySelectorAll('cg-board piece')) {
+			const key = (el as HTMLElement & { cgKey?: string }).cgKey;
+			if (key && !el.classList.contains('fading')) out[key] = el.className;
+		}
+		return out;
+	});
+}
+
+test.describe('premoves', () => {
+	test.use({ serviceWorkers: 'block' });
+
+	test('stack while the bot thinks and play one per turn as its moves land', async ({ page }) => {
+		const release = await holdBot(page);
+		await startAgainst(page, 'Pip');
+		await drag(page, 'e2e4');
+		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+		await drag(page, 'g1f3');
+		await drag(page, 'b1c3');
+		await expect(page.locator('square.premove:visible')).toHaveCount(4);
+		const shown = await shownPieces(page);
+		expect(shown.f3).toMatch(/white knight/);
+		expect(shown.c3).toMatch(/white knight/);
+		expect(shown.g1).toBeUndefined();
+		expect(shown.b1).toBeUndefined();
+		release();
+		const moves = page.locator('.move-list button.move');
+		await expect(moves.nth(2)).toHaveText(/Nf3/, { timeout: 15_000 });
+		await expect(moves.nth(4)).toHaveText(/Nc3/, { timeout: 15_000 });
+		await expect(page.locator('square.premove:visible')).toHaveCount(0);
+	});
+
+	test('a right-click drops every premove and draws nothing', async ({ page }) => {
+		const release = await holdBot(page);
+		await startAgainst(page, 'Pip');
+		await drag(page, 'e2e4');
+		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+		await drag(page, 'd2d4');
+		await drag(page, 'b1c3');
+		await expect(page.locator('square.premove:visible')).toHaveCount(4);
+		const at = await point(page, 'h4');
+		await page.mouse.click(at.x, at.y, { button: 'right' });
+		await expect(page.locator('square.premove:visible')).toHaveCount(0);
+		await expect(page.locator('square.highlight:visible')).toHaveCount(0);
+		const shown = await shownPieces(page);
+		expect(shown.d2).toMatch(/white pawn/);
+		expect(shown.b1).toMatch(/white knight/);
+		release();
+		await botReplies(page, 1);
+		await expect(page.locator('.move-list button.move')).toHaveCount(2);
 	});
 });
 
@@ -146,4 +202,33 @@ test('the undefended overlay turns on from the aids sheet', async ({ page }) => 
 	await expect(sheet.getByRole('switch', { name: 'Undefended pieces' })).toBeChecked();
 	await page.keyboard.press('Escape');
 	await expect(page.locator('.aid-undefended').first()).toBeAttached();
+});
+
+test.describe('drawing with the left button', () => {
+	async function altDrag(page: Page, from: string, to: string) {
+		await page.keyboard.down('Alt');
+		await drag(page, `${from}${to}`);
+		await page.keyboard.up('Alt');
+	}
+
+	test('draws an arrow and tints a square while Alt is held', async ({ page }) => {
+		await page.goto('/settings');
+		await expect(page.locator('cg-board')).toBeVisible();
+		await altDrag(page, 'd4', 'd6');
+		await expect(page.locator('.arrows path')).toHaveCount(1);
+		await altDrag(page, 'h4', 'h4');
+		await expect(page.locator('square.highlight:visible')).toHaveCount(1);
+	});
+
+	test('draws nothing once the setting is off', async ({ page }) => {
+		await page.goto('/settings');
+		await page
+			.getByRole('radiogroup', { name: 'Draw with left click while holding' })
+			.getByRole('radio', { name: 'Off' })
+			.click();
+		await altDrag(page, 'd4', 'd6');
+		await altDrag(page, 'h4', 'h4');
+		await expect(page.locator('.arrows path')).toHaveCount(0);
+		await expect(page.locator('square.highlight:visible')).toHaveCount(0);
+	});
 });
