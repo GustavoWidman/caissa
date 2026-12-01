@@ -49,8 +49,8 @@ async function activate() {
 	await self.clients.claim();
 	const shell = await caches.match(SHELL, { cacheName: CACHE });
 	if (shell?.headers.get('Cross-Origin-Embedder-Policy') === 'require-corp') return;
-	const windows = await self.clients.matchAll({ type: 'window' });
-	await Promise.all(windows.map((w) => w.navigate(w.url)));
+	// Not awaited: each reload needs this worker active, which waits for this function.
+	for (const w of await self.clients.matchAll({ type: 'window' })) void w.navigate(w.url);
 }
 
 self.addEventListener('message', (event) => {
