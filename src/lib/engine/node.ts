@@ -16,7 +16,10 @@ parentPort.on('message', (command) => engine.processCommand(command));
 `;
 
 export async function createNodeEngine(
-	options: { readonly hashMb?: number } = {}
+	options: {
+		readonly hashMb?: number;
+		readonly uci?: Readonly<Record<string, string | number | boolean>>;
+	} = {}
 ): Promise<Engine & { readonly info: EngineInfo }> {
 	const worker = new Worker(THREAD, { eval: true, workerData: import.meta.url });
 	const failed = new Promise<never>((_, reject) => worker.once('error', reject));
@@ -27,7 +30,7 @@ export async function createNodeEngine(
 				listen: (onLine) => worker.on('message', (line: string) => onLine(line)),
 				terminate: () => void worker.terminate()
 			},
-			{ threads: 1, hashMb: options.hashMb ?? 16 }
+			{ threads: 1, hashMb: options.hashMb ?? 16, uci: options.uci }
 		),
 		failed
 	]);
