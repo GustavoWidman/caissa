@@ -11,7 +11,10 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter({ fallback: 'index.html' })
+			adapter: adapter({ fallback: 'index.html' }),
+			// The service worker answers every navigation with the cached root page, so its
+			// asset URLs must resolve the same from any route.
+			paths: { relative: false }
 		})
 	],
 	test: {
