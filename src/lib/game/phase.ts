@@ -8,7 +8,7 @@ export type Phase =
 	| { readonly kind: 'human' }
 	/** The bot is choosing its move; the human may premove. */
 	| { readonly kind: 'bot' }
-	/** Paused after the human's mistake, blunder or miss, until they retry or continue. */
+	/** Paused after the human's blunder or miss, until they retry or continue. */
 	| {
 			readonly kind: 'coach';
 			readonly note: CoachNote;
