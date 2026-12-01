@@ -88,6 +88,43 @@ test('a game against Pip: moves, reload, resign, then it is in the list', async 
 	await expect(page.getByText('Pip').filter({ visible: true }).first()).toBeVisible();
 });
 
+test('the result card sums up the game and hands its analysis to the review', async ({ page }) => {
+	test.setTimeout(120_000);
+	await settle(page);
+	await startAgainst(page, 'Pip');
+	let next = 0;
+	for (let i = 0; i < 2; i++) {
+		next = await playOne(page, KNIGHT_SHUFFLE, next);
+		await botReplies(page, await moveCount(page));
+	}
+
+	const narrow = (page.viewportSize()?.width ?? 0) < 760;
+	if (narrow) await page.getByRole('button', { name: 'More' }).click();
+	await page.getByRole('button', { name: 'Resign' }).click();
+	const ended = Date.now();
+	await page.getByRole('dialog').getByRole('button', { name: 'Resign' }).click();
+
+	const card = page.getByRole('dialog', { name: 'Pip won' });
+	await expect(card).toContainText('by resignation');
+	await expect(card.getByLabel(/^Rating change [+−±]\d+$/)).toBeVisible();
+	await expect(card.getByLabel('You accuracy')).toHaveText(/^\d+\.\d$/);
+	await expect(card.getByLabel('Pip accuracy')).toHaveText(/^\d+\.\d$/);
+	test.info().annotations.push({ type: 'accuracy shown', description: `${Date.now() - ended} ms` });
+	for (const label of ['Brilliant', 'Great move', 'Best move', 'Mistake', 'Miss', 'Blunder'])
+		await expect(card.getByRole('rowheader', { name: label })).toBeVisible();
+	await expect(card.getByRole('rowheader', { name: 'Game rating' })).toBeVisible();
+	await expect(card.getByRole('table')).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 });
+
+	const workers: string[] = [];
+	page.on('worker', (worker) => workers.push(worker.url()));
+	await card.getByRole('link', { name: 'Game review' }).click();
+	await expect(page).toHaveURL(/\/review\/[^/]+$/);
+	await expect(page.getByLabel('You accuracy')).toHaveText(/^\d+\.\d$/);
+	await expect(page.getByRole('button', { name: 'Start review' })).toBeEnabled();
+	await expect(page.getByRole('status')).toHaveCount(0);
+	expect(workers).toEqual([]);
+});
+
 test('a premove plays as soon as the bot moves', async ({ page }) => {
 	await settle(page);
 	await startAgainst(page, 'Pip');
