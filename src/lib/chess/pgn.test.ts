@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { game } from '#lib/store/fixtures.ts';
-import { fromPgn, pgnErrorMessage, toPgn } from './pgn.ts';
+import { fromPgn, lineToPgn, pgnErrorMessage, toPgn } from './pgn.ts';
 import { START_FEN, parseFenText } from './position.ts';
 import type { Uci } from './types.ts';
 
@@ -53,6 +53,15 @@ describe('toPgn', () => {
 		expect(pgn).toContain('[SetUp "1"]');
 		expect(pgn).toContain(`[FEN "${startFen}"]`);
 		expect(pgn).toContain('40... Kd7 41. e4 *');
+	});
+});
+
+describe('lineToPgn', () => {
+	it('writes a line from a set-up position', () => {
+		const startFen = parseFenText('4k3/8/8/8/8/8/4P3/4K3 b - - 0 40')!;
+		expect(lineToPgn(startFen, ucis('e8d7 e2e4'))).toBe(
+			`[Result "*"]\n[SetUp "1"]\n[FEN "${startFen}"]\n\n40... Kd7 41. e4 *\n`
+		);
 	});
 });
 
