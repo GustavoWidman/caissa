@@ -1,5 +1,8 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { pieceUrl } from '#lib/board/themes.ts';
 	import { BOTS, botById, type BotId } from '#lib/bots/roster.ts';
 	import type { Color } from '#lib/chess/types.ts';
 	import {
@@ -14,28 +17,43 @@
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
 	import Page from '#lib/ui/Page.svelte';
-	import Segmented from '#lib/ui/Segmented.svelte';
 	import Toggle from '#lib/ui/Toggle.svelte';
+	import Choices from './Choices.svelte';
 	import { lastChoice, launch, rememberChoice, type SetupChoice } from './handoff.ts';
 
-	const last = lastChoice();
 	const FRIEND = 'friend';
+	type Opponent = BotId | typeof FRIEND;
 
-	/** `?opponent=friend` or `?opponent=<bot id>` preselects; otherwise the last choice. */
-	const asked = page.url.searchParams.get('opponent');
-	const remembered = last.bot === null ? FRIEND : last.bot;
-	const wanted = asked ?? remembered ?? '';
-	let opponent = $state<string>(wanted === FRIEND ? FRIEND : (botById(wanted)?.id ?? BOTS[0]!.id));
+	const parseOpponent = (raw: string | null | undefined): Opponent | null =>
+		raw === FRIEND ? FRIEND : (botById(raw ?? '')?.id ?? null);
+
+	const last = lastChoice();
+	const remembered: Opponent =
+		(last.bot === null ? FRIEND : parseOpponent(last.bot)) ?? BOTS[0]!.id;
+
+	/** `?opponent=<bot id>` or `?opponent=friend` picks the opponent, `&step=options` opens the options on a phone. */
+	const opponent = $derived(parseOpponent(page.url.searchParams.get('opponent')) ?? remembered);
+	const step = $derived(page.url.searchParams.get('step') === 'options' ? 'options' : 'opponent');
+
 	let color = $state<SetupChoice['color']>(last.color ?? 'white');
 	let time = $state(TIME_CONTROLS.some((t) => t.id === last.time) ? last.time! : 'none');
 	let assists = $state<Assists>(settings.current.assists);
 	let custom = $state(presetOf(settings.current.assists) === null);
 	let starting = $state(false);
+	/** Whether this page pushed the options step, so going back can pop it. */
+	let pushed = false;
+	let optionsPanel: HTMLElement;
 
-	const bot = $derived(opponent === FRIEND ? null : (botById(opponent as BotId) ?? null));
+	const bot = $derived(opponent === FRIEND ? null : (botById(opponent) ?? null));
 	const preset = $derived(custom ? 'custom' : (presetOf(assists) ?? 'custom'));
 	const rated = $derived(bot !== null && isUnaided(assists));
+
+	const OPPONENTS: readonly { value: Opponent; label: string; wide?: boolean }[] = [
+		{ value: FRIEND, label: 'A friend on this device', wide: true },
+		...BOTS.map((b) => ({ value: b.id, label: `${b.name} ${b.rating}` }))
+	];
 
 	const COLORS = [
 		{ value: 'white', label: 'White' },
@@ -43,25 +61,54 @@
 		{ value: 'black', label: 'Black' }
 	] as const;
 
+	const TIMES = TIME_CONTROLS.map((t) => ({ value: t.id, label: t.label }));
+
 	const PRESET_OPTIONS = [
 		{ value: 'challenge', label: 'Challenge' },
 		{ value: 'friendly', label: 'Friendly' },
 		{ value: 'custom', label: 'Custom' }
 	] as const;
 
+	function setupUrl(who: Opponent, at: 'opponent' | 'options'): string {
+		const query = new URLSearchParams({ opponent: who });
+		if (at === 'options') query.set('step', 'options');
+		return `${resolve('/play')}?${query}`;
+	}
+
+	function select(who: Opponent) {
+		void goto(setupUrl(who, step), { replace: true, reset: false });
+	}
+
+	function choose(who: Opponent = opponent) {
+		pushed = true;
+		void goto(setupUrl(who, 'options'));
+	}
+
+	function back() {
+		if (pushed) history.back();
+		else void goto(setupUrl(opponent, 'opponent'), { replace: true });
+	}
+
+	/** Enter on an opponent: start right away where the options are on screen, else open them. */
+	function proceed(who: Opponent) {
+		if (optionsPanel.checkVisibility()) void start(who);
+		else choose(who);
+	}
+
 	function pickPreset(value: 'challenge' | 'friendly' | 'custom') {
 		custom = value === 'custom';
 		if (value !== 'custom') assists = PRESETS[value];
 	}
 
-	async function start() {
+	async function start(who: Opponent = opponent) {
 		if (starting) return;
 		starting = true;
-		rememberChoice({ bot: bot?.id ?? null, color, time });
+		const against = who === FRIEND ? null : (botById(who) ?? null);
+		rememberChoice({ bot: against?.id ?? null, color, time });
 		const side: Color = color === 'random' ? (Math.random() < 0.5 ? 'white' : 'black') : color;
 		await launch(
 			newGame({
-				bot,
+				bot: against,
 				color: side,
 				timeControl: TIME_CONTROLS.find((t) => t.id === time)?.control ?? null,
 				assists: $state.snapshot(assists),
@@ -71,90 +118,132 @@
 	}
 </script>
 
+{#snippet portrait(size: number)}
+	<span class="portrait" aria-hidden="true">
+		{#if bot}
+			<Avatar name={bot.name} hue={bot.hue} rating={bot.rating} {size} />
+		{:else}
+			<Avatar name="Friend" {size} />
+		{/if}
+	</span>
+{/snippet}
+
+{#snippet nameplate()}
+	{#if bot}
+		<span class="name">{bot.name}</span> <span class="tabular rating">{bot.rating}</span>
+	{:else}
+		<span class="name">A friend on this device</span>
+	{/if}
+{/snippet}
+
+{#snippet greeting()}
+	{#key opponent}
+		{#if bot}
+			<p class="speech">{bot.lines.greet}</p>
+		{:else}
+			<p class="blurb">Take turns on one board.</p>
+		{/if}
+	{/key}
+{/snippet}
+
+{#snippet opponentTile(choice: { value: Opponent }, checked: boolean)}
+	{@const b = choice.value === FRIEND ? null : botById(choice.value)}
+	<span class="tile" class:friend={!b}>
+		<span class="tile-avatar" aria-hidden="true">
+			{#if b}
+				<Avatar name={b.name} hue={b.hue} rating={b.rating} size={48} />
+			{:else}
+				<Avatar name="Friend" size={40} />
+			{/if}
+			{#if checked}<span class="tick"><Icon name="check" size={14} /></span>{/if}
+		</span>
+		<span class="tile-text">
+			{#if b}
+				<span class="tile-name">{b.name} <span class="tabular rating">{b.rating}</span></span>
+				<span class="blurb">{b.blurb}</span>
+			{:else}
+				<span class="tile-name">A friend on this device</span>
+				<span class="blurb">Take turns on one board.</span>
+			{/if}
+		</span>
+	</span>
+{/snippet}
+
+{#snippet sideTile(choice: { value: string; label: string })}
+	<span class="side">
+		{#if choice.value === 'random'}
+			<span class="kings">
+				<img src={pieceUrl('cburnett', 'white', 'king')} alt="" />
+				<img src={pieceUrl('cburnett', 'black', 'king')} alt="" />
+			</span>
+		{:else}
+			<img src={pieceUrl('cburnett', choice.value as Color, 'king')} alt="" />
+		{/if}
+		{choice.label}
+	</span>
+{/snippet}
+
 <Page title="Play" wide>
-	<div class="setup">
+	<div class="setup" data-step={step}>
 		<section class="opponents" aria-labelledby="opponent-title">
-			<h2 id="opponent-title" class="section-title">Opponent</h2>
-			<div class="bots" role="radiogroup" aria-labelledby="opponent-title">
-				{#each BOTS as b (b.id)}
-					<button
-						type="button"
-						role="radio"
-						aria-checked={opponent === b.id}
-						class="bot"
-						onclick={() => (opponent = b.id)}
-					>
-						<Avatar name={b.name} hue={b.hue} size={44} />
-						<span class="bot-text">
-							<span class="bot-name">{b.name} <span class="tabular rating">{b.rating}</span></span>
-							<span class="blurb">{b.blurb}</span>
-						</span>
-					</button>
-				{/each}
-				<button
-					type="button"
-					role="radio"
-					aria-checked={opponent === FRIEND}
-					class="bot friend"
-					onclick={() => (opponent = FRIEND)}
-				>
-					<Avatar name="Friend" size={44} />
-					<span class="bot-text">
-						<span class="bot-name">A friend on this device</span>
-						<span class="blurb">Take turns on one board.</span>
-					</span>
-				</button>
+			<h2 id="opponent-title" class="label">Opponent</h2>
+			<div class="grid">
+				<Choices
+					options={OPPONENTS}
+					value={opponent}
+					label="Opponent"
+					onchange={select}
+					onactivate={proceed}
+					option={opponentTile}
+				/>
+			</div>
+
+			<div class="dock">
+				<div class="bar" aria-label="Selected opponent" role="group">
+					{@render greeting()}
+					<div class="bar-row">
+						{@render portrait(40)}
+						<p class="bar-name">{@render nameplate()}</p>
+						<Button variant="primary" size="lg" onclick={() => choose()}>Choose</Button>
+					</div>
+				</div>
 			</div>
 		</section>
 
-		<aside class="panel card" aria-label="Game options">
-			{#if bot}
-				<div class="detail" style:--hue={bot.hue}>
-					<Avatar name={bot.name} hue={bot.hue} size={64} />
-					<div class="detail-text">
-						<p class="detail-name">{bot.name} <span class="tabular rating">{bot.rating}</span></p>
-						<p class="detail-blurb">{bot.blurb}</p>
-						<p class="speech">{bot.lines.greet}</p>
-					</div>
-				</div>
-			{:else}
-				<div class="detail">
-					<Avatar name="Friend" size={64} />
-					<div class="detail-text">
-						<p class="detail-name">A friend on this device</p>
-						<p class="detail-blurb">Take turns on one board.</p>
-					</div>
-				</div>
-			{/if}
+		<section class="options" aria-label="Game options" bind:this={optionsPanel}>
+			<button type="button" class="back" onclick={back}>
+				<Icon name="chevron" size={18} />
+				Back
+			</button>
 
-			<div class="field">
-				<span class="field-label" id="color-label">{bot ? 'You play' : 'Bottom side'}</span>
-				<Segmented options={COLORS} bind:value={color} label="Colour" />
-			</div>
-
-			<div class="field">
-				<span class="field-label" id="time-label">Time</span>
-				<div class="chips" role="radiogroup" aria-labelledby="time-label">
-					{#each TIME_CONTROLS as t (t.id)}
-						<button
-							type="button"
-							role="radio"
-							class="chip tabular"
-							aria-checked={time === t.id}
-							onclick={() => (time = t.id)}
-						>
-							{t.label}
-						</button>
-					{/each}
+			<div class="hero">
+				{@render portrait(64)}
+				<div class="hero-text">
+					<p class="hero-name">{@render nameplate()}</p>
+					{@render greeting()}
 				</div>
 			</div>
 
 			<div class="field">
-				<span class="field-label">
+				<span class="label">{bot ? 'You play' : 'Bottom side'}</span>
+				<div class="sides">
+					<Choices options={COLORS} bind:value={color} label="Colour" option={sideTile} />
+				</div>
+			</div>
+
+			<div class="field">
+				<span class="label">Time</span>
+				<div class="times">
+					<Choices options={TIMES} bind:value={time} label="Time" />
+				</div>
+			</div>
+
+			<div class="field">
+				<span class="label">
 					Assists
 					{#if rated}<span class="badge">Rated</span>{/if}
 				</span>
-				<Segmented options={PRESET_OPTIONS} value={preset} label="Assists" onchange={pickPreset} />
+				<Choices options={PRESET_OPTIONS} value={preset} label="Assists" onchange={pickPreset} />
 				{#if preset === 'custom'}
 					<div class="toggles">
 						{#each ASSIST_KEYS as key (key)}
@@ -168,23 +257,30 @@
 				{/if}
 			</div>
 
-			<div class="start">
-				<Button variant="primary" size="xl" block icon="pawn" onclick={start} disabled={starting}>
+			<div class="start dock">
+				<Button
+					variant="primary"
+					size="xl"
+					block
+					icon="pawn"
+					onclick={() => start()}
+					disabled={starting}
+				>
 					{bot ? `Play ${bot.name}` : 'Start'}
 				</Button>
 			</div>
-		</aside>
+		</section>
 	</div>
 </Page>
 
 <style>
 	.setup {
+		--dock: calc(var(--tabbar-height) + var(--safe-bottom));
 		display: grid;
 		gap: var(--space-5);
 	}
 
-	.section-title,
-	.field-label {
+	.label {
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
@@ -193,53 +289,62 @@
 		color: var(--text-muted);
 	}
 
-	.section-title {
-		margin-bottom: var(--space-3);
-	}
-
-	.bots {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
-		gap: var(--space-2);
-	}
-
-	.bot {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-		min-width: 0;
-		padding: var(--space-3);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-sm);
-		background: var(--surface);
-		color: var(--text);
-		text-align: left;
-		cursor: pointer;
-		transition:
-			background-color var(--dur-fast),
-			border-color var(--dur-fast);
-	}
-
-	.bot:hover {
-		background: var(--surface-2);
-	}
-
-	.bot[aria-checked='true'] {
-		border-color: var(--primary);
-		outline: 1px solid var(--primary);
-		outline-offset: -2px;
-		background: color-mix(in srgb, var(--primary) 8%, var(--surface));
-	}
-
-	.bot-text {
+	.opponents {
 		display: flex;
 		flex-direction: column;
-		min-width: 0;
-		gap: 2px;
+		gap: var(--space-3);
 	}
 
-	.bot-name,
-	.detail-name {
+	.grid {
+		--choice-padding: var(--space-3) var(--space-2);
+	}
+
+	.tile {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--space-2);
+		width: 100%;
+		min-width: 0;
+	}
+
+	.tile.friend {
+		flex-direction: row;
+		gap: var(--space-3);
+	}
+
+	.tile-avatar {
+		position: relative;
+		display: inline-flex;
+	}
+
+	.tick {
+		position: absolute;
+		right: -6px;
+		bottom: -6px;
+		display: grid;
+		place-items: center;
+		width: 20px;
+		height: 20px;
+		border: 2px solid var(--surface);
+		border-radius: 50%;
+		background: var(--primary);
+		color: var(--on-primary);
+	}
+
+	.tile-text {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+	}
+
+	.friend .tile-text {
+		text-align: left;
+	}
+
+	.tile-name,
+	.name {
 		font-weight: 700;
 	}
 
@@ -249,51 +354,129 @@
 		font-size: var(--text-sm);
 	}
 
-	.blurb {
-		font-size: var(--text-sm);
-		color: var(--text-muted);
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		-webkit-box-orient: vertical;
-		overflow: hidden;
+	.tile .blurb {
+		display: none;
 	}
 
-	.panel {
+	.tile.friend .blurb {
+		display: block;
+	}
+
+	.blurb {
+		color: var(--text-muted);
+		font-size: var(--text-sm);
+		font-weight: 400;
+	}
+
+	.speech {
+		width: fit-content;
+		max-width: 100%;
+		padding: var(--space-1) var(--space-3);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		background: var(--surface-2);
+		font-size: var(--text-sm);
+		animation: appear var(--dur-slow) var(--ease);
+	}
+
+	@keyframes appear {
+		from {
+			opacity: 0;
+			translate: 0 4px;
+		}
+	}
+
+	.portrait {
+		display: inline-flex;
+	}
+
+	.dock {
+		position: sticky;
+		bottom: var(--dock);
+		z-index: 5;
+		padding-block: var(--space-2);
+		background: var(--bg);
+	}
+
+	.bar {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-5);
-		padding: var(--space-5);
+		gap: var(--space-2);
+		padding: var(--space-3);
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+		box-shadow: var(--shadow-2);
+		animation: rise var(--dur-slow) var(--ease);
 	}
 
-	.detail {
+	@keyframes rise {
+		from {
+			opacity: 0;
+			translate: 0 12px;
+		}
+	}
+
+	.bar-row {
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		gap: var(--space-3);
 	}
 
-	.detail-text {
+	.bar-name {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.options {
 		display: flex;
 		flex-direction: column;
+		gap: var(--space-5);
+	}
+
+	.back {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		align-self: flex-start;
+		min-height: 2.75rem;
+		margin: calc(-1 * var(--space-3)) 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
+		padding: 0 var(--space-3) 0 var(--space-1);
+		border: 0;
+		border-radius: var(--radius-md);
+		background: none;
+		color: var(--text-muted);
+		font-weight: 600;
+	}
+
+	.back:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+
+	.back :global(.icon) {
+		rotate: 180deg;
+	}
+
+	.hero {
+		display: flex;
+		align-items: center;
+		gap: var(--space-4);
+	}
+
+	.hero-text {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
 		gap: var(--space-2);
 		min-width: 0;
 	}
 
-	.detail-name {
-		font-size: var(--text-lg);
-	}
-
-	.speech {
-		position: relative;
-		padding: var(--space-2) var(--space-3);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-sm);
-		background: var(--surface-2);
-	}
-
-	.detail-blurb {
-		color: var(--text-muted);
-		font-size: var(--text-sm);
+	.hero-name {
+		font-size: var(--text-xl);
 	}
 
 	.field {
@@ -302,33 +485,29 @@
 		gap: var(--space-2);
 	}
 
-	.chips {
-		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		gap: var(--space-2);
+	.sides {
+		--choice-padding: var(--space-3) var(--space-2);
 	}
 
-	.chip {
-		min-height: 2.5rem;
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-sm);
-		background: var(--surface);
-		color: var(--text);
-		font-size: var(--text-sm);
-		font-weight: 650;
-		cursor: pointer;
-		transition:
-			background-color var(--dur-fast),
-			border-color var(--dur-fast);
+	.side {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--space-1);
 	}
 
-	.chip:hover {
-		background: var(--surface-2);
+	.side img {
+		width: 2.25rem;
+		height: 2.25rem;
 	}
 
-	.chip[aria-checked='true'] {
-		border-color: var(--primary);
-		background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+	.kings {
+		display: flex;
+	}
+
+	.kings img {
+		width: 1.75rem;
+		margin-inline: -0.25rem;
 	}
 
 	.badge {
@@ -341,47 +520,112 @@
 	}
 
 	.toggles {
-		display: flex;
-		flex-direction: column;
+		display: grid;
+		column-gap: var(--space-6);
 		padding-top: var(--space-1);
 	}
 
-	.start {
-		position: sticky;
-		bottom: calc(var(--tabbar-height) + var(--safe-bottom) + var(--space-3));
-		z-index: 5;
+	@media (min-width: 760px) {
+		.setup {
+			--dock: var(--safe-bottom);
+		}
 	}
 
-	@media (max-width: 599px) {
-		.bots {
-			grid-template-columns: 1fr 1fr;
+	@media (max-width: 899px) {
+		.setup[data-step='opponent'] .options,
+		.setup[data-step='options'] .opponents {
+			display: none;
 		}
 
-		.bot {
-			flex-direction: column;
-			align-items: flex-start;
-			gap: var(--space-2);
+		.grid {
+			--columns: 3;
 		}
 
-		.blurb {
-			font-size: var(--text-xs);
+		.options .label {
+			font-size: var(--text-md);
+		}
+	}
+
+	@media (min-width: 600px) and (max-width: 899px) {
+		.grid {
+			--columns: 4;
 		}
 	}
 
 	@media (min-width: 900px) {
 		.setup {
-			grid-template-columns: minmax(0, 1fr) 24rem;
+			grid-template-columns: minmax(0, 1fr) 27rem;
 			align-items: start;
 			gap: var(--space-6);
 		}
 
-		.panel {
+		.grid {
+			--columns: 2;
+		}
+
+		.tile {
+			flex-direction: row;
+			align-items: center;
+			gap: var(--space-3);
+			text-align: left;
+		}
+
+		.tile .blurb {
+			display: -webkit-box;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+			-webkit-box-orient: vertical;
+			overflow: hidden;
+		}
+
+		.opponents .dock,
+		.back {
+			display: none;
+		}
+
+		.options {
 			position: sticky;
 			top: var(--space-6);
+			gap: var(--space-4);
+			padding: var(--space-5) var(--space-5) 0;
+			border-radius: var(--radius-lg);
+			background: var(--surface);
+		}
+
+		.hero-name {
+			font-size: var(--text-lg);
+		}
+
+		.side {
+			flex-direction: row;
+			gap: var(--space-2);
+		}
+
+		.side img {
+			width: 1.5rem;
+			height: 1.5rem;
+		}
+
+		.kings img {
+			width: 1.25rem;
+			height: 1.25rem;
+		}
+
+		.sides {
+			--choice-padding: var(--space-1) var(--space-2);
+		}
+
+		.toggles {
+			grid-template-columns: 1fr 1fr;
+			column-gap: var(--space-4);
 		}
 
 		.start {
-			position: static;
+			bottom: 0;
+			padding: var(--space-4) 0 var(--space-5);
+			border-top: 1px solid var(--border);
+			border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+			background: var(--surface);
 		}
 	}
 </style>
