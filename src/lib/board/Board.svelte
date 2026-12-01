@@ -195,6 +195,8 @@
 			return Chessground(el, {
 				...initial,
 				disableContextMenu: true,
+				// Marks the square under a dragged piece with .hover, for touch as well as mouse.
+				jsHover: true,
 				movable: { ...initial.movable, events: { after: afterMove } }
 			});
 		});
@@ -205,14 +207,17 @@
 		};
 	});
 
-	let drawn = untrack(() => ({ coordinates, orientation }));
+	let drawn = untrack(() => ({ fen, coordinates, orientation }));
 
 	$effect(() => {
 		const next = config();
 		if (!api) return;
-		api.set(next);
+		// Setting a fen wipes the user's arrows, so it is sent only when the position changes.
+		const { fen: nextFen, ...rest } = next;
+		api.set(nextFen === drawn.fen ? rest : next);
+		drawn.fen = fen;
 		if (coordinates !== drawn.coordinates || orientation !== drawn.orientation) {
-			drawn = { coordinates, orientation };
+			drawn = { fen, coordinates, orientation };
 			api.redrawAll();
 		}
 		if (next.movable?.color === next.turnColor) api.playPremove();
