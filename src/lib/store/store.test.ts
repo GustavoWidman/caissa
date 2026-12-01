@@ -8,20 +8,17 @@ import { game } from './fixtures.ts';
 import type { GameId, PieceSetId, Store } from './index.ts';
 import { parseExport } from './parse.ts';
 
-/** The app starting up: store modules that have not opened this device's database yet. */
 async function launch() {
 	vi.resetModules();
 	const mod = await import('./index.ts');
 	return { ...mod, store: await mod.openStore() };
 }
 
-/** The app starting on a new device, with an empty database. */
 function device() {
 	globalThis.indexedDB = new IDBFactory();
 	return launch();
 }
 
-/** The export with its timestamp removed, to compare the data alone. */
 async function snapshot(store: Store) {
 	const { exportedAt: _, ...data } = JSON.parse(await store.exportAll());
 	return data;

@@ -1,12 +1,5 @@
 import { ASSIST_KEYS, type GameId, type GameRecord } from './index.ts';
 
-/**
- * The player's rating, derived from their games every time instead of stored, so syncing two
- * devices only ever merges games. It is Glicko-2 replayed over the rated games in the order
- * they were played, one game per rating period. Each bot counts as an opponent whose rating
- * is exactly its listed rating, with no deviation.
- */
-
 export interface RatingPoint {
 	readonly gameId: GameId;
 	/** When the game started. */
@@ -31,10 +24,6 @@ const TAU = 0.5;
 const SCALE = 173.7178;
 const EPSILON = 1e-6;
 
-/**
- * A game rates when it finished, against a bot, with every assist off from start to end and no
- * takeback or hint used.
- */
 function rated(game: GameRecord): { botRating: number; score: number } | undefined {
 	const { white, black, result } = game;
 	if (game.deleted || !result || result.termination === 'aborted') return undefined;

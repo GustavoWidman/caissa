@@ -111,7 +111,6 @@ const PIECES: Record<PieceSetId, true> = {
 	cburnett: true
 };
 
-/** A set the app no longer ships gives way to the default rather than refusing the settings. */
 function pieceSet(value: unknown, path: string): PieceSetId {
 	const name = string(value, path);
 	return Object.hasOwn(PIECES, name) ? (name as PieceSetId) : DEFAULT_SETTINGS.pieces;
@@ -141,10 +140,6 @@ function timeControl(value: unknown, path: string): TimeControl | null {
 	};
 }
 
-/**
- * `fallback` fills keys the record lacks, as when it predates an assist. A game without one
- * never had that assist on.
- */
 function assists(value: unknown, path: string, fallback?: Assists): Assists {
 	const v = object(value, path);
 	const out: Record<string, boolean> = {};

@@ -22,7 +22,6 @@ interface Schema extends DBSchema {
 type Db = IDBPDatabase<Schema>;
 
 function upgrade(db: Db, oldVersion: number) {
-	// Each step moves the database up one version, so any older database reaches the current one.
 	if (oldVersion < 1) {
 		db.createObjectStore('games', { keyPath: 'id' }).createIndex('createdAt', 'createdAt');
 		db.createObjectStore('settings');
@@ -86,7 +85,6 @@ function storeOver(db: Db): Store {
 				const tx = db.transaction(['games', 'analyses'], 'readwrite');
 				const game = await tx.objectStore('games').get(id);
 				if (game && !game.deleted) {
-					// Past the old stamp even when this clock runs behind the device that wrote it.
 					const updatedAt = Math.max(Date.now(), game.updatedAt + 1);
 					await tx.objectStore('games').put({ ...game, deleted: true, updatedAt });
 				}
