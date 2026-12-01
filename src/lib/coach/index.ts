@@ -33,15 +33,5 @@ export interface ExplainArgs {
 	readonly student: Color;
 }
 
-/** Explains why a move earned its judgement. Implementation: src/lib/coach. */
-export declare function explainMove(args: ExplainArgs): CoachNote;
-
-/**
- * A hint for the side to move. `level` 1 names the idea without the move, 2 points at the
- * piece to move, 3 gives the move.
- */
-export declare function hintFor(args: {
-	readonly fen: Fen;
-	readonly evaluation: Evaluation;
-	readonly level: 1 | 2 | 3;
-}): CoachNote;
+export { explainMove } from './explain.ts';
+export { hintFor } from './hint.ts';
