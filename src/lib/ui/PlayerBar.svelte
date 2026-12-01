@@ -1,0 +1,137 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { pieceUrl } from '#lib/board/themes.ts';
+	import type { Color, Fen } from '#lib/chess/types.ts';
+	import { settings } from '#lib/store/settings.svelte.ts';
+	import Avatar from './Avatar.svelte';
+	import { materialOf } from './material.ts';
+
+	interface Props {
+		name: string;
+		rating?: number | null;
+		/** A bot's avatar hue. Without it the avatar is a face. */
+		hue?: number;
+		/** The colour this player has. */
+		color: Color;
+		/** The position shown, for the captured pieces and the material difference. */
+		fen: Fen;
+		/** This player is to move. */
+		active?: boolean;
+		/** A short status beside the name, such as "Thinking". */
+		status?: string;
+		/** Usually a Clock. */
+		clock?: Snippet;
+	}
+
+	let { name, rating, hue, color, fen, active = false, status, clock }: Props = $props();
+
+	const material = $derived(materialOf(fen));
+	const captured = $derived(material.captured[color]);
+	const lead = $derived(color === 'white' ? material.diff : -material.diff);
+	const other = $derived(color === 'white' ? 'black' : 'white');
+</script>
+
+<div class="player" class:active>
+	<Avatar {name} {hue} size={40} />
+	<div class="info">
+		<div class="name-line">
+			<span class="name">{name}</span>
+			{#if rating != null}<span class="rating tabular">({rating})</span>{/if}
+			{#if status}<span class="status">{status}</span>{/if}
+		</div>
+		<div class="captured" aria-label="Captured pieces">
+			{#each captured as role, i (i)}
+				<img
+					class="taken"
+					class:new-group={i > 0 && captured[i - 1] !== role}
+					src={pieceUrl(settings.current.pieces, other, role)}
+					alt={role}
+				/>
+			{/each}
+			{#if lead > 0}<span class="lead tabular">+{lead}</span>{/if}
+		</div>
+	</div>
+	{#if clock}<div class="clock-slot">{@render clock()}</div>{/if}
+</div>
+
+<style>
+	.player {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		min-height: 3rem;
+		min-width: 0;
+	}
+
+	.info {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+	}
+
+	.name-line {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-1);
+		min-width: 0;
+	}
+
+	.name {
+		font-weight: 700;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.rating {
+		color: var(--text-muted);
+		font-size: var(--text-sm);
+	}
+
+	.status {
+		margin-left: var(--space-1);
+		color: var(--text-faint);
+		font-size: var(--text-sm);
+		animation: breathe 1.4s ease-in-out infinite;
+	}
+
+	.captured {
+		display: flex;
+		align-items: center;
+		height: 1.125rem;
+		min-width: 0;
+	}
+
+	.taken {
+		width: 1.125rem;
+		height: 1.125rem;
+		margin-left: -0.5rem;
+	}
+
+	.taken:first-child {
+		margin-left: -0.125rem;
+	}
+
+	.taken.new-group {
+		margin-left: -0.125rem;
+	}
+
+	.lead {
+		margin-left: var(--space-1);
+		color: var(--text-muted);
+		font-size: var(--text-sm);
+		font-weight: 600;
+	}
+
+	.clock-slot {
+		flex: none;
+	}
+
+	@keyframes breathe {
+		50% {
+			opacity: 0.4;
+		}
+	}
+</style>
