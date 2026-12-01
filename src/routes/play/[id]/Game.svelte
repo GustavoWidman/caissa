@@ -27,6 +27,7 @@
 	import { annotationShape } from '#lib/ui/classes.ts';
 	import type { IconName } from '#lib/ui/icons.ts';
 	import { launch } from '../handoff.ts';
+	import ResultCard from './ResultCard.svelte';
 
 	interface Props {
 		session: GameSession;
@@ -51,7 +52,6 @@
 	let aidsOpen = $state(false);
 	let menuOpen = $state(false);
 	let confirmResign = $state(false);
-	let resultOpen = $state(false);
 	let now = $state(Date.now());
 
 	const record = $derived(session.record);
@@ -112,13 +112,7 @@
 		return () => clearInterval(timer);
 	});
 
-	let sawEnd = untrack(() => session.phase.kind === 'over');
-	$effect(() => {
-		if (!over || sawEnd) return;
-		sawEnd = true;
-		const timer = setTimeout(() => (resultOpen = true), 700);
-		return () => clearTimeout(timer);
-	});
+	const endedBefore = untrack(() => session.phase.kind === 'over');
 
 	function player(color: Color) {
 		const p = record[color];
@@ -472,23 +466,13 @@
 	onconfirm={() => session.resign()}
 />
 
-{#if resultOpen && over}
-	<div class="result-scrim" role="presentation" onclick={() => (resultOpen = false)}></div>
-	<div class="result card" role="dialog" aria-modal="false" aria-labelledby="result-title">
-		<button
-			class="result-close"
-			type="button"
-			aria-label="Close"
-			onclick={() => (resultOpen = false)}
-		>
-			<Icon name="close" size={18} />
-		</button>
-		<h2 id="result-title">{resultTitle}</h2>
-		{#if TERMINATION[over.termination]}<p class="result-how">
-				{TERMINATION[over.termination]}
-			</p>{/if}
-		<div class="result-actions">{@render endActions()}</div>
-	</div>
+{#if over && !endedBefore}
+	<ResultCard
+		{session}
+		headline={resultTitle}
+		how={TERMINATION[over.termination]}
+		onrematch={rematch}
+	/>
 {/if}
 
 <style>
@@ -777,67 +761,10 @@
 		padding-bottom: var(--space-2);
 	}
 
-	.result-scrim {
-		position: fixed;
-		inset: 0;
-		z-index: 90;
-		background: color-mix(in srgb, var(--bg) 55%, transparent);
-		animation: fade var(--dur) var(--ease) both;
-	}
-
-	.result {
-		position: fixed;
-		left: 50%;
-		top: 50%;
-		z-index: 91;
-		translate: -50% -50%;
-		width: min(22rem, calc(100vw - 2rem));
-		padding: var(--space-6) var(--space-5) var(--space-5);
-		text-align: center;
-		animation: pop var(--dur-slow) var(--ease-spring) both;
-	}
-
-	.result h2 {
-		font-size: var(--text-2xl);
-	}
-
-	.result-how {
-		margin-top: var(--space-1);
-		color: var(--text-muted);
-	}
-
-	.result-actions {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-		margin-top: var(--space-5);
-	}
-
-	.result-close {
-		position: absolute;
-		top: var(--space-2);
-		right: var(--space-2);
-		display: grid;
-		place-items: center;
-		width: 2rem;
-		height: 2rem;
-		border: 0;
-		border-radius: var(--radius-sm);
-		background: none;
-		color: var(--text-muted);
-		cursor: pointer;
-	}
-
 	@keyframes pop {
 		from {
 			opacity: 0;
 			scale: 0.94;
-		}
-	}
-
-	@keyframes fade {
-		from {
-			opacity: 0;
 		}
 	}
 </style>
