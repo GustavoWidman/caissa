@@ -16,10 +16,11 @@ export interface Settings {
 }
 
 /**
- * Engine settings for a device, from the browser timings in docs/calibration.md. One thread per
- * engine: extra threads widen the search but reach a given depth no sooner, and a fixed-depth
- * game review ran slower on two threads than on one. Parallel engines do scale: four review a
- * game 2.4 times faster than one, eight 3.9 times, so desktops get four and phones two.
+ * Engine settings for a device, from timings in desktop Chromium. One thread per engine: extra
+ * threads widen the search but reach a given depth no sooner, and reviewing a 90-ply game to
+ * depth 16 took 9.0 s on one thread against 14.9 to 18.3 s on two. Parallel engines do scale:
+ * four review that game in 3.7 s, eight in 2.3 s. Desktops get four, which leaves cores for the
+ * page and the bot's engine; phones, with fewer and slower cores and less memory, get two.
  */
 export function settingsFor({ cores, memoryGb, phone }: Device): Settings {
 	const small = phone || cores <= 4 || (memoryGb !== undefined && memoryGb <= 4);
