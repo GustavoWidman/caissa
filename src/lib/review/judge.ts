@@ -85,5 +85,5 @@ function isRecapture(fen: Fen, uci: Uci): boolean {
 	const taken = capturedSquare(pos, move);
 	if (taken === undefined || exchangeOf(fen, uci) < 0) return false;
 	const behind = -materialBalance(pos.board, pos.turn);
-	return behind >= PIECE_VALUE[pos.board.getRole(taken)!] - 1;
+	return behind > 0 && behind >= PIECE_VALUE[pos.board.getRole(taken)!] - 1;
 }
