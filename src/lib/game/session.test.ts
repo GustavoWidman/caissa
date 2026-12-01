@@ -1,0 +1,481 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { BotId } from '#lib/bots/roster.ts';
+import { loadOpeningBook, type OpeningBook } from '#lib/chess/openings.ts';
+import {
+	START_FEN,
+	epdOf,
+	legalMoves,
+	parseFenText,
+	play,
+	positionOf,
+	turnOf
+} from '#lib/chess/position.ts';
+import type { Evaluation, Fen, Score, Uci } from '#lib/chess/types.ts';
+import type { Engine } from '#lib/engine/index.ts';
+import type { SoundKind } from '#lib/sound/index.ts';
+import { DEFAULT_ASSISTS } from '#lib/store/defaults.ts';
+import type { Assists, GameId, GameRecord, TimeControl } from '#lib/store/index.ts';
+import { GameSession, type LiveState, type SessionDeps } from './session.svelte.ts';
+
+const OFF: Assists = {
+	evalBar: false,
+	annotations: false,
+	undefended: false,
+	pinned: false,
+	checkable: false,
+	trapped: false,
+	coach: false,
+	hints: false,
+	takebacks: false
+};
+
+/** White to move with a rook and a pawn against a bare king: no opening book, few moves. */
+const ENDGAME = parseFenText('4k3/8/8/8/8/8/4P3/4K2R w K - 0 1')!;
+
+/** Mulberry32. */
+function seeded(seed: number): () => number {
+	let a = seed >>> 0;
+	return () => {
+		a = (a + 0x6d2b79f5) >>> 0;
+		let t = Math.imul(a ^ (a >>> 15), 1 | a);
+		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+}
+
+/**
+ * A one-ply engine. A position scores what `scores` says about it, in centipawns for White, or
+ * else what it said about the position before; each move scores the position it leads to.
+ */
+function fakeEngine(scores: ReadonlyMap<string, number>): Engine {
+	return {
+		async search({ fen, multiPv = 1 }) {
+			const sign = turnOf(fen) === 'white' ? 1 : -1;
+			const here = scores.get(epdOf(fen)) ?? 0;
+			const lines = legalMoves(fen)
+				.map((uci) => ({ uci, cp: scores.get(epdOf(play(fen, uci))) ?? here }))
+				.sort((a, b) => sign * (b.cp - a.cp))
+				.slice(0, multiPv)
+				.map(({ uci, cp }) => ({ score: { kind: 'cp', cp } as Score, pv: [uci], depth: 12 }));
+			const mated = positionOf(fen).isCheckmate();
+			const score: Score =
+				lines[0]?.score ??
+				(mated
+					? { kind: 'mate', winner: turnOf(fen) === 'white' ? 'black' : 'white', moves: 0 }
+					: { kind: 'cp', cp: 0 });
+			return { fen, depth: 12, score, lines } satisfies Evaluation;
+		},
+		newGame: async () => undefined,
+		dispose: () => undefined
+	};
+}
+
+const NO_BOOK: OpeningBook = {
+	opening: () => undefined,
+	isBook: () => false,
+	continuations: () => []
+};
+
+function memoryLive() {
+	const states = new Map<string, LiveState>();
+	return {
+		states,
+		get: (id: string) => states.get(id),
+		set: (id: string, state: LiveState) => void states.set(id, structuredClone(state)),
+		clear: (id: string) => void states.delete(id)
+	};
+}
+
+interface Harness {
+	readonly deps: SessionDeps;
+	readonly saved: GameRecord[];
+	readonly sounds: SoundKind[];
+	readonly live: ReturnType<typeof memoryLive>;
+	readonly engines: { count: number };
+}
+
+function harness(scores: ReadonlyMap<string, number> = new Map()): Harness {
+	const saved: GameRecord[] = [];
+	const sounds: SoundKind[] = [];
+	const live = memoryLive();
+	const engines = { count: 0 };
+	return {
+		saved,
+		sounds,
+		live,
+		engines,
+		deps: {
+			save: (game) => void saved.push(structuredClone(game)),
+			startEngine: async () => {
+				engines.count++;
+				return fakeEngine(scores);
+			},
+			book: async () => NO_BOOK,
+			random: seeded(7),
+			sound: (kind) => void sounds.push(kind),
+			live
+		}
+	};
+}
+
+function record(overrides: Partial<GameRecord> = {}): GameRecord {
+	return {
+		id: 'g1' as GameId,
+		createdAt: Date.now(),
+		updatedAt: Date.now(),
+		deleted: false,
+		white: { kind: 'human', name: 'You' },
+		black: { kind: 'bot', botId: 'pip' as BotId, name: 'Pip', rating: 250 },
+		startFen: START_FEN,
+		moves: [],
+		clocks: [],
+		timeControl: null,
+		assists: OFF,
+		takebacks: 0,
+		hints: 0,
+		result: null,
+		...overrides
+	};
+}
+
+const sessions: GameSession[] = [];
+function open(game: GameRecord, h: Harness): GameSession {
+	const session = new GameSession(game, h.deps);
+	sessions.push(session);
+	session.start();
+	return session;
+}
+
+/** Lets the bot think and move. Bots appear to think for at most five seconds. */
+const botMoves = () => vi.advanceTimersByTimeAsync(6_000);
+
+// Loaded once with real timers: the bots read it for their first moves.
+beforeAll(() => loadOpeningBook());
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+	vi.setSystemTime(1_000_000);
+});
+
+afterEach(() => {
+	for (const s of sessions.splice(0)) s.dispose();
+	vi.useRealTimers();
+});
+
+describe('GameSession against a bot', () => {
+	it('answers each move and saves both', async () => {
+		const h = harness();
+		const session = open(record(), h);
+		expect(session.speech).toBe('Hi! Which one is the horse again?');
+		expect(session.move('e2e4' as Uci)).toBe(true);
+		expect(session.phase.kind).toBe('bot');
+		await botMoves();
+		expect(session.phase.kind).toBe('human');
+		expect(session.record.moves).toHaveLength(2);
+		expect(legalMoves(play(START_FEN, 'e2e4' as Uci))).toContain(session.record.moves[1]);
+		expect(h.saved.at(-1)?.moves).toEqual(session.record.moves);
+		expect(h.sounds[0]).toBe('start');
+		expect(h.sounds.filter((s) => s !== 'start')).toHaveLength(2);
+	});
+
+	it('ignores moves out of turn and illegal moves', async () => {
+		const session = open(record(), harness());
+		expect(session.move('e2e5' as Uci)).toBe(false);
+		session.move('e2e4' as Uci);
+		expect(session.move('d2d4' as Uci)).toBe(false);
+		await botMoves();
+		expect(session.record.moves).toHaveLength(2);
+	});
+
+	it('moves first when the human plays Black', async () => {
+		const game = record({
+			white: { kind: 'bot', botId: 'pip' as BotId, name: 'Pip', rating: 250 },
+			black: { kind: 'human', name: 'You' }
+		});
+		const session = open(game, harness());
+		expect(session.phase.kind).toBe('bot');
+		await botMoves();
+		expect(session.record.moves).toHaveLength(1);
+		expect(session.phase.kind).toBe('human');
+	});
+
+	it('resumes after a reload on the bot’s turn', async () => {
+		const h = harness();
+		const first = open(record(), h);
+		first.move('e2e4' as Uci);
+		first.dispose();
+		const again = open(h.saved.at(-1)!, h);
+		expect(again.phase.kind).toBe('bot');
+		await botMoves();
+		expect(again.record.moves).toHaveLength(2);
+		expect(again.phase.kind).toBe('human');
+	});
+
+	it('plays the end sound and the bot’s line when the game ends', async () => {
+		const h = harness();
+		const mateInOne = parseFenText('6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1')!;
+		const session = open(record({ startFen: mateInOne }), h);
+		session.move('a1a8' as Uci);
+		expect(session.phase).toEqual({
+			kind: 'over',
+			result: { winner: 'white', termination: 'checkmate' }
+		});
+		expect(session.speech).toBe('That was fun! You are really good.');
+		expect(h.sounds.at(-1)).toBe('end');
+		expect(h.saved.at(-1)?.result).toEqual({ winner: 'white', termination: 'checkmate' });
+		expect(h.live.states.size).toBe(0);
+	});
+
+	it('allows an abort only before each side has moved', async () => {
+		const session = open(record(), harness());
+		session.move('e2e4' as Uci);
+		await botMoves();
+		expect(session.canAbort).toBe(false);
+		session.abort();
+		expect(session.phase.kind).toBe('human');
+
+		const fresh = open(record({ id: 'g2' as GameId }), harness());
+		fresh.abort();
+		expect(fresh.record.result).toEqual({ winner: null, termination: 'aborted' });
+	});
+
+	it('resigns for the human', () => {
+		const session = open(record(), harness());
+		session.resign();
+		expect(session.record.result).toEqual({ winner: 'black', termination: 'resignation' });
+		expect(session.speech).toBe('Wait, I won? Can we play again?');
+	});
+});
+
+describe('clocks', () => {
+	const blitz: TimeControl = { initialMs: 60_000, incrementMs: 2_000 };
+
+	it('start once each side has moved, and add the increment', async () => {
+		const session = open(record({ timeControl: blitz }), harness());
+		session.move('e2e4' as Uci);
+		await botMoves();
+		expect(session.record.clocks).toEqual([60_000, 60_000]);
+		expect(session.clockRunning).toBe(true);
+		const left = session.clockMs('white')!;
+		vi.advanceTimersByTime(5_000);
+		expect(session.clockMs('white')).toBe(left - 5_000);
+		session.move('d2d4' as Uci);
+		expect(session.record.clocks[2]).toBe(left - 5_000 + 2_000);
+	});
+
+	it('flag the side whose time runs out', async () => {
+		const session = open(record({ timeControl: blitz }), harness());
+		session.move('e2e4' as Uci);
+		await botMoves();
+		await vi.advanceTimersByTimeAsync(61_000);
+		expect(session.record.result).toEqual({ winner: 'black', termination: 'timeout' });
+	});
+
+	it('call it a draw when the side left on time cannot mate', async () => {
+		const bare = parseFenText('4k3/8/8/8/8/8/4P3/4K3 w - - 0 1')!;
+		const session = open(record({ startFen: bare, timeControl: blitz }), harness());
+		session.move('e2e3' as Uci);
+		await botMoves();
+		await vi.advanceTimersByTimeAsync(61_000);
+		expect(session.record.result).toEqual({ winner: null, termination: 'timeout' });
+	});
+
+	it('count the time away after a reload', async () => {
+		const h = harness();
+		const first = open(record({ timeControl: blitz }), h);
+		first.move('e2e4' as Uci);
+		await botMoves();
+		const left = first.clockMs('white')!;
+		first.dispose();
+		vi.advanceTimersByTime(10_000);
+		const again = open(h.saved.at(-1)!, h);
+		expect(again.clockMs('white')).toBe(left - 10_000);
+		expect(again.clockMs('black')).toBe(60_000);
+	});
+});
+
+describe('the coach', () => {
+	const blunder = 'h1h2' as Uci;
+	const scores = new Map([[epdOf(play(ENDGAME, blunder)), -900]]);
+	const coached = () => record({ startFen: ENDGAME, assists: { ...OFF, coach: true } });
+
+	it('pauses on a blunder and undoes it on retry', async () => {
+		const h = harness(scores);
+		const session = open(coached(), h);
+		session.move(blunder);
+		await vi.advanceTimersByTimeAsync(10);
+		expect(session.phase.kind).toBe('coach');
+		if (session.phase.kind !== 'coach') return;
+		expect(session.phase.moveClass).toBe('blunder');
+		expect(session.phase.move).toBe(blunder);
+		await botMoves();
+		expect(session.record.moves).toEqual([blunder]);
+		session.retry();
+		expect(session.phase.kind).toBe('human');
+		expect(session.record.moves).toEqual([]);
+		expect(session.record.takebacks).toBe(0);
+	});
+
+	it('lets the bot answer on continue', async () => {
+		const session = open(coached(), harness(scores));
+		session.move(blunder);
+		await vi.advanceTimersByTimeAsync(10);
+		expect(session.phase.kind).toBe('coach');
+		session.continue();
+		await botMoves();
+		expect(session.record.moves).toHaveLength(2);
+		expect(session.phase.kind).toBe('human');
+	});
+
+	it('restores the pause after a reload, with the clock stopped', async () => {
+		const opening = ['e2e3', 'e8d8'] as Uci[];
+		const later = [...opening, blunder].reduce(play, ENDGAME);
+		const h = harness(new Map([[epdOf(later), -900]]));
+		const game = { ...coached(), timeControl: { initialMs: 60_000, incrementMs: 0 } };
+		const first = open({ ...game, moves: opening, clocks: [60_000, 60_000] }, h);
+		await vi.advanceTimersByTimeAsync(10);
+		first.move(blunder);
+		await vi.advanceTimersByTimeAsync(10);
+		expect(first.phase.kind).toBe('coach');
+		first.dispose();
+		vi.advanceTimersByTime(30_000);
+		const again = open(h.saved.at(-1)!, h);
+		expect(again.phase.kind).toBe('coach');
+		expect(again.clockMs('black')).toBe(60_000);
+		again.continue();
+		await botMoves();
+		expect(again.record.moves).toHaveLength(4);
+	});
+
+	it('does not stop the game for a good move', async () => {
+		const session = open(coached(), harness(scores));
+		session.move('h1h8' as Uci);
+		await vi.advanceTimersByTimeAsync(10);
+		expect(session.phase.kind).toBe('bot');
+		await botMoves();
+		expect(session.phase.kind).toBe('human');
+	});
+});
+
+describe('assists', () => {
+	it('count hints and raise their level for the same position', async () => {
+		const session = open(record({ assists: { ...OFF, hints: true } }), harness());
+		await session.requestHint();
+		expect(session.hint?.level).toBe(1);
+		await session.requestHint();
+		await session.requestHint();
+		expect(session.hint?.level).toBe(3);
+		expect(session.canHint).toBe(false);
+		expect(session.record.hints).toBe(3);
+	});
+
+	it('refuse hints when they are off', async () => {
+		const session = open(record(), harness());
+		await session.requestHint();
+		expect(session.hint).toBeNull();
+		expect(session.record.hints).toBe(0);
+	});
+
+	it('take back your move and the bot’s reply', async () => {
+		const session = open(record({ assists: { ...OFF, takebacks: true } }), harness());
+		session.move('e2e4' as Uci);
+		await botMoves();
+		session.takeback();
+		expect(session.record.moves).toEqual([]);
+		expect(session.record.takebacks).toBe(1);
+		expect(session.phase.kind).toBe('human');
+	});
+
+	it('take back your move while the bot thinks', async () => {
+		const session = open(record({ assists: { ...OFF, takebacks: true } }), harness());
+		session.move('e2e4' as Uci);
+		session.takeback();
+		expect(session.record.moves).toEqual([]);
+		await botMoves();
+		expect(session.record.moves).toEqual([]);
+		expect(session.phase.kind).toBe('human');
+	});
+
+	it('keep every assist ever switched on in the record', () => {
+		const session = open(record(), harness());
+		expect(session.rated).toBe(true);
+		session.setAssist('undefended', true);
+		session.setAssist('undefended', false);
+		expect(session.active.undefended).toBe(false);
+		expect(session.record.assists.undefended).toBe(true);
+		expect(session.rated).toBe(false);
+	});
+
+	it('judge moves for annotations', async () => {
+		const scores = new Map([[epdOf(play(ENDGAME, 'h1h2' as Uci)), -900]]);
+		const session = open(
+			record({ startFen: ENDGAME, assists: { ...OFF, annotations: true } }),
+			harness(scores)
+		);
+		session.move('h1h2' as Uci);
+		await vi.advanceTimersByTimeAsync(10);
+		expect(session.judgements.get(0)?.class).toBe('blunder');
+	});
+});
+
+describe('draw offers', () => {
+	it('are declined early in the game', async () => {
+		const session = open(record(), harness());
+		expect(await session.offerDraw()).toBe(false);
+		expect(session.notice).toBe('Pip declines the draw.');
+		expect(session.phase.kind).toBe('human');
+	});
+
+	it('are accepted in a long, level game', async () => {
+		const shuffle = ['g1f3', 'g8f6', 'f3g1', 'f6g8'] as Uci[];
+		const moves = Array.from({ length: 10 }, () => shuffle).flat();
+		const session = open(record({ moves }), harness());
+		const accepted = session.offerDraw();
+		await vi.advanceTimersByTimeAsync(10);
+		expect(await accepted).toBe(true);
+		expect(session.record.result).toEqual({ winner: null, termination: 'agreement' });
+	});
+});
+
+describe('a game between two people', () => {
+	const local = () =>
+		record({
+			white: { kind: 'human', name: 'You' },
+			black: { kind: 'human', name: 'Friend' },
+			assists: DEFAULT_ASSISTS
+		});
+
+	it('lets either colour move and starts no bot', async () => {
+		const h = harness();
+		const session = open(local(), h);
+		expect(session.movable).toBe('both');
+		session.move('e2e4' as Uci);
+		expect(session.phase.kind).toBe('human');
+		session.move('e7e5' as Uci);
+		expect(session.record.moves).toEqual(['e2e4', 'e7e5']);
+		session.takeback();
+		expect(session.record.moves).toEqual(['e2e4']);
+		session.resign();
+		expect(session.record.result).toEqual({ winner: 'white', termination: 'resignation' });
+		expect(session.rated).toBe(false);
+	});
+
+	it('agrees a draw at once', async () => {
+		const session = open(local(), harness());
+		expect(await session.offerDraw()).toBe(true);
+	});
+});
+
+describe('browsing', () => {
+	it('shows a past position and returns to the game', async () => {
+		const session = open(record(), harness());
+		session.move('e2e4' as Uci);
+		await botMoves();
+		session.view(0);
+		expect(session.fen).toBe(START_FEN);
+		expect(session.movable).toBeNull();
+		session.view(2);
+		expect(session.isLive).toBe(true);
+		expect(session.fen).toBe(session.liveFen as Fen);
+	});
+});

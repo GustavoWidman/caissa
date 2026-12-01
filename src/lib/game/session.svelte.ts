@@ -1,0 +1,749 @@
+import { SvelteMap } from 'svelte/reactivity';
+import { botById, chooseMove, type Bot } from '#lib/bots/index.ts';
+import type { OpeningBook } from '#lib/chess/openings.ts';
+import { legalMoves, outcomeOf, positionOf, replay, turnOf } from '#lib/chess/position.ts';
+import type { Color, Evaluation, Fen, Uci } from '#lib/chess/types.ts';
+import { explainMove, hintFor, type CoachNote } from '#lib/coach/index.ts';
+import { createAnalyser, type Analyser, type Engine } from '#lib/engine/index.ts';
+import { judgeMove, type MoveClass, type MoveJudgement } from '#lib/review/index.ts';
+import { soundForMove, type SoundKind } from '#lib/sound/index.ts';
+import type { AssistKey, Assists, GameRecord } from '#lib/store/index.ts';
+import { transition, type GameEvent, type Phase } from './phase.ts';
+
+/** Analysis depth for the eval bar, annotations, the coach, hints and draw offers. */
+export const ANALYSIS_DEPTH = 12;
+/** The longest the bot's move waits for the coach's verdict on the move before it. */
+export const COACH_HOLD_MS = 1500;
+/** A bot takes a draw only after this many plies, in a position within this many centipawns. */
+export const DRAW_MIN_PLIES = 40;
+export const DRAW_LEVEL_CP = 50;
+
+const PAUSING: ReadonlySet<MoveClass> = new Set(['mistake', 'blunder', 'miss']);
+const PRAISED: ReadonlySet<MoveClass> = new Set(['best', 'great', 'brilliant']);
+
+/**
+ * The clock of the turn in progress. Elapsed time runs from `startedAt` until `stoppedAt`, and
+ * resuming moves `startedAt` forward by the time it stood still.
+ */
+export interface TurnClock {
+	readonly startedAt: number;
+	readonly stoppedAt: number | null;
+}
+
+/** What a reload needs beyond the record to resume a game exactly. */
+export interface LiveState {
+	/** The number of moves the state belongs to. */
+	readonly plies: number;
+	readonly turn: TurnClock;
+	readonly coach: Extract<Phase, { kind: 'coach' }> | null;
+	/** Move indexes the coach has spoken about, so it never repeats itself. */
+	readonly coached: readonly number[];
+}
+
+export interface LiveStore {
+	get(id: string): LiveState | undefined;
+	set(id: string, state: LiveState): void;
+	clear(id: string): void;
+}
+
+export interface SessionDeps {
+	/** Receives a plain copy of the record after every change. */
+	readonly save: (game: GameRecord) => unknown;
+	readonly startEngine: () => Promise<Engine>;
+	readonly book: () => Promise<OpeningBook>;
+	/** Uniform in [0, 1), for the bot's choices. */
+	readonly random: () => number;
+	readonly sound: (kind: SoundKind) => void;
+	readonly live: LiveStore;
+}
+
+/** A coach message that does not stop the game. */
+export interface CoachMessage {
+	readonly note: CoachNote;
+	readonly moveClass: MoveClass | null;
+	/** The number of moves on the board the note's arrows belong to. */
+	readonly plies: number;
+}
+
+export interface Hint {
+	readonly fen: Fen;
+	readonly level: 1 | 2 | 3;
+	readonly note: CoachNote;
+}
+
+const other = (color: Color): Color => (color === 'white' ? 'black' : 'white');
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+	return new Promise((resolve) => {
+		const timer = setTimeout(resolve, Math.max(0, ms));
+		signal?.addEventListener('abort', () => (clearTimeout(timer), resolve()), { once: true });
+	});
+}
+
+/**
+ * One game being played: the record, the phase, the position on screen and every effect that
+ * goes with them (saving, sounds, the bot, clocks and analysis).
+ */
+export class GameSession {
+	record: GameRecord = $state()!;
+	phase: Phase = $state()!;
+	/** The ply on screen when looking back; null follows the game. */
+	viewing = $state<number | null>(null);
+	/** The assists switched on right now. The record keeps every one that was ever on. */
+	active: Assists = $state()!;
+	turn: TurnClock = $state()!;
+	/** Evaluations at `ANALYSIS_DEPTH` with two lines. */
+	readonly evaluations = new SvelteMap<Fen, Evaluation>();
+	/** By move index: 0 is the first move. */
+	readonly judgements = new SvelteMap<number, MoveJudgement>();
+	coachNote = $state<CoachMessage | null>(null);
+	hint = $state<Hint | null>(null);
+	hintPending = $state(false);
+	/** What the bot says, beside its name. */
+	speech = $state<string | null>(null);
+	/** A passing message, such as a declined draw. */
+	notice = $state<string | null>(null);
+
+	readonly fens: Fen[] = $derived(replay(this.record.startFen, this.record.moves));
+	readonly liveFen: Fen = $derived(this.fens.at(-1)!);
+	readonly ply: number = $derived(this.viewing ?? this.record.moves.length);
+	readonly fen: Fen = $derived(this.fens[this.ply] ?? this.liveFen);
+	readonly bot: Bot | undefined;
+	readonly botColor: Color | null;
+	/** The colour played by hand: both in a game between two people. */
+	readonly humanColor: Color | 'both';
+
+	readonly #deps: SessionDeps;
+	#botEngine: Promise<Engine> | undefined;
+	#analysisEngine: Promise<Engine> | undefined;
+	#analyser: Promise<Analyser> | undefined;
+	#book: OpeningBook | undefined;
+	#botRun: AbortController | undefined;
+	/** The bot's chosen move, waiting for the coach or for "Continue". */
+	#held: Uci | null = null;
+	#timer: ReturnType<typeof setTimeout> | undefined;
+	#analysing = false;
+	#disposed = false;
+	/** Positions to analyse before anything else, such as for a hint. */
+	readonly #urgent = new Set<Fen>();
+	/** Move indexes the coach has spoken about. */
+	readonly #coached = new Set<number>();
+	#waiters: { test: () => boolean; resolve: () => void }[] = [];
+
+	constructor(record: GameRecord, deps: SessionDeps) {
+		this.#deps = deps;
+		this.record = record;
+		this.active = record.assists;
+		const botPlayer = [record.white, record.black].find((p) => p.kind === 'bot');
+		this.bot = botPlayer?.kind === 'bot' ? botById(botPlayer.botId) : undefined;
+		this.botColor = !this.bot ? null : record.white.kind === 'bot' ? 'white' : 'black';
+		this.humanColor = this.botColor ? other(this.botColor) : 'both';
+
+		const plies = record.moves.length;
+		const live = deps.live.get(record.id);
+		const saved = live?.plies === plies ? live : undefined;
+		this.turn = saved?.turn ?? { startedAt: record.updatedAt, stoppedAt: null };
+		for (const index of saved?.coached ?? []) this.#coached.add(index);
+		if (record.result) this.phase = { kind: 'over', result: record.result };
+		else if (saved?.coach) this.phase = saved.coach;
+		else this.phase = this.#isBotTurn() ? { kind: 'bot' } : { kind: 'human' };
+	}
+
+	/** Starts the effects: the bot's move if it is its turn, analysis and the clock. */
+	start(): void {
+		void this.#deps.book().then((book) => {
+			this.#book = book;
+			this.#judge();
+		});
+		if (this.phase.kind === 'over') return void this.#kick();
+		if (this.record.moves.length === 0) {
+			this.#deps.sound('start');
+			if (this.bot) this.speech = this.bot.lines.greet;
+		}
+		if (this.phase.kind === 'bot') void this.#runBot();
+		this.#commit();
+	}
+
+	dispose(): void {
+		this.#disposed = true;
+		this.#botRun?.abort();
+		clearTimeout(this.#timer);
+		void this.#botEngine?.then((e) => e.dispose());
+		void this.#analyser?.then((a) => a.dispose());
+		void this.#analysisEngine?.then((e) => e.dispose());
+		for (const w of this.#waiters) w.resolve();
+		this.#waiters = [];
+	}
+
+	get vsBot(): boolean {
+		return this.botColor !== null;
+	}
+
+	/** Whether every assist stayed off, so the game counts toward the rating. */
+	get rated(): boolean {
+		return this.vsBot && Object.values(this.record.assists).every((on) => !on);
+	}
+
+	get isLive(): boolean {
+		return this.viewing === null;
+	}
+
+	/** The colour that may move on the board right now, or null. */
+	get movable(): Color | 'both' | null {
+		if (!this.isLive || this.phase.kind === 'over' || this.phase.kind === 'coach') return null;
+		return this.humanColor;
+	}
+
+	/** Who made the move at `index`. */
+	moverAt(index: number): Color {
+		const first = turnOf(this.record.startFen);
+		return index % 2 === 0 ? first : other(first);
+	}
+
+	// --- Clocks
+
+	get clockRunning(): boolean {
+		return (
+			this.record.timeControl !== null &&
+			this.record.moves.length >= 2 &&
+			(this.phase.kind === 'human' || this.phase.kind === 'bot') &&
+			this.turn.stoppedAt === null
+		);
+	}
+
+	/** Remaining time for `color` at time `at`, or null in an untimed game. */
+	clockMs(color: Color, at: number = Date.now()): number | null {
+		const tc = this.record.timeControl;
+		if (!tc) return null;
+		const base = this.#banked(color);
+		const counting =
+			color === turnOf(this.liveFen) && this.record.moves.length >= 2 && this.phase.kind !== 'over';
+		return counting ? Math.max(0, base - this.#elapsed(at)) : base;
+	}
+
+	/** `color`'s time after their last move. */
+	#banked(color: Color, moves = this.record.moves.length): number {
+		for (let i = moves - 1; i >= 0; i--)
+			if (this.moverAt(i) === color) return this.record.clocks[i] ?? 0;
+		return this.record.timeControl?.initialMs ?? 0;
+	}
+
+	#elapsed(at = Date.now()): number {
+		return (this.turn.stoppedAt ?? at) - this.turn.startedAt;
+	}
+
+	#stopClock() {
+		if (this.turn.stoppedAt === null) this.turn = { ...this.turn, stoppedAt: Date.now() };
+	}
+
+	#resumeClock() {
+		const { startedAt, stoppedAt } = this.turn;
+		if (stoppedAt !== null)
+			this.turn = { startedAt: startedAt + Date.now() - stoppedAt, stoppedAt: null };
+	}
+
+	#scheduleFlag() {
+		clearTimeout(this.#timer);
+		if (!this.clockRunning) return;
+		const left = this.clockMs(turnOf(this.liveFen)) ?? Infinity;
+		this.#timer = setTimeout(() => this.#checkFlag(), left + 1);
+	}
+
+	#checkFlag() {
+		const color = turnOf(this.liveFen);
+		if (!this.clockRunning) return;
+		if ((this.clockMs(color) ?? 1) > 0) return this.#scheduleFlag();
+		const opponentCanWin = !positionOf(this.liveFen).hasInsufficientMaterial(other(color));
+		this.#dispatch({ type: 'timeout', color, opponentCanWin });
+		this.#commit();
+	}
+
+	// --- Moves
+
+	#isBotTurn(): boolean {
+		return this.botColor !== null && turnOf(this.liveFen) === this.botColor;
+	}
+
+	/** Plays a move by hand. Ignored when it is not a human's turn or the move is illegal. */
+	move(uci: Uci): boolean {
+		if (this.phase.kind !== 'human' || !this.isLive || this.#isBotTurn()) return false;
+		if (!legalMoves(this.liveFen).includes(uci)) return false;
+		this.speech = null;
+		this.coachNote = null;
+		this.notice = null;
+		this.#play(uci, this.#elapsed());
+		const next = this.#dispatch({
+			type: 'humanMoved',
+			outcome: outcomeOf(this.fens),
+			botReplies: this.vsBot
+		});
+		if (next.kind === 'bot') void this.#runBot();
+		this.#commit();
+		return true;
+	}
+
+	/** Adds a move to the record, with the mover's clock, and starts the next turn. */
+	#play(uci: Uci, spent: number) {
+		const fenBefore = this.liveFen;
+		const index = this.record.moves.length;
+		const tc = this.record.timeControl;
+		const mover = this.moverAt(index);
+		const clocks = tc
+			? [
+					...this.record.clocks,
+					index >= 2
+						? Math.max(0, this.#banked(mover) - spent) + tc.incrementMs
+						: this.#banked(mover)
+				]
+			: this.record.clocks;
+		this.record = {
+			...this.record,
+			moves: [...this.record.moves, uci],
+			clocks,
+			updatedAt: Date.now()
+		};
+		this.turn = { startedAt: Date.now(), stoppedAt: null };
+		this.hint = null;
+		this.viewing = null;
+		this.#deps.sound(soundForMove(fenBefore, uci));
+	}
+
+	async #runBot() {
+		const bot = this.bot;
+		if (!bot || this.#botRun) return;
+		const run = new AbortController();
+		this.#botRun = run;
+		const { signal } = run;
+		const fen = this.liveFen;
+		const humanIndex = this.record.moves.length - 1;
+		try {
+			const started = Date.now();
+			this.#botEngine ??= this.#deps.startEngine().then(async (engine) => {
+				await engine.newGame();
+				return engine;
+			});
+			let uci: Uci;
+			let delayMs = 0;
+			try {
+				const choice = await chooseMove({
+					bot,
+					fen,
+					history: this.record.moves,
+					engine: await this.#botEngine,
+					random: this.#deps.random,
+					clockMs: this.clockMs(this.botColor!),
+					signal
+				});
+				uci = choice.uci;
+				delayMs = choice.delayMs;
+			} catch (error) {
+				if (signal.aborted) return;
+				console.error(error);
+				const moves = legalMoves(fen);
+				uci = moves[Math.floor(this.#deps.random() * moves.length)]!;
+			}
+			await sleep(started + delayMs - Date.now(), signal);
+			if (signal.aborted) return;
+			this.#held = uci;
+			this.#stopClock();
+			if (this.#coachWatching(humanIndex))
+				await Promise.race([
+					this.#until(() => this.judgements.has(humanIndex)),
+					sleep(COACH_HOLD_MS, signal)
+				]);
+			if (signal.aborted) return;
+			if (this.phase.kind === 'bot') this.#playHeld();
+			else this.#commit();
+		} finally {
+			if (this.#botRun === run) this.#botRun = undefined;
+		}
+	}
+
+	#playHeld() {
+		const uci = this.#held;
+		if (!uci || this.phase.kind !== 'bot') return;
+		this.#held = null;
+		this.#play(uci, this.#elapsed());
+		this.#dispatch({ type: 'botMoved', outcome: outcomeOf(this.fens) });
+		this.#commit();
+	}
+
+	#cancelBot() {
+		this.#botRun?.abort();
+		this.#botRun = undefined;
+		this.#held = null;
+	}
+
+	/** Removes the last `count` moves and gives the mover back the time that move had left. */
+	#undo(count: number) {
+		const keep = this.record.moves.length - count;
+		const tc = this.record.timeControl;
+		const mover = this.moverAt(keep);
+		const after = this.record.clocks[keep];
+		const spent =
+			tc && keep >= 2 && after !== undefined
+				? Math.max(0, this.#banked(mover, keep) + tc.incrementMs - after)
+				: 0;
+		this.record = {
+			...this.record,
+			moves: this.record.moves.slice(0, keep),
+			clocks: this.record.clocks.slice(0, keep),
+			updatedAt: Date.now()
+		};
+		for (const index of [...this.judgements.keys()])
+			if (index >= keep) this.judgements.delete(index);
+		for (const index of this.#coached) if (index >= keep) this.#coached.delete(index);
+		this.turn = { startedAt: Date.now() - spent, stoppedAt: null };
+		this.viewing = null;
+		this.coachNote = null;
+		this.hint = null;
+		this.speech = null;
+		this.notice = null;
+	}
+
+	// --- Coach
+
+	/** Whether the coach will judge the human move at `index` before the bot answers it. */
+	#coachWatching(index: number): boolean {
+		return (
+			this.active.coach &&
+			this.vsBot &&
+			index >= 0 &&
+			this.moverAt(index) === this.humanColor &&
+			!this.judgements.has(index)
+		);
+	}
+
+	/** Undoes the flagged move. */
+	retry(): void {
+		if (this.phase.kind !== 'coach') return;
+		this.#cancelBot();
+		this.#undo(1);
+		this.#dispatch({ type: 'retry' });
+		this.#commit();
+	}
+
+	/** Keeps the flagged move and lets the bot answer. */
+	continue(): void {
+		if (this.phase.kind !== 'coach') return;
+		this.#dispatch({ type: 'continue' });
+		if (this.#held) return this.#playHeld();
+		this.#resumeClock();
+		void this.#runBot();
+		this.#commit();
+	}
+
+	#react(index: number, judgement: MoveJudgement) {
+		if (this.#coached.has(index) || !this.active.coach || !this.vsBot) return;
+		const moves = this.record.moves.length;
+		const cls = judgement.class;
+		const yours = this.moverAt(index) === this.humanColor;
+		const latest = index === moves - 1;
+		const answered = yours && index === moves - 2;
+		if (!latest && !answered) return;
+		this.#coached.add(index);
+		const fenBefore = this.fens[index]!;
+		const explain = () =>
+			explainMove({
+				fenBefore,
+				uci: this.record.moves[index]!,
+				before: this.evaluations.get(fenBefore)!,
+				after: this.evaluations.get(this.fens[index + 1]!)!,
+				judgement,
+				student: this.humanColor as Color
+			});
+		if (!yours) {
+			if (cls === 'blunder' && this.phase.kind === 'human')
+				this.coachNote = {
+					note: {
+						tone: 'praise',
+						headline: `${this.bot!.name} blundered. Find the punishment.`,
+						body: '',
+						shapes: []
+					},
+					moveClass: null,
+					plies: index + 1
+				};
+			return;
+		}
+		const note = explain();
+		if (PAUSING.has(cls) && latest && this.phase.kind === 'bot') {
+			this.#stopClock();
+			this.#dispatch({
+				type: 'coachFlagged',
+				note,
+				move: this.record.moves[index]!,
+				moveClass: cls
+			});
+			this.#commit();
+			return;
+		}
+		if (PAUSING.has(cls) || PRAISED.has(cls) || cls === 'inaccuracy')
+			this.coachNote = { note, moveClass: cls, plies: index + 1 };
+	}
+
+	// --- Hints, takebacks, draws and the end
+
+	get canHint(): boolean {
+		return (
+			this.active.hints &&
+			this.phase.kind === 'human' &&
+			!this.#isBotTurn() &&
+			!(this.hint?.fen === this.liveFen && this.hint.level === 3)
+		);
+	}
+
+	/** Shows the next hint level for the position. */
+	async requestHint(): Promise<void> {
+		if (!this.canHint || this.hintPending) return;
+		const fen = this.liveFen;
+		const level = this.hint?.fen === fen ? ((this.hint.level + 1) as 2 | 3) : 1;
+		this.record = { ...this.record, hints: this.record.hints + 1, updatedAt: Date.now() };
+		this.viewing = null;
+		this.hintPending = true;
+		this.#commit();
+		try {
+			const evaluation = await this.#evaluation(fen);
+			if (!evaluation || this.liveFen !== fen || this.phase.kind !== 'human') return;
+			this.hint = { fen, level, note: hintFor({ fen, evaluation, level }) };
+		} finally {
+			this.hintPending = false;
+		}
+	}
+
+	/** How many moves a takeback removes, or 0 when there is nothing to take back. */
+	get takebackSize(): number {
+		if (!this.active.takebacks) return 0;
+		if (this.phase.kind !== 'human' && this.phase.kind !== 'bot') return 0;
+		const moves = this.record.moves.length;
+		if (!this.vsBot) return moves > 0 ? 1 : 0;
+		for (let i = moves - 1; i >= 0; i--) if (this.moverAt(i) === this.humanColor) return moves - i;
+		return 0;
+	}
+
+	/** Undoes your last move and the bot's reply. */
+	takeback(): void {
+		const count = this.takebackSize;
+		if (count === 0) return;
+		this.#cancelBot();
+		this.#undo(count);
+		this.record = { ...this.record, takebacks: this.record.takebacks + 1 };
+		this.#dispatch({ type: 'takeback' });
+		this.#commit();
+	}
+
+	get canAbort(): boolean {
+		return this.phase.kind !== 'over' && this.record.moves.length < 2;
+	}
+
+	abort(): void {
+		if (!this.canAbort) return;
+		this.#dispatch({ type: 'abort' });
+		this.#commit();
+	}
+
+	resign(): void {
+		const color = this.humanColor === 'both' ? turnOf(this.liveFen) : this.humanColor;
+		this.#dispatch({ type: 'resign', color });
+		this.#commit();
+	}
+
+	/**
+	 * Offers a draw. Between two people on one device it is agreed at once. A bot accepts only
+	 * a level position in a game long enough.
+	 */
+	async offerDraw(): Promise<boolean> {
+		if (this.phase.kind !== 'human' && this.phase.kind !== 'bot') return false;
+		const bot = this.bot;
+		if (bot) {
+			const plies = this.record.moves.length;
+			const fen = this.liveFen;
+			const evaluation = plies >= DRAW_MIN_PLIES ? await this.#evaluation(fen) : undefined;
+			const score = evaluation?.score;
+			const level = score?.kind === 'cp' && Math.abs(score.cp) <= DRAW_LEVEL_CP;
+			if (!level || this.liveFen !== fen) {
+				this.notice = `${bot.name} declines the draw.`;
+				return false;
+			}
+		}
+		const next = this.#dispatch({ type: 'drawAgreed' });
+		this.#commit();
+		return next.kind === 'over';
+	}
+
+	/** Applies an event and returns the phase after it. */
+	#dispatch(event: GameEvent): Phase {
+		const next = transition(this.phase, event);
+		if (next === this.phase) return next;
+		this.phase = next;
+		if (next.kind === 'over') this.#finish(next);
+		return next;
+	}
+
+	#finish({ result }: Extract<Phase, { kind: 'over' }>) {
+		this.#cancelBot();
+		clearTimeout(this.#timer);
+		this.record = { ...this.record, result, updatedAt: Date.now() };
+		this.hint = null;
+		this.#deps.live.clear(this.record.id);
+		this.#deps.sound('end');
+		const bot = this.bot;
+		if (bot && result.termination !== 'aborted') {
+			const { lines } = bot;
+			this.speech =
+				result.winner === null
+					? lines.draw
+					: result.winner === this.botColor
+						? lines.win
+						: lines.lose;
+		}
+	}
+
+	// --- Assists and browsing
+
+	/** Switches an assist on or off for the rest of the game. A game that used one is never rated. */
+	setAssist(key: AssistKey, on: boolean): void {
+		this.active = { ...this.active, [key]: on };
+		if (on && !this.record.assists[key])
+			this.record = {
+				...this.record,
+				assists: { ...this.record.assists, [key]: true },
+				updatedAt: Date.now()
+			};
+		if (key === 'hints' && !on) this.hint = null;
+		if (key === 'coach' && !on) this.coachNote = null;
+		this.#commit();
+	}
+
+	/** Shows the position after `ply` moves; the last one follows the game again. */
+	view(ply: number): void {
+		const last = this.record.moves.length;
+		const clamped = Math.max(0, Math.min(last, ply));
+		this.viewing = clamped === last ? null : clamped;
+		this.#kick();
+	}
+
+	// --- Effects
+
+	/** Saves the record and the live state, re-arms the flag timer and resumes analysis. */
+	#commit() {
+		if (this.#disposed) return;
+		void this.#deps.save($state.snapshot(this.record) as GameRecord);
+		if (this.phase.kind !== 'over')
+			this.#deps.live.set(this.record.id, {
+				plies: this.record.moves.length,
+				turn: this.turn,
+				coach: this.phase.kind === 'coach' ? $state.snapshot(this.phase) : null,
+				coached: [...this.#coached]
+			});
+		this.#scheduleFlag();
+		this.#kick();
+		this.#notify();
+	}
+
+	/** Positions that still need an evaluation, most urgent first. */
+	#wanted(): Fen[] {
+		const out: Fen[] = [];
+		const want = (fen: Fen | undefined) => {
+			if (fen && !this.evaluations.has(fen) && !out.includes(fen)) out.push(fen);
+		};
+		for (const fen of this.#urgent) want(fen);
+		const { fens } = this;
+		const moves = this.record.moves.length;
+		const playing = this.phase.kind !== 'over';
+		const coach = this.active.coach && this.vsBot && playing;
+		if (coach && moves > 0 && !this.judgements.has(moves - 1)) {
+			want(fens[moves - 1]);
+			want(fens[moves]);
+		}
+		if (this.active.evalBar) want(this.fen);
+		// The position before the human's next move, so the coach can judge it quickly.
+		if ((coach || this.active.hints) && this.phase.kind === 'human') want(this.liveFen);
+		if (this.active.annotations)
+			for (let i = moves - 1; i >= 0; i--)
+				if (!this.judgements.has(i)) {
+					want(fens[i]);
+					want(fens[i + 1]);
+				}
+		return out;
+	}
+
+	#kick() {
+		if (this.#analysing || this.#disposed) return;
+		const first = this.#wanted()[0];
+		if (!first) return;
+		void this.#analyse();
+	}
+
+	async #analyse() {
+		this.#analysing = true;
+		try {
+			this.#analysisEngine ??= this.#deps.startEngine();
+			this.#analyser ??= this.#analysisEngine.then(createAnalyser);
+			const analyser = await this.#analyser;
+			let failed: Fen | undefined;
+			for (let fen = this.#wanted()[0]; fen && !this.#disposed; fen = this.#wanted()[0]) {
+				try {
+					const evaluation = await analyser.evaluate(fen, {
+						depth: ANALYSIS_DEPTH,
+						multiPv: 2
+					});
+					this.evaluations.set(fen, evaluation);
+					this.#judge();
+					this.#notify();
+				} catch (error) {
+					if (this.#disposed || failed === fen) break;
+					failed = fen;
+					console.error(error);
+				}
+			}
+		} finally {
+			this.#analysing = false;
+		}
+	}
+
+	/** Judges every move whose positions before and after have evaluations. */
+	#judge() {
+		const book = this.#book;
+		if (!book) return;
+		const { fens } = this;
+		const { moves } = this.record;
+		for (let i = 0; i < moves.length; i++) {
+			if (this.judgements.has(i)) continue;
+			const before = this.evaluations.get(fens[i]!);
+			const after = this.evaluations.get(fens[i + 1]!);
+			if (!before || !after) continue;
+			const judgement = judgeMove({
+				fenBefore: fens[i]!,
+				uci: moves[i]!,
+				before,
+				after,
+				book: book.isBook(fens[i + 1]!),
+				previous: moves[i - 1]
+			});
+			this.judgements.set(i, judgement);
+			this.#react(i, judgement);
+		}
+		this.#notify();
+	}
+
+	/** The evaluation of `fen`, analysed ahead of everything else. Undefined after dispose. */
+	async #evaluation(fen: Fen): Promise<Evaluation | undefined> {
+		this.#urgent.add(fen);
+		this.#kick();
+		await this.#until(() => this.evaluations.has(fen));
+		this.#urgent.delete(fen);
+		return this.evaluations.get(fen);
+	}
+
+	#until(test: () => boolean): Promise<void> {
+		if (test() || this.#disposed) return Promise.resolve();
+		return new Promise((resolve) => this.#waiters.push({ test, resolve }));
+	}
+
+	#notify() {
+		const ready = this.#waiters.filter((w) => w.test());
+		this.#waiters = this.#waiters.filter((w) => !ready.includes(w));
+		for (const w of ready) w.resolve();
+	}
+}
