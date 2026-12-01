@@ -34,11 +34,8 @@ export interface JudgeArgs {
 	readonly book: boolean;
 }
 
-/** White's expected score in a position, from 0 to 1. Implementation: src/lib/review. */
-export declare function expectedPoints(score: Score): number;
-
-/** Classifies one move. Implementation: src/lib/review. */
-export declare function judgeMove(args: JudgeArgs): MoveJudgement;
+export { expectedPoints, pointsFor } from './points.ts';
+export { judgeMove } from './judge.ts';
 
 export interface ReviewedPly {
 	/** Index into the game's move list. */
