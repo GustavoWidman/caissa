@@ -10,7 +10,6 @@ const NO_BOOK: OpeningBook = {
 	continuations: () => []
 };
 
-// The cached lines score Qxd8+ and Nxe5; any other move needs a search.
 const POSITION = fen('3qk3/8/8/4p3/8/5N2/8/3QK3 w - - 0 1');
 const BEFORE = evaluation(POSITION, line(cp(900), 'd1d8 e8d8'), line(cp(50), 'f3e5 d8d1'));
 

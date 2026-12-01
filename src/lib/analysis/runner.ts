@@ -6,14 +6,8 @@ import type { GameAnalysis, GameRecord } from '#lib/store/index.ts';
 /** Names the engine in cached analyses, so a new engine build re-analyses old games. */
 export const ENGINE_BUILD = 'stockfish-19-lite';
 
-/** Two lines per position: the judge needs the second-best move to call a move great. */
 export const REVIEW_LINES = 2;
 
-/**
- * Depth of a full review: the deepest that reviews a 40-move game in about 20 s. In desktop
- * Chromium on a pool of four engines, an 87-ply game took 4.8 to 5.2 s at depth 14, 8.6 to
- * 9.1 s at 16, 19.6 to 23.3 s at 18 and 28.8 to 31.6 s at 19 (`tests/review-depth.bench.ts`).
- */
 export const REVIEW_DEPTH = 18;
 
 /** Depth of the first pass, which fills every position quickly so a summary shows at once. */
@@ -79,7 +73,6 @@ export async function analyseGame(args: {
 			{ fen, limit: { kind: 'depth', depth: searchDepth }, multiPv: REVIEW_LINES },
 			{ signal }
 		);
-		// A stopped search resolves with what it reached so far, which is not a full evaluation.
 		signal?.throwIfAborted();
 		return evaluation;
 	};

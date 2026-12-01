@@ -7,7 +7,6 @@ import { ENGINE_BUILD, REVIEW_LINES, analyseGame, covers, type Progress } from '
 
 const MOVES = 'e2e4 e7e5 g1f3 b8c6'.split(' ') as Uci[];
 
-/** Answers each search after `delay` ms, scoring the position by the depth asked. */
 function fakePool(delay = 1) {
 	const requests: SearchRequest[] = [];
 	const pool: Pick<EnginePool, 'search'> = {
