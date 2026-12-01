@@ -25,7 +25,8 @@
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import { MOVE_CLASSES } from '#lib/ui/classes.ts';
 	import Promotion from './Promotion.svelte';
-	import { BRUSHES, boardStyle } from './themes.ts';
+	import { arrowPath } from './arrows.ts';
+	import { boardStyle } from './themes.ts';
 
 	interface Props {
 		fen: Fen;
@@ -37,7 +38,10 @@
 		lastMoveClass?: MoveClass | null;
 		/** Defaults to the premoves setting. */
 		premoves?: boolean;
-		/** Arrows, circles and square glyphs drawn by the app, above the user's own drawings. */
+		/**
+		 * Shapes drawn by the app: an arrow for each shape with a dest, a square highlight for each
+		 * with only an orig, and custom SVG such as badges as given. All sit under the user's arrows.
+		 */
 		shapes?: readonly DrawShape[];
 		/** Defaults to the animation setting; zero when the OS asks for reduced motion. */
 		animationMs?: number;
@@ -81,6 +85,7 @@
 	);
 
 	let el: HTMLDivElement;
+	let frame: HTMLDivElement;
 	let api: Api | undefined;
 	let promotion = $state<{
 		to: SquareName;
@@ -88,6 +93,13 @@
 		done: (role: Role | null) => void;
 	} | null>(null);
 	let drawFrom = $state<SquareName | null>(null);
+	/** The user's own arrows and highlights, as chessground holds them. */
+	let drawn = $state.raw<readonly DrawShape[]>([]);
+	/** The arrow being right-dragged, until the button comes up. */
+	let drawing = $state.raw<DrawShape | null>(null);
+
+	const planned = $derived([...shapes, ...drawn].filter((s) => !s.customSvg));
+	const arrows = $derived([...planned, ...(drawing ? [drawing] : [])].filter((s) => s.dest));
 
 	const PROMOTION_CHAR: Partial<Record<Role, string>> = {
 		queen: 'q',
@@ -100,6 +112,7 @@
 		const turn = turnOf(fen);
 		const canMove = movable === 'both' || movable === turn;
 		const custom = new Map<Key, string>();
+		for (const s of planned) if (!s.dest) custom.set(s.orig, `highlight brush-${s.brush}`);
 		if (drawFrom) custom.set(drawFrom as Key, `${custom.get(drawFrom as Key) ?? ''} draw-origin`);
 		return {
 			fen,
@@ -124,7 +137,8 @@
 				check: true,
 				custom
 			},
-			drawable: { autoShapes: [...shapes], brushes: BRUSHES }
+			// Chessground draws only the custom SVG; arrows and highlights are the board's own.
+			drawable: { autoShapes: shapes.filter((s) => s.customSvg) }
 		};
 	}
 
@@ -165,9 +179,27 @@
 			brush: 'green'
 		};
 		drawFrom = null;
-		const current = api.state.drawable.shapes;
-		const same = current.findIndex((s) => s.orig === shape.orig && s.dest === shape.dest);
-		api.setShapes(same >= 0 ? current.filter((_, i) => i !== same) : [...current, shape]);
+		const same = drawn.findIndex((s) => s.orig === shape.orig && s.dest === shape.dest);
+		drawn = same >= 0 ? drawn.filter((_, i) => i !== same) : [...drawn, shape];
+		api.setShapes([...drawn]);
+	}
+
+	/** Follows chessground's in-progress drawing each frame while a right-drag lasts. */
+	function followDrawing() {
+		const step = () => {
+			const current = api?.state.drawable.current;
+			const next = current?.dest
+				? { orig: current.orig, dest: current.dest, brush: current.brush }
+				: null;
+			if (
+				next?.orig !== drawing?.orig ||
+				next?.dest !== drawing?.dest ||
+				next?.brush !== drawing?.brush
+			)
+				drawing = next;
+			if (current) requestAnimationFrame(step);
+		};
+		requestAnimationFrame(step);
 	}
 
 	$effect(() => {
@@ -176,9 +208,11 @@
 			return Chessground(el, {
 				...initial,
 				disableContextMenu: true,
+				addDimensionsCssVarsTo: frame,
 				// Marks the square under a dragged piece with .hover, for touch as well as mouse.
 				jsHover: true,
-				movable: { ...initial.movable, events: { after: afterMove } }
+				movable: { ...initial.movable, events: { after: afterMove } },
+				drawable: { ...initial.drawable, onChange: (shapes) => (drawn = [...shapes]) }
 			});
 		});
 		api = board;
@@ -188,26 +222,31 @@
 		};
 	});
 
-	let drawn = untrack(() => ({ fen, coordinates, orientation }));
+	let shown = untrack(() => ({ fen, coordinates, orientation }));
 
 	$effect(() => {
 		const next = config();
 		if (!api) return;
 		// Setting a fen wipes the user's arrows, so it is sent only when the position changes.
 		const { fen: nextFen, ...rest } = next;
-		api.set(nextFen === drawn.fen ? rest : next);
-		drawn.fen = fen;
-		if (coordinates !== drawn.coordinates || orientation !== drawn.orientation) {
-			drawn = { fen, coordinates, orientation };
+		const moved = nextFen !== shown.fen;
+		api.set(moved ? next : rest);
+		// A new position clears the user's drawings inside chessground.
+		if (moved && drawn.length) drawn = [];
+		shown.fen = fen;
+		if (coordinates !== shown.coordinates || orientation !== shown.orientation) {
+			shown = { fen, coordinates, orientation };
 			api.redrawAll();
 		}
 		if (!next.premovable?.enabled) api.cancelPremove();
 		else if (next.movable?.color === next.turnColor) api.playPremove();
 	});
 
-	// A right click cancels a premove, as a tap on an empty square does.
-	function cancelPremoveOnRightClick(event: MouseEvent) {
-		if (event.button === 2 && api?.state.premovable.current) api.cancelPremove();
+	// A right click cancels a premove, as a tap on an empty square does, and may start a drawing.
+	function onRightClick(event: MouseEvent) {
+		if (event.button !== 2) return;
+		if (api?.state.premovable.current) api.cancelPremove();
+		followDrawing();
 	}
 
 	$effect(() => {
@@ -216,13 +255,22 @@
 </script>
 
 <div
+	bind:this={frame}
 	class="board-frame"
 	class:hide-dests={!showDests}
 	class:classed={lastMoveClass !== null}
 	style={boardStyle(settings.current.board, settings.current.pieces)}
 	style:--move-class={lastMoveClass && MOVE_CLASSES[lastMoveClass].color}
 >
-	<div class="board" bind:this={el} onmousedowncapture={cancelPremoveOnRightClick}></div>
+	<div class="board" bind:this={el} onmousedowncapture={onRightClick}></div>
+	<svg class="arrows" viewBox="0 0 8 8" aria-hidden="true">
+		{#each arrows as arrow}
+			<path
+				class="brush-{arrow.brush}"
+				d={arrowPath(arrow.orig as SquareName, arrow.dest as SquareName, orientation)}
+			/>
+		{/each}
+	</svg>
 	{#if drawMode}
 		<button class="draw-layer" aria-label="Draw on the board" onclick={drawTap}></button>
 	{/if}

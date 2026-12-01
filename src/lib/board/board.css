@@ -1,7 +1,7 @@
 /*
  * Board skin for chessground. Board.svelte sets the theme and piece custom properties on
  * .board-frame, which is also the size container: 12.5cqw is one square. The gradient images
- * for the square marks are tokens in app.css.
+ * for the square marks and the arrow colours are tokens in app.css.
  */
 
 /* The promotion picker stays light on every theme so the pieces read the same. */
@@ -179,8 +179,72 @@
 	line-height: 1;
 }
 
-.board-frame .cg-shapes {
-	opacity: 0.85;
+/*
+ * Arrows and square highlights, the app's and the user's, are drawn by Board.svelte, so
+ * chessground's own shape layers stay hidden. Its custom SVG layer still carries the badges.
+ */
+.board-frame .cg-shapes,
+.board-frame .cg-shapes-below {
+	display: none;
+}
+
+/* Over the pieces and badges, under a dragged piece. Sized like chessground's container. */
+.board-frame .arrows {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 10;
+	width: var(---cg-width, 100%);
+	height: var(---cg-height, 100%);
+	pointer-events: none;
+}
+
+/*
+ * Chessground names a right-drag's brush by its modifier keys: green with none, red with shift,
+ * blue with alt, yellow with both. The coach's brushes are best, played, threat and idea.
+ */
+.board-frame .arrows .brush-green,
+.board-frame .arrows .brush-played {
+	fill: var(--arrow-user);
+}
+
+.board-frame .arrows .brush-red,
+.board-frame .arrows .brush-threat {
+	fill: var(--arrow-threat);
+}
+
+.board-frame .arrows .brush-blue,
+.board-frame .arrows .brush-idea {
+	fill: var(--arrow-hint);
+}
+
+.board-frame .arrows .brush-yellow,
+.board-frame .arrows .brush-best {
+	fill: var(--arrow-best);
+}
+
+/* A right click on a square, or a coach's circle, tints the whole square. */
+.board-frame square.highlight.brush-green {
+	background-color: var(--square-highlight);
+}
+
+.board-frame square.highlight.brush-played {
+	background-color: var(--arrow-user);
+}
+
+.board-frame square.highlight.brush-red,
+.board-frame square.highlight.brush-threat {
+	background-color: var(--arrow-threat);
+}
+
+.board-frame square.highlight.brush-blue,
+.board-frame square.highlight.brush-idea {
+	background-color: var(--arrow-hint);
+}
+
+.board-frame square.highlight.brush-yellow,
+.board-frame square.highlight.brush-best {
+	background-color: var(--arrow-best);
 }
 
 /* Move badges pop in once with a little overshoot, the board's only bounce. */

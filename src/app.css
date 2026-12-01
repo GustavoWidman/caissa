@@ -63,6 +63,12 @@
 		rgb(170 40 30 / 0.26) 81% 100%
 	);
 	--mark-hover: linear-gradient(rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.12));
+	/* Planning arrows, drawn over the pieces, and the flat tint of a right-clicked square. */
+	--arrow-user: rgb(255 170 0 / 0.8);
+	--arrow-best: rgb(115 175 60 / 0.8);
+	--arrow-threat: rgb(230 70 55 / 0.8);
+	--arrow-hint: rgb(60 140 225 / 0.8);
+	--square-highlight: rgb(235 97 80 / 0.8);
 
 	--font:
 		system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,

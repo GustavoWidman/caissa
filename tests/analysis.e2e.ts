@@ -64,3 +64,42 @@ test('places the eval bar above the board on a phone and beside it on a desktop'
 	if (phone) expect(off.y).toBeLessThan(b.y);
 	else expect(off).toEqual(b);
 });
+
+test('arrows and square highlights drawn by hand, with the mouse or by tapping', async ({
+	page
+}) => {
+	await page.goto('/analysis');
+	const box = (await page.locator('.board-frame').boundingBox())!;
+	const size = box.width / 8;
+	const at = (square: string) => ({
+		x: box.x + (square.charCodeAt(0) - 'a'.charCodeAt(0) + 0.5) * size,
+		y: box.y + (8.5 - Number(square[1])) * size
+	});
+	// The engine's best-move arrow may come and go, so only the user's arrows are counted.
+	const arrows = page.locator('svg.arrows path.brush-green');
+
+	// A right-drag draws an arrow; a right-click on a square tints it, and again clears it.
+	// Chessground reads the square under the pointer once a frame, so the button is held a moment.
+	const from = at('g1');
+	const to = at('f3');
+	await page.mouse.move(from.x, from.y);
+	await page.mouse.down({ button: 'right' });
+	await page.mouse.move(to.x, to.y, { steps: 6 });
+	await page.waitForTimeout(50);
+	await page.mouse.up({ button: 'right' });
+	await expect(arrows).toHaveCount(1);
+	const e4 = at('e4');
+	await page.mouse.click(e4.x, e4.y, { button: 'right', delay: 50 });
+	await expect(page.locator('square.highlight:visible')).toHaveCount(1);
+	await page.mouse.click(e4.x, e4.y, { button: 'right', delay: 50 });
+	await expect(page.locator('square.highlight:visible')).toHaveCount(0);
+
+	// Draw mode turns taps into the same arrows.
+	await page.getByRole('button', { name: 'Draw arrows' }).click();
+	await clickSquare(page, 'd2');
+	await clickSquare(page, 'd4');
+	await expect(arrows).toHaveCount(2);
+	await clickSquare(page, 'd2');
+	await clickSquare(page, 'd4');
+	await expect(arrows).toHaveCount(1);
+});
