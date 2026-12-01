@@ -21,6 +21,7 @@ test('steps through a pasted PGN, shows engine lines and branches a variation', 
 	await expect(moves.getByRole('button', { name: 'a6' })).toBeVisible();
 	for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Next move' }).click();
 	await expect(moves.getByRole('button', { name: 'e5' })).toHaveClass(/current/);
+	await expect(page.getByTitle("C20 King's Pawn Game")).toBeVisible();
 
 	await expect(page.getByText(/^Depth \d+$/)).toBeVisible({ timeout: 30_000 });
 	await expect(page.getByRole('list').filter({ hasText: /\d\. / }).first()).toBeVisible();
@@ -30,6 +31,7 @@ test('steps through a pasted PGN, shows engine lines and branches a variation', 
 	await expect(page.locator('.variation').getByRole('button', { name: 'd4' })).toHaveClass(
 		/current/
 	);
+	await expect(page.getByTitle('C20 Center Game')).toBeVisible();
 	await expect(moves.getByRole('button', { name: 'Nf3' })).toBeVisible();
 });
 

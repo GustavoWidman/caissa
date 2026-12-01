@@ -28,6 +28,7 @@
 	import EvalBar from '#lib/ui/EvalBar.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import MoveList from '#lib/ui/MoveList.svelte';
+	import OpeningName from '#lib/ui/OpeningName.svelte';
 	import PlayerBar from '#lib/ui/PlayerBar.svelte';
 	import { MOVE_CLASSES, annotationShape } from '#lib/ui/classes.ts';
 	import { getStore } from '../../store.ts';
@@ -429,6 +430,7 @@
 
 				<div class="graph-slot">{@render graph()}</div>
 
+				<OpeningName fens={fens.slice(0, ply + 1)} />
 				<MoveList
 					moves={moveItems}
 					{ply}

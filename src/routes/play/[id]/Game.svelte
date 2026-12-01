@@ -21,6 +21,7 @@
 	import EvalBar from '#lib/ui/EvalBar.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import MoveList from '#lib/ui/MoveList.svelte';
+	import OpeningName from '#lib/ui/OpeningName.svelte';
 	import PlayerBar from '#lib/ui/PlayerBar.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
 	import Toggle from '#lib/ui/Toggle.svelte';
@@ -65,6 +66,7 @@
 			class: session.active.annotations ? (session.judgements.get(i)?.class ?? null) : null
 		}))
 	);
+	const shownLine = $derived(session.fens.slice(0, session.ply + 1));
 
 	const lastMove = $derived.by(() => {
 		const uci = record.moves[session.ply - 1];
@@ -381,6 +383,7 @@
 			</div>
 			<aside class="side card">
 				<div class="moves">
+					<OpeningName fens={shownLine} />
 					<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
 				</div>
 				<div class="coach-area">{@render coach()}</div>
@@ -415,6 +418,7 @@
 			{@render boardRow()}
 			{@render bar(orientation, 'bottom')}
 			<div class="strip">
+				<OpeningName fens={shownLine} />
 				<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
 			</div>
 			<div class="coach-area">{@render coach()}</div>

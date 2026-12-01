@@ -38,6 +38,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import EvalBar from '#lib/ui/EvalBar.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
+	import OpeningName from '#lib/ui/OpeningName.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
 	import Toggle from '#lib/ui/Toggle.svelte';
@@ -352,6 +353,7 @@
 			{/if}
 		</section>
 
+		<OpeningName fens={pathTo(tree, selected).map((n) => n.fen)} />
 		<TreeMoves {tree} {selected} {classOf} onselect={(id) => (selected = id)} />
 
 		<div class="node-actions">

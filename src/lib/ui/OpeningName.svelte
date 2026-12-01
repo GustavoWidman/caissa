@@ -1,0 +1,69 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { loadOpeningBook, openingAlong, type OpeningBook } from '#lib/chess/openings.ts';
+	import { START_FEN, epdOf } from '#lib/chess/position.ts';
+	import type { Fen } from '#lib/chess/types.ts';
+
+	interface Props {
+		/** The line on the board: the first position through the one shown. */
+		fens: readonly Fen[];
+	}
+
+	let { fens }: Props = $props();
+
+	let book = $state.raw<OpeningBook | null>(null);
+	onMount(() => void loadOpeningBook().then((b) => (book = b)));
+
+	const opening = $derived(book ? openingAlong(book, fens) : undefined);
+	const fromStart = $derived(!!fens[0] && epdOf(fens[0]) === epdOf(START_FEN));
+</script>
+
+{#if opening || fromStart}
+	<p class="opening" title={opening ? `${opening.eco} ${opening.name}` : undefined}>
+		{#if opening}
+			<span class="eco tabular">{opening.eco}</span>
+			<span class="name">{opening.name}</span>
+		{:else}
+			<span class="name start">Starting position</span>
+		{/if}
+	</p>
+{/if}
+
+<style>
+	.opening {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-2);
+		min-width: 0;
+		margin: 0;
+		padding: var(--space-2) var(--space-3);
+		font-size: var(--text-sm);
+		line-height: 1.25;
+	}
+
+	.eco {
+		flex: none;
+		color: var(--text-faint);
+		font-weight: 700;
+	}
+
+	.name {
+		overflow: hidden;
+		color: var(--text-muted);
+		font-weight: 600;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	.start {
+		color: var(--text-faint);
+		font-weight: 400;
+	}
+
+	@media (max-width: 759px) {
+		.opening {
+			padding: var(--space-1) var(--space-3) 0;
+			font-size: var(--text-xs);
+		}
+	}
+</style>
