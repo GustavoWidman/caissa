@@ -35,4 +35,8 @@ test('reviews an imported game, then reuses the analysis from the games list', a
 	await expect(page.getByRole('status')).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Start review' })).toBeEnabled();
 	expect(workers).toEqual([]);
+
+	await page.reload();
+	await expect(page.getByLabel('You accuracy')).toHaveText(/^\d+\.\d$/);
+	expect(workers).toEqual([]);
 });
