@@ -149,6 +149,16 @@ describe('hints', () => {
 		expect(hint.shapes).toEqual([{ kind: 'arrow', from: 'b5', to: 'c7', brush: 'best' }]);
 	});
 
+	it('warns of the threat when the best move is quiet', () => {
+		const backRank = fen('6k1/5ppp/8/8/8/8/8/R5K1 b - - 0 1');
+		const hint = hintFor({
+			fen: backRank,
+			evaluation: evaluation(backRank, line(cp(500), 'h7h6 a1a7')),
+			level: 1
+		});
+		expect(hint.headline).toBe('White threatens mate.');
+	});
+
 	it('names a loose piece', () => {
 		const loose = fen('4k3/8/8/4n3/3P4/8/8/4K3 w - - 0 1');
 		const hint = hintFor({
