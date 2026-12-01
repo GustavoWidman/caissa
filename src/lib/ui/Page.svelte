@@ -7,6 +7,7 @@
 		hideTitle?: boolean;
 		/** Beside the heading, such as a button. */
 		aside?: Snippet;
+		/** Lets the content use the full column instead of a reading width. */
 		wide?: boolean;
 		children: Snippet;
 	}
@@ -27,16 +28,15 @@
 <style>
 	.page {
 		width: 100%;
-		max-width: 960px;
-		margin: 0 auto;
-		padding: calc(var(--space-5) + var(--safe-top)) var(--space-4) var(--space-8);
+		max-width: calc(880px + 2 * var(--gutter));
+		padding: calc(var(--space-4) + var(--safe-top)) var(--space-4) var(--space-8);
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-5);
+		gap: var(--space-4);
 	}
 
 	.wide {
-		max-width: 1240px;
+		max-width: calc(var(--content-max) + 2 * var(--gutter));
 	}
 
 	header {
@@ -44,12 +44,21 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-4);
+		min-height: 2.5rem;
+	}
+
+	h1 {
+		font-size: var(--text-xl);
 	}
 
 	@media (min-width: 760px) {
 		.page {
-			padding: var(--space-8) var(--space-8) var(--space-12);
-			gap: var(--space-6);
+			padding: var(--space-6) var(--gutter) var(--space-12);
+			gap: var(--space-5);
+		}
+
+		h1 {
+			font-size: var(--text-2xl);
 		}
 	}
 </style>

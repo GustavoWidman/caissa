@@ -5,7 +5,11 @@
 	import type { IconName } from './icons.ts';
 
 	interface Props extends Omit<HTMLButtonAttributes, 'children'> {
-		variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+		/**
+		 * `danger` is a secondary button with red text, for a destructive action that asks for
+		 * confirmation. `danger-solid` is the red confirm button inside that confirmation.
+		 */
+		variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-solid';
 		size?: 'sm' | 'md' | 'lg' | 'xl';
 		/** Renders a link styled as a button. */
 		href?: string;
@@ -28,43 +32,37 @@
 
 {#if href}
 	<a class="button {variant} {size}" class:block {href}>
-		{#if icon}<Icon name={icon} size="1.25em" />{/if}
+		{#if icon}<Icon name={icon} size={size === 'sm' ? 16 : 20} />{/if}
 		{@render children()}
 	</a>
 {:else}
 	<button class="button {variant} {size}" class:block type="button" {...rest}>
-		{#if icon}<Icon name={icon} size="1.25em" />{/if}
+		{#if icon}<Icon name={icon} size={size === 'sm' ? 16 : 20} />{/if}
 		{@render children()}
 	</button>
 {/if}
 
 <style>
 	.button {
-		--edge: 0px;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: 0.5em;
-		min-height: 2.75rem;
-		padding: 0 1.1em var(--edge);
+		gap: var(--space-2);
+		height: 2.75rem;
+		padding: 0 var(--space-4);
 		border: 0;
 		border-radius: var(--radius-md);
-		font-weight: 700;
+		font-weight: 600;
 		font-size: var(--text-md);
-		line-height: 1.1;
+		line-height: 1;
 		text-decoration: none;
 		white-space: nowrap;
 		user-select: none;
 		-webkit-user-select: none;
 		transition:
 			background-color var(--dur-fast) var(--ease),
-			box-shadow var(--dur-fast) var(--ease),
-			translate var(--dur-fast) var(--ease),
-			opacity var(--dur-fast);
-	}
-
-	.button:active:not(:disabled) {
-		translate: 0 1px;
+			color var(--dur-fast) var(--ease),
+			opacity var(--dur-fast) var(--ease);
 	}
 
 	.button:disabled {
@@ -78,30 +76,29 @@
 	}
 
 	.sm {
-		min-height: 2.125rem;
+		height: 2rem;
+		padding-inline: var(--space-3);
 		font-size: var(--text-sm);
-		padding-inline: 0.85em;
-		border-radius: var(--radius-sm);
 	}
 
-	.lg {
-		min-height: 3.25rem;
+	.lg,
+	.xl {
+		height: 3rem;
 		font-size: var(--text-lg);
 	}
 
-	.xl {
-		min-height: 4.25rem;
-		font-size: var(--text-xl);
-		border-radius: var(--radius-lg);
-		padding-inline: 1.5em;
+	@media (min-width: 760px) {
+		.md {
+			height: 2.5rem;
+		}
 	}
 
+	/* The one tactile touch: a darker bottom edge on the main call to action. */
 	.primary {
-		--edge: 4px;
+		padding-top: 3px;
 		background: var(--primary);
+		border-bottom: 3px solid var(--primary-edge);
 		color: var(--on-primary);
-		box-shadow: inset 0 calc(-1 * var(--edge)) 0 var(--primary-edge);
-		text-shadow: 0 1px 1px rgb(0 0 0 / 0.18);
 	}
 
 	.primary:hover:not(:disabled) {
@@ -109,29 +106,37 @@
 	}
 
 	.primary:active:not(:disabled) {
-		box-shadow: inset 0 calc(-1 * var(--edge) + 1px) 0 var(--primary-edge);
+		padding-top: 4px;
+		border-bottom-width: 2px;
+	}
+
+	.secondary,
+	.danger {
+		background: var(--surface-3);
+		color: var(--text);
 	}
 
 	.danger {
-		--edge: 3px;
-		background: var(--danger);
-		color: #fff;
-		box-shadow: inset 0 calc(-1 * var(--edge)) 0 rgb(0 0 0 / 0.22);
+		color: var(--danger);
 	}
 
+	.secondary:hover:not(:disabled),
 	.danger:hover:not(:disabled) {
-		background: color-mix(in srgb, var(--danger) 88%, white);
+		background: color-mix(in srgb, var(--surface-3) 88%, var(--text));
 	}
 
-	.secondary {
-		--edge: 3px;
-		background: var(--surface-3);
-		color: var(--text);
-		box-shadow: inset 0 calc(-1 * var(--edge)) 0 rgb(0 0 0 / 0.16);
+	.secondary:active:not(:disabled),
+	.danger:active:not(:disabled) {
+		background: color-mix(in srgb, var(--surface-3) 94%, var(--text));
 	}
 
-	.secondary:hover:not(:disabled) {
-		background: color-mix(in srgb, var(--surface-3) 85%, var(--text));
+	.danger-solid {
+		background: var(--danger);
+		color: var(--on-primary);
+	}
+
+	.danger-solid:hover:not(:disabled) {
+		background: var(--danger-hover);
 	}
 
 	.ghost {
@@ -142,5 +147,9 @@
 	.ghost:hover:not(:disabled) {
 		background: var(--surface-2);
 		color: var(--text);
+	}
+
+	.ghost:active:not(:disabled) {
+		background: var(--surface-3);
 	}
 </style>
