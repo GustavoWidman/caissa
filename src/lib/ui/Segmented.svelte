@@ -65,7 +65,7 @@
 	button {
 		position: relative;
 		min-height: 2rem;
-		padding: 0 var(--space-3);
+		padding: 0 0.375rem;
 		border: 0;
 		background: none;
 		color: var(--text-muted);
