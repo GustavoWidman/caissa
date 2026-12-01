@@ -39,19 +39,17 @@
 <style>
 	.eval-bar {
 		position: relative;
-		width: 1.5rem;
+		width: 18px;
 		height: 100%;
-		border-radius: var(--radius-sm);
-		background: #403d39;
+		background: var(--eval-black);
 		overflow: hidden;
-		outline: 1px solid var(--border-strong);
 	}
 
 	.white {
 		position: absolute;
 		inset: auto 0 0 0;
 		height: 100%;
-		background: #f3f1ec;
+		background: var(--eval-white);
 		transform-origin: bottom;
 		scale: 1 var(--share);
 		transition: scale 600ms var(--ease);
@@ -64,31 +62,19 @@
 
 	.label {
 		position: absolute;
-		inset: 0.375rem 0 auto 0;
+		inset: 4px 0 auto 0;
 		text-align: center;
-		font-size: 0.625rem;
-		font-weight: 800;
-		letter-spacing: -0.02em;
-		color: #f3f1ec;
+		font-size: 10px;
+		font-weight: 600;
+		letter-spacing: -0.04em;
+		color: var(--on-eval-black);
 	}
 
 	.label.bottom {
-		inset: auto 0 0.375rem 0;
+		inset: auto 0 4px 0;
 	}
 
 	.label.on-white {
-		color: #2a2826;
-	}
-
-	@media (max-width: 759px) {
-		.eval-bar {
-			width: 0.875rem;
-			border-radius: 3px;
-		}
-
-		.label {
-			font-size: 0.5rem;
-			letter-spacing: -0.06em;
-		}
+		color: var(--on-eval-white);
 	}
 </style>
