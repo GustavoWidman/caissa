@@ -3,15 +3,12 @@ import type { Analyser, Engine } from './index.ts';
 
 interface Entry {
 	readonly evaluation: Evaluation;
-	/** The MultiPV it was searched with: fewer lines than this means fewer legal moves. */
 	readonly multiPv: number;
 }
 
-/** Positions kept; a game review touches a few hundred, browsing a few thousand at most. */
 const CAPACITY = 4000;
 
 export function createAnalyser(engine: Engine): Analyser {
-	/** Per position, every result kept, in insertion order for eviction. */
 	const cache = new Map<Fen, Entry[]>();
 	const inFlight = new Map<string, Promise<Evaluation>>();
 	let current: { readonly fen: Fen; readonly controller: AbortController } | undefined;

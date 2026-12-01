@@ -8,9 +8,7 @@ import { poolOf } from './pool.ts';
 
 const fen = (text: string) => parseFenText(text)!;
 
-// Scholar's mate pattern: Qxf7#.
 const MATE_IN_ONE = fen('r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 4 4');
-// Black to move: Rxd1+ Nxd1 Rxd1#, a back-rank mate in two.
 const MATE_IN_TWO = fen('3r2k1/3r1ppp/8/8/8/8/1N3PPP/3R2K1 b - - 0 1');
 const MIDDLEGAME = fen('r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N1PN2/PP1B1PPP/R2QKB1R w KQ - 0 9');
 

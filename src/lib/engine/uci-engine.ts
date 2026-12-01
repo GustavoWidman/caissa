@@ -33,7 +33,6 @@ export async function startEngine(
 	let disposed = false;
 	transport.listen((line) => onLine?.(line));
 
-	/** Resolves at the first line starting with `prefix`, passing every line to `each`. */
 	const until = (prefix: string, each?: (line: string) => void) =>
 		new Promise<void>((resolve, reject) => {
 			failPending = reject;
