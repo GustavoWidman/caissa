@@ -61,7 +61,7 @@
 				<ul>
 					{#each featured as bot (bot.id)}
 						<li>
-							<a href={play} title="{bot.name} {bot.rating}">
+							<a href="{play}?opponent={bot.id}" title="{bot.name} {bot.rating}">
 								<Avatar name={bot.name} hue={bot.hue} rating={bot.rating} size={40} />
 								<span class="bot-name">{bot.name}</span>
 								<span class="bot-rating tabular">{bot.rating}</span>
