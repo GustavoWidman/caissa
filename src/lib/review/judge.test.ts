@@ -77,6 +77,12 @@ describe('special classes', () => {
 		expect(judgeMove(judging(position, 'b5c7', before, cp(732))).class).toBe('great');
 	});
 
+	it('calls the only mate great even when it takes a pawn', () => {
+		const position = fen('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4');
+		const before = [line(mate('white', 1), 'h5f7'), line(cp(-167), 'h5h4 c6d4')];
+		expect(judgeMove(judging(position, 'h5f7', before, mate('white', 0))).class).toBe('great');
+	});
+
 	it('does not call an obvious recapture great', () => {
 		const position = fen('4k3/pp6/8/3b4/4P3/8/PP6/4K3 w - - 0 1');
 		const before = [line(cp(40), 'e4d5 e8d7'), line(cp(-300), 'e1d2 d5e4')];
