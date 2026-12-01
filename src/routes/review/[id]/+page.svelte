@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import type { DrawShape } from '@lichess-org/chessground/draw';
 	import type { Key } from '@lichess-org/chessground/types';
 	import { page } from '$app/state';
@@ -54,6 +55,7 @@
 		'forced'
 	]);
 
+	const phone = new MediaQuery('(max-width: 759px)');
 	const session = new ReviewSession();
 	let mode = $state<'summary' | 'moves'>('summary');
 	let ply = $state(0);
@@ -297,33 +299,35 @@
 	</p>
 {:else if game && players}
 	<div class="review" class:summary-mode={mode === 'summary'}>
-		<section class="stage" aria-label="Board">
-			<PlayerBar
-				name={players[top].name}
-				hue={players[top].hue}
-				rating={ratingOf(game[top])}
-				color={top}
-				fen={view.fen}
-			/>
-			<div class="board-row">
-				<EvalBar {score} {orientation} />
-				<Board
+		{#if !(phone.current && mode === 'summary')}
+			<section class="stage" aria-label="Board">
+				<PlayerBar
+					name={players[top].name}
+					hue={players[top].hue}
+					rating={ratingOf(game[top])}
+					color={top}
 					fen={view.fen}
-					{orientation}
-					movable={retry.kind === 'trying' ? student : null}
-					lastMove={view.lastMove}
-					shapes={view.shapes}
-					onmove={tryMove}
 				/>
-			</div>
-			<PlayerBar
-				name={players[orientation].name}
-				hue={players[orientation].hue}
-				rating={ratingOf(game[orientation])}
-				color={orientation}
-				fen={view.fen}
-			/>
-		</section>
+				<div class="board-row">
+					<EvalBar {score} {orientation} />
+					<Board
+						fen={view.fen}
+						{orientation}
+						movable={retry.kind === 'trying' ? student : null}
+						lastMove={view.lastMove}
+						shapes={view.shapes}
+						onmove={tryMove}
+					/>
+				</div>
+				<PlayerBar
+					name={players[orientation].name}
+					hue={players[orientation].hue}
+					rating={ratingOf(game[orientation])}
+					color={orientation}
+					fen={view.fen}
+				/>
+			</section>
+		{/if}
 
 		<aside class="panel">
 			<header>
@@ -550,8 +554,11 @@
 	}
 
 	@media (max-width: 759px) {
-		.summary-mode .stage {
-			display: none;
+		.footer {
+			position: sticky;
+			bottom: calc(var(--tabbar-height) + var(--safe-bottom));
+			padding: var(--space-2) 0;
+			background: var(--surface);
 		}
 
 		.review:not(.summary-mode) .panel {
