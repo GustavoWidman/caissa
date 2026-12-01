@@ -1,4 +1,4 @@
-import type { Engine, EngineInfo, EnginePool } from './index.ts';
+import type { Engine, EnginePool } from './index.ts';
 import { poolOf } from './pool.ts';
 import { startEngine } from './uci-engine.ts';
 
@@ -39,46 +39,36 @@ function device(): Device {
 	};
 }
 
-async function startWorker(
-	threads: number,
-	hashMb: number
-): Promise<Engine & { readonly info: EngineInfo }> {
-	const threaded = globalThis.crossOriginIsolated === true;
-	const info: EngineInfo = threaded
-		? { flavor: 'lite-threaded', threads }
-		: { flavor: 'lite-single', threads: 1 };
-	const worker = new Worker(
-		threaded ? '/engine/stockfish-19-lite.js' : '/engine/stockfish-19-lite-single.js'
-	);
+/**
+ * The single-threaded build only. The threaded build is 5 to 10% faster per thread in Chromium
+ * but stalls at random in WebKit, which every iOS browser uses, and extra threads do not
+ * reach a given depth sooner.
+ */
+async function startWorker(hashMb: number): Promise<Engine> {
+	const worker = new Worker('/engine/stockfish-19-lite-single.js');
 	const failed = new Promise<never>((_, reject) => {
 		worker.onerror = (event) => reject(new Error(`engine failed to load: ${event.message}`));
 	});
-	const engine = await Promise.race([
+	return Promise.race([
 		startEngine(
 			{
 				send: (command) => worker.postMessage(command),
 				listen: (onLine) => (worker.onmessage = (event) => onLine(String(event.data))),
 				terminate: () => worker.terminate()
 			},
-			{ threads: info.threads, hashMb }
+			{ hashMb }
 		),
 		failed
 	]);
-	return { ...engine, info };
 }
 
-/**
- * Starts one Stockfish 19 lite worker. The threaded build, used when the page is cross-origin
- * isolated, searches a little faster than the single-threaded one even on one thread.
- */
-export function createEngine(
-	options: { readonly threads?: number } = {}
-): Promise<Engine & { readonly info: EngineInfo }> {
-	return startWorker(options.threads ?? 1, settingsFor(device()).hashMb);
+/** Starts one Stockfish 19 lite worker. */
+export function createEngine(): Promise<Engine> {
+	return startWorker(settingsFor(device()).hashMb);
 }
 
 /** Several single-threaded engines; the default size suits the device. */
 export async function createPool(size = settingsFor(device()).poolSize): Promise<EnginePool> {
-	const engines = await Promise.all(Array.from({ length: size }, () => startWorker(1, 16)));
+	const engines = await Promise.all(Array.from({ length: size }, () => startWorker(16)));
 	return poolOf(engines);
 }
