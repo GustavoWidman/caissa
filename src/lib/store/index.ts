@@ -47,7 +47,7 @@ export interface GameRecord {
 	/** The mover's remaining time after each move. Empty in untimed games. */
 	readonly clocks: readonly number[];
 	readonly timeControl: TimeControl | null;
-	/** The assists switched on when the game started. */
+	/** Every assist that was on at any point in the game. A game counts toward the rating only when all stayed off. */
 	readonly assists: Assists;
 	/** Takebacks and hints used. A game with either counts as assisted and leaves the rating alone. */
 	readonly takebacks: number;
