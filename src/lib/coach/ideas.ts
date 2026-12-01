@@ -57,7 +57,7 @@ export function ideaOf(fen: Fen, line: EngineLine): Idea {
 	if (uci.length === 5) return { kind: 'promotion' };
 	const taken = early
 		.map((capture) => capture.piece)
-		.filter((piece) => PIECE_VALUE[piece.role] <= material.gain + 1)
+		.filter((piece) => PIECE_VALUE[piece.role] <= material.gain)
 		.sort((a, b) => PIECE_VALUE[b.role] - PIECE_VALUE[a.role]);
 	return { kind: 'material', gain: material.gain, target: taken[0] };
 }
