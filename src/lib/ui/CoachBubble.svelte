@@ -25,10 +25,10 @@
 </script>
 
 <div class="coach {tone}" style:--accent={accent} aria-live="polite">
-	<Avatar {name} {hue} size={44} />
+	<Avatar {name} {hue} size={36} />
 	<div class="bubble">
 		<p class="headline">
-			{#if moveClass}<ClassBadge {moveClass} size={20} />{/if}
+			{#if moveClass}<ClassBadge {moveClass} size={18} />{/if}
 			<span>{headline}</span>
 		</p>
 		{#if body}<p class="body">{body}</p>{/if}
@@ -42,7 +42,7 @@
 		display: flex;
 		align-items: flex-start;
 		gap: var(--space-3);
-		animation: enter var(--dur-slow) var(--ease);
+		animation: enter var(--dur) var(--ease);
 	}
 
 	.praise {
@@ -61,28 +61,26 @@
 		position: relative;
 		flex: 1;
 		min-width: 0;
-		padding: var(--space-3) var(--space-4);
-		border-radius: 4px var(--radius-lg) var(--radius-lg) var(--radius-lg);
+		padding: var(--space-3);
+		border-radius: var(--radius-sm) var(--radius-lg) var(--radius-lg) var(--radius-lg);
 		background: var(--surface-2);
-		box-shadow:
-			inset 0 0 0 1px var(--border),
-			var(--shadow-1);
 	}
 
 	.bubble::before {
 		content: '';
 		position: absolute;
 		top: 0;
-		left: -7px;
-		border-top: 10px solid var(--surface-2);
-		border-left: 8px solid transparent;
+		left: -6px;
+		border-top: 8px solid var(--surface-2);
+		border-left: 6px solid transparent;
 	}
 
 	.headline {
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		font-weight: 750;
+		font-weight: 600;
+		line-height: 1.3;
 		color: var(--accent);
 	}
 
@@ -103,7 +101,7 @@
 	@keyframes enter {
 		from {
 			opacity: 0;
-			translate: 0 6px;
+			translate: 0 4px;
 		}
 	}
 </style>

@@ -9,7 +9,7 @@
 	interface Props {
 		name: string;
 		rating?: number | null;
-		/** A bot's avatar hue. Without it the avatar is a face. */
+		/** A bot's avatar hue. Without it the avatar is a neutral tile with the initial. */
 		hue?: number;
 		/** The colour this player has. */
 		color: Color;
@@ -32,11 +32,11 @@
 </script>
 
 <div class="player" class:active>
-	<Avatar {name} {hue} size={40} />
+	<Avatar {name} {hue} rating={rating ?? undefined} size={36} />
 	<div class="info">
 		<div class="name-line">
 			<span class="name">{name}</span>
-			{#if rating != null}<span class="rating tabular">({rating})</span>{/if}
+			{#if rating != null}<span class="rating tabular">{rating}</span>{/if}
 			{#if status}<span class="status">{status}</span>{/if}
 		</div>
 		<div class="captured" aria-label="Captured pieces">
@@ -59,7 +59,7 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
-		min-height: 3rem;
+		min-height: 2.5rem;
 		min-width: 0;
 	}
 
@@ -74,12 +74,12 @@
 	.name-line {
 		display: flex;
 		align-items: baseline;
-		gap: var(--space-1);
+		gap: var(--space-2);
 		min-width: 0;
 	}
 
 	.name {
-		font-weight: 700;
+		font-weight: 600;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -87,11 +87,9 @@
 
 	.rating {
 		color: var(--text-muted);
-		font-size: var(--text-sm);
 	}
 
 	.status {
-		margin-left: var(--space-1);
 		color: var(--text-faint);
 		font-size: var(--text-sm);
 		animation: breathe 1.4s ease-in-out infinite;
@@ -121,7 +119,7 @@
 	.lead {
 		margin-left: var(--space-1);
 		color: var(--text-muted);
-		font-size: var(--text-sm);
+		font-size: var(--text-xs);
 		font-weight: 600;
 	}
 

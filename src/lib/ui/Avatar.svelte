@@ -1,44 +1,48 @@
 <script lang="ts">
+	import { pieceUrl } from '#lib/board/themes.ts';
+	import type { Role } from '#lib/chess/types.ts';
+
 	interface Props {
 		name: string;
-		/** An OKLCH hue: draws a bot's tile with its initial. Without it, a face for a person. */
+		/** An OKLCH hue: draws a bot's tile in that hue. Without it, a neutral tile for a person. */
 		hue?: number;
+		/** A bot's rating, which picks the piece on its tile. Without it the tile shows the initial. */
+		rating?: number;
 		size?: number;
 	}
 
-	let { name, hue, size = 40 }: Props = $props();
+	let { name, hue, rating, size = 40 }: Props = $props();
+
+	const TIERS: readonly [below: number, role: Role][] = [
+		[800, 'pawn'],
+		[1400, 'knight'],
+		[1800, 'bishop'],
+		[2200, 'rook'],
+		[2800, 'queen']
+	];
 
 	const initial = $derived(name.trim().charAt(0).toUpperCase() || '?');
-	const faceHue = $derived([...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 40));
+	const piece = $derived.by((): Role | null => {
+		if (hue === undefined || rating === undefined) return null;
+		return TIERS.find(([below]) => rating < below)?.[1] ?? 'king';
+	});
 </script>
 
-{#if hue !== undefined}
-	<span class="avatar bot" style:--size="{size}px" style:--hue={hue} role="img" aria-label={name}>
+<span
+	class="avatar"
+	class:bot={hue !== undefined}
+	style:--size="{size}px"
+	style:--hue={hue}
+	role="img"
+	aria-label={name}
+>
+	{#if piece}
+		<span class="piece" style:--mask="url({pieceUrl('cburnett', 'white', piece)})" aria-hidden="true"
+		></span>
+	{:else}
 		<span aria-hidden="true">{initial}</span>
-	</span>
-{:else}
-	<span
-		class="avatar person"
-		style:--size="{size}px"
-		style:--hue={faceHue}
-		role="img"
-		aria-label={name}
-	>
-		<svg viewBox="0 0 40 40" aria-hidden="true">
-			<circle cx="20" cy="44" r="17" fill="oklch(0.62 0.09 var(--hue))" />
-			<circle cx="20" cy="17" r="9" fill="oklch(0.86 0.05 70)" />
-			<circle cx="16.8" cy="16.5" r="1.2" fill="#2b2622" />
-			<circle cx="23.2" cy="16.5" r="1.2" fill="#2b2622" />
-			<path
-				d="M16.8 20.6q3.2 2.4 6.4 0"
-				fill="none"
-				stroke="#2b2622"
-				stroke-width="1.3"
-				stroke-linecap="round"
-			/>
-		</svg>
-	</span>
-{/if}
+	{/if}
+</span>
 
 <style>
 	.avatar {
@@ -47,29 +51,26 @@
 		place-items: center;
 		width: var(--size);
 		height: var(--size);
-		border-radius: calc(var(--size) * 0.22);
-		overflow: hidden;
+		border-radius: var(--radius-sm);
+		background: var(--surface-3);
+		color: var(--text-muted);
+		font-size: calc(var(--size) * 0.45);
+		font-weight: 600;
+		line-height: 1;
 		user-select: none;
 	}
 
 	.bot {
-		background:
-			radial-gradient(circle at 30% 20%, oklch(0.82 0.13 var(--hue) / 0.9), transparent 60%),
-			linear-gradient(150deg, oklch(0.66 0.15 var(--hue)), oklch(0.46 0.13 calc(var(--hue) + 25)));
-		box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.18);
-		color: #fff;
-		font-weight: 800;
-		font-size: calc(var(--size) * 0.48);
-		line-height: 1;
-		text-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+		background: oklch(0.52 0.07 var(--hue));
+		color: var(--on-primary);
 	}
 
-	.person {
-		background: oklch(0.8 0.05 var(--hue));
-	}
-
-	.person svg {
-		width: 100%;
-		height: 100%;
+	/* The piece image as a mask, so its outline fills as one white silhouette. */
+	.piece {
+		width: 74%;
+		height: 74%;
+		background: var(--on-primary);
+		mask: var(--mask) center / contain no-repeat;
+		-webkit-mask: var(--mask) center / contain no-repeat;
 	}
 </style>
