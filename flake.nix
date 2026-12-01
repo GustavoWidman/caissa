@@ -23,6 +23,7 @@
         devshell.flakeModule
         (import ./nix/shell.nix inputs)
         (import ./nix/package.nix inputs)
+        (flake-parts.lib.importApply ./nix/module.nix { inherit (inputs) self; })
       ];
     };
 }
