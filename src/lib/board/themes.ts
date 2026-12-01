@@ -24,14 +24,21 @@ const brush = (key: string, color: string, opacity = 1, lineWidth = 10) => ({
 	lineWidth
 });
 
+/** The colours of the analysis marks drawn as shapes: pin lines and markers, the lock, checks. */
+export const MARK_COLORS = {
+	pin: '#5a86d6',
+	trapped: '#9a68d4',
+	check: '#e0574a'
+} as const;
+
 /** Arrow and circle colours. Right-drag draws green, with shift red, with alt blue, with both yellow. */
 export const BRUSHES: DrawBrushes = {
 	green: brush('g', '#f0a52a', 0.85),
 	red: brush('r', '#e0483c', 0.85),
 	blue: brush('b', '#4a8fd8', 0.85),
 	yellow: brush('y', '#86c045', 0.85),
-	pin: brush('pin', '#8a68ff', 0.7, 7),
-	check: brush('chk', '#e5483c', 0.45, 7),
+	pin: brush('pin', MARK_COLORS.pin, 0.6, 4),
+	check: brush('chk', MARK_COLORS.check, 0.4, 4),
 	best: brush('best', '#6fae3f', 0.85),
 	played: brush('played', '#e9a23b', 0.75),
 	threat: brush('threat', '#e0483c', 0.8),
