@@ -11,9 +11,8 @@ export const REVIEW_LINES = 2;
 
 /**
  * Depth of a full review: the deepest that reviews a 40-move game in about 20 s. In desktop
- * Chromium on a pool of four engines, with other engines loading the machine, an 87-ply game
- * took 4.0 s at depth 14, 8.6 s at 16, 18.7 s at 18, 26.7 s at 19 and 40.1 s at 20
- * (`tests/review-depth.bench.ts`).
+ * Chromium on a pool of four engines, an 87-ply game took 4.8 to 5.2 s at depth 14, 8.6 to
+ * 9.1 s at 16, 19.6 to 23.3 s at 18 and 28.8 to 31.6 s at 19 (`tests/review-depth.bench.ts`).
  */
 export const REVIEW_DEPTH = 18;
 
