@@ -3,7 +3,7 @@
 	import Board from '#lib/board/Board.svelte';
 	import { marksToShapes, marksToSquareClasses } from '#lib/board/overlays.ts';
 	import { BOARD_THEMES, PIECE_SETS, pieceUrl } from '#lib/board/themes.ts';
-	import type { Mark } from '#lib/chess/overlays.ts';
+	import { findMarks, type OverlayKind } from '#lib/chess/overlays.ts';
 	import { play } from '#lib/chess/position.ts';
 	import type { Fen, SquareName, Uci } from '#lib/chess/types.ts';
 	import { playSound, soundForMove } from '#lib/sound/index.ts';
@@ -24,19 +24,16 @@
 
 	/* Preview: White has just trapped the bishop on a2 with b3. */
 	const SAMPLE = 'r2q1rk1/ppp2ppp/2np1n2/2b1p1B1/2B1P3/1PNP1N2/b1P2PPP/R2Q1RK1 b - - 0 10' as Fen;
-	const SAMPLE_MARKS: readonly Mark[] = [
-		{ kind: 'undefended', square: 'a2', color: 'black', attacked: true },
-		{ kind: 'trapped', square: 'a2', color: 'black' },
-		{ kind: 'pinned', square: 'f6', color: 'black', by: 'g5', to: 'd8', absolute: false },
-		{ kind: 'checkable', square: 'g8', color: 'black', checks: [{ from: 'c4', to: 'f7' }] },
-		{ kind: 'checkable', square: 'g1', color: 'white', checks: [{ from: 'c5', to: 'f2' }] }
-	];
+
+	const OVERLAY_KINDS: readonly OverlayKind[] = ['undefended', 'pinned', 'checkable', 'trapped'];
 
 	let fen = $state(SAMPLE);
 	let lastMove = $state<[SquareName, SquareName] | null>(['b2', 'b3']);
 
 	const atSample = $derived(fen === SAMPLE);
-	const marks = $derived(atSample ? SAMPLE_MARKS.filter((m) => s.assists[m.kind]) : []);
+	const marks = $derived(
+		atSample ? findMarks(SAMPLE, new Set(OVERLAY_KINDS.filter((kind) => s.assists[kind]))) : []
+	);
 	const shapes = $derived([
 		...marksToShapes(marks),
 		...(atSample && s.assists.annotations ? [annotationShape('b3', 'great')] : [])
