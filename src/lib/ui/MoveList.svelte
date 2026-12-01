@@ -57,7 +57,7 @@
 			data-ply={index + 1}
 			onclick={() => onjump?.(index + 1)}
 		>
-			{#if move.class}<ClassBadge moveClass={move.class} size={16} />{/if}
+			{#if move.class}<ClassBadge moveClass={move.class} size={18} />{/if}
 			<span class="san">{move.san}</span>
 		</button>
 	{:else}
