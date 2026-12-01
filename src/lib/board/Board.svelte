@@ -199,8 +199,14 @@
 			drawn = { fen, coordinates, orientation };
 			api.redrawAll();
 		}
-		if (next.movable?.color === next.turnColor) api.playPremove();
+		if (!next.premovable?.enabled) api.cancelPremove();
+		else if (next.movable?.color === next.turnColor) api.playPremove();
 	});
+
+	// A right click cancels a premove, as a tap on an empty square does.
+	function cancelPremoveOnRightClick(event: MouseEvent) {
+		if (event.button === 2 && api?.state.premovable.current) api.cancelPremove();
+	}
 
 	$effect(() => {
 		if (!drawMode) drawFrom = null;
@@ -212,7 +218,7 @@
 	class:hide-dests={!showDests}
 	style={boardStyle(settings.current.board, settings.current.pieces)}
 >
-	<div class="board" bind:this={el}></div>
+	<div class="board" bind:this={el} onmousedowncapture={cancelPremoveOnRightClick}></div>
 	{#if drawMode}
 		<button class="draw-layer" aria-label="Draw on the board" onclick={drawTap}></button>
 	{/if}
