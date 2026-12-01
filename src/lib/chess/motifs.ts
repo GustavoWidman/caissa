@@ -5,7 +5,7 @@ import { makeSquare, opposite, squareFile, squareRank } from 'chessops/util';
 import type { NormalMove, Square } from 'chessops';
 import { PIECE_VALUE, attackersOf, materialBalance, see, withTurn } from './material.ts';
 import { findPins } from './overlays.ts';
-import { moveOf, positionOf, uciOf } from './position.ts';
+import { fenOf, moveOf, positionOf, uciOf } from './position.ts';
 import type { Color, Fen, Role, SquareName, Uci } from './types.ts';
 
 export interface PieceAt {
@@ -250,7 +250,10 @@ export interface LineMaterial {
 	readonly captures: readonly Capture[];
 }
 
-/** The material won or lost along an engine line, read from the side to move at `fen`. */
+/**
+ * The material won or lost along an engine line, read from the side to move at `fen`. A line
+ * that stops in the middle of an exchange is settled with the best capture left on the board.
+ */
 export function materialAlongPv(fen: Fen, pv: readonly Uci[]): LineMaterial {
 	const pos = positionOf(fen);
 	const side = pos.turn;
@@ -263,7 +266,9 @@ export function materialAlongPv(fen: Fen, pv: readonly Uci[]): LineMaterial {
 		if (taken !== undefined) captures.push({ ply, by: pos.turn, piece: pieceAt(pos, taken) });
 		pos.play(move);
 	}
-	return { gain: materialBalance(pos.board, side) - start, captures };
+	const settle = Math.max(0, ...hangingPieces(fenOf(pos), opposite(pos.turn)).map((h) => h.gain));
+	const gain = materialBalance(pos.board, side) - start + (pos.turn === side ? settle : -settle);
+	return { gain, captures };
 }
 
 /** The square of the piece a move captures, if any, en passant included. */

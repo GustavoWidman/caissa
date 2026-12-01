@@ -111,4 +111,10 @@ describe('material along a line', () => {
 			{ ply: 0, by: 'white', piece: { square: 'e5', role: 'knight', color: 'black' } }
 		]);
 	});
+
+	it('settles a line that stops before the recapture', () => {
+		const start = fen('r1bqkb1r/pppp1ppp/5n2/4n3/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - 0 4');
+		const pv = ['d4e5', 'f6e4', 'g1f3', 'f8b4', 'c2c3', 'b4c5', 'c1e3', 'c5e3'].map(uci);
+		expect(materialAlongPv(start, pv).gain).toBe(2);
+	});
 });
