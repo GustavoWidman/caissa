@@ -52,10 +52,16 @@ enough to make it a friendly game.
 ## the coach
 
 the coach judges your move while the bot is still thinking, and holds the bot's reply for up to
-1.5 s while it does. a mistake, a blunder or a miss pauses the game with a note that names the
-piece, the square and the better move, plus arrows for both. you can try again or play on. a
-best or brilliant move gets a word of praise that doesn't stop anything, and when the bot
-blunders, the coach tells you there is something to find.
+1.5 s while it does. a blunder or a miss pauses the game with a note that names the piece, the
+square and the better move, plus arrows for both. you can try again or play on. a mistake gets
+the same note while the bot answers. at the game's depth of 12, one move in ten lands 0.05
+points or more from where a depth-20 search puts it, enough to push an inaccuracy over the
+mistake line. no blunder changed class that way, so blunders and misses are the ones worth
+stopping for. a best or brilliant move gets a word of praise, and when the bot blunders, the
+coach tells you there is something to find.
+
+`bun --conditions=browser scripts/coach-check.ts` replays seven games through the real game
+session and engine and compares every live verdict with a depth-20 one.
 
 every judgement goes through `judgeMove` in [`src/lib/review/judge.ts`](src/lib/review/judge.ts),
 which turns engine scores into expected points and reads the class off one threshold table:
