@@ -367,6 +367,19 @@ describe('the coach', () => {
 		expect(again.record.moves).toHaveLength(4);
 	});
 
+	it('notes a mistake without stopping the game', async () => {
+		// Level before the move, -170 after it: about 0.15 expected points lost.
+		const mistake = new Map([[epdOf(play(ENDGAME, blunder)), -170]]);
+		const session = open(coached(), harness(mistake));
+		session.move(blunder);
+		await vi.advanceTimersByTimeAsync(10);
+		expect(session.judgements.get(0)?.class).toBe('mistake');
+		expect(session.phase.kind).toBe('bot');
+		await botMoves();
+		expect(session.record.moves).toHaveLength(2);
+		expect(session.coachNote?.moveClass).toBe('mistake');
+	});
+
 	it('does not stop the game for a good move', async () => {
 		const session = open(coached(), harness(scores));
 		session.move('h1h8' as Uci);
