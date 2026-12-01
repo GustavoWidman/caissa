@@ -1,6 +1,6 @@
 import { opposite, parseSquare } from 'chessops/util';
 import { attackersOf } from '#lib/chess/material.ts';
-import { exchangeOf, hangingPieces, type PieceAt } from '#lib/chess/motifs.ts';
+import { hangingPieces, sacrificeOf } from '#lib/chess/motifs.ts';
 import { play, positionOf, sanOf, turnOf } from '#lib/chess/position.ts';
 import type { Color, EngineLine, Evaluation, Fen, Uci } from '#lib/chess/types.ts';
 import type { MoveClass, MoveJudgement } from '#lib/review/index.ts';
@@ -133,7 +133,7 @@ function pointOf(move: Move): string {
 }
 
 function explainSacrifice(move: Move): Explanation {
-	const offered = sacrificedPiece(move);
+	const offered = sacrificeOf(move.fenBefore, move.uci)?.piece;
 	const side = sideName(move.mover, move.student);
 	const reason = offered ? `${side} ${move.yours ? 'offer' : 'offers'} the ${offered.role}.` : '';
 	const line = playedLine(move);
@@ -141,15 +141,6 @@ function explainSacrifice(move: Move): Explanation {
 	const mates = line.score.kind === 'mate' && line.score.winner === move.mover;
 	const body = mates ? `It forces mate: ${moves}.` : `The main line runs ${moves}.`;
 	return { reason, body: [body, mates ? '' : standing(move, line)], shapes: [] };
-}
-
-function sacrificedPiece(move: Move): PieceAt | undefined {
-	if (exchangeOf(move.fenBefore, move.uci) < 0) {
-		const square = move.uci.slice(2, 4) as PieceAt['square'];
-		const role = positionOf(move.fenAfter).board.getRole(parseSquare(square))!;
-		return { square, role, color: move.mover };
-	}
-	return hangingPieces(move.fenAfter, move.mover)[0]?.piece;
 }
 
 function explainOnlyMove(move: Move): Explanation {
