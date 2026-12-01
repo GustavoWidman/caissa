@@ -20,8 +20,20 @@ export interface Style {
 	readonly pull: { readonly capture: number; readonly check: number; readonly pawn: number };
 	/** Plies from the start in which the bot follows the opening book. */
 	readonly bookPlies: number;
-	/** Book moves within this much value of the best book move are all in its repertoire. */
+	/**
+	 * Exponent on the book's popularity weights: above 1 the bot keeps to the most common moves,
+	 * as players who know only the main lines do.
+	 */
+	readonly bookSharpness: number;
+	/** Book moves within this much value of the best book move are all playable. */
 	readonly bookTolerance: number;
+	/** Lines from the start, in SAN, that the bot steers toward while it follows the book. */
+	readonly repertoire: readonly string[];
+	/**
+	 * How strongly the bot follows opening principles once it leaves the book early: the odds of
+	 * a move scale by e^(openingSense × its principle score). 0 leaves the engine alone.
+	 */
+	readonly openingSense: number;
 	/** Typical think time, in milliseconds, for a move that needs thought. */
 	readonly paceMs: number;
 }
@@ -38,7 +50,10 @@ export const STYLES: Readonly<Record<string, Style>> = {
 		missMate: 0.85,
 		pull: { capture: 0.3, check: 0.2, pawn: 0 },
 		bookPlies: 2,
+		bookSharpness: 2,
 		bookTolerance: 0.8,
+		repertoire: [],
+		openingSense: 1,
 		paceMs: 1_400
 	},
 	juniper: {
@@ -50,7 +65,10 @@ export const STYLES: Readonly<Record<string, Style>> = {
 		missMate: 0.5,
 		pull: { capture: 0.2, check: 0.1, pawn: 0.5 },
 		bookPlies: 4,
+		bookSharpness: 2,
 		bookTolerance: 0.7,
+		repertoire: ['e4 e5 f4', 'e4 c5 c3', 'e4 e6 d4 d5', 'd4 d5 c4', 'd4 Nf6 c4', 'd4 f5', 'e4 c5'],
+		openingSense: 1,
 		paceMs: 1_400
 	},
 	otto: {
@@ -62,7 +80,16 @@ export const STYLES: Readonly<Record<string, Style>> = {
 		missMate: 0.35,
 		pull: { capture: 0.6, check: 0.2, pawn: 0 },
 		bookPlies: 4,
+		bookSharpness: 1.8,
 		bookTolerance: 0.6,
+		repertoire: [
+			'e4 e5 f4 exf4',
+			'e4 c5 d4 cxd4 c3 dxc3',
+			'e4 d5 exd5 Qxd5',
+			'e4 e5 d4 exd4',
+			'd4 d5 c4 dxc4'
+		],
+		openingSense: 1,
 		paceMs: 1_500
 	},
 	marisol: {
@@ -73,8 +100,11 @@ export const STYLES: Readonly<Record<string, Style>> = {
 		random: 0.02,
 		missMate: 0.25,
 		pull: { capture: 0.2, check: 0.15, pawn: 0 },
-		bookPlies: 8,
+		bookPlies: 6,
+		bookSharpness: 1.6,
 		bookTolerance: 0.5,
+		repertoire: [],
+		openingSense: 1,
 		paceMs: 1_700
 	},
 	bram: {
@@ -86,7 +116,10 @@ export const STYLES: Readonly<Record<string, Style>> = {
 		missMate: 0.15,
 		pull: { capture: 0.15, check: 0.1, pawn: 0 },
 		bookPlies: 8,
+		bookSharpness: 1.5,
 		bookTolerance: 0.4,
+		repertoire: [],
+		openingSense: 0.75,
 		paceMs: 1_900
 	},
 	noor: {
@@ -98,7 +131,10 @@ export const STYLES: Readonly<Record<string, Style>> = {
 		missMate: 0.1,
 		pull: { capture: 0.1, check: 0.05, pawn: 0 },
 		bookPlies: 10,
+		bookSharpness: 1.4,
 		bookTolerance: 0.35,
+		repertoire: [],
+		openingSense: 0.5,
 		paceMs: 2_100
 	},
 	felix: {
@@ -109,8 +145,18 @@ export const STYLES: Readonly<Record<string, Style>> = {
 		random: 0,
 		missMate: 0.08,
 		pull: { capture: 0.1, check: 0.15, pawn: 0 },
-		bookPlies: 10,
+		bookPlies: 12,
+		bookSharpness: 1.3,
 		bookTolerance: 0.3,
+		repertoire: [
+			'e4 e5 f4',
+			'e4 c5 Nf3 d6 d4',
+			'e4 c5 Nf3 Nc6 d4',
+			'e4 c5 Nf3 e6 d4',
+			'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6',
+			'd4 Nf6 c4 g6 Nc3 Bg7 e4 d6'
+		],
+		openingSense: 0,
 		paceMs: 2_200
 	},
 	ingrid: {
@@ -121,8 +167,20 @@ export const STYLES: Readonly<Record<string, Style>> = {
 		random: 0,
 		missMate: 0.05,
 		pull: NO_PULL,
-		bookPlies: 12,
+		bookPlies: 14,
+		bookSharpness: 1.2,
 		bookTolerance: 0.25,
+		repertoire: [
+			'd4 d5 c4',
+			'd4 Nf6 c4',
+			'd4 d5 Bf4',
+			'd4 d5 Nf3 Nf6 Bf4',
+			'd4 Nf6 Bf4',
+			'e4 c6 d4 d5',
+			'd4 d5 c4 e6',
+			'd4 d5 c4 c6'
+		],
+		openingSense: 0,
 		paceMs: 2_500
 	},
 	dante: {
@@ -133,8 +191,11 @@ export const STYLES: Readonly<Record<string, Style>> = {
 		random: 0,
 		missMate: 0.04,
 		pull: { capture: 0.1, check: 0.05, pawn: 0 },
-		bookPlies: 12,
+		bookPlies: 14,
+		bookSharpness: 1.2,
 		bookTolerance: 0.2,
+		repertoire: [],
+		openingSense: 0,
 		paceMs: 2_500
 	},
 	wen: {
@@ -145,8 +206,15 @@ export const STYLES: Readonly<Record<string, Style>> = {
 		random: 0,
 		missMate: 0.02,
 		pull: NO_PULL,
-		bookPlies: 20,
+		bookPlies: 24,
+		bookSharpness: 1,
 		bookTolerance: 0.2,
+		repertoire: [
+			'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3',
+			'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6',
+			'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3'
+		],
+		openingSense: 0,
 		paceMs: 2_800
 	},
 	sasha: {
@@ -157,8 +225,11 @@ export const STYLES: Readonly<Record<string, Style>> = {
 		random: 0,
 		missMate: 0.01,
 		pull: NO_PULL,
-		bookPlies: 16,
-		bookTolerance: 0.15,
+		bookPlies: 20,
+		bookSharpness: 1,
+		bookTolerance: 0.2,
+		repertoire: [],
+		openingSense: 0,
 		paceMs: 3_000
 	},
 	theo: {
@@ -169,8 +240,11 @@ export const STYLES: Readonly<Record<string, Style>> = {
 		random: 0,
 		missMate: 0,
 		pull: NO_PULL,
-		bookPlies: 18,
-		bookTolerance: 0.12,
+		bookPlies: 22,
+		bookSharpness: 1,
+		bookTolerance: 0.2,
+		repertoire: [],
+		openingSense: 0,
 		paceMs: 3_000
 	},
 	vega: {
@@ -181,8 +255,11 @@ export const STYLES: Readonly<Record<string, Style>> = {
 		random: 0,
 		missMate: 0,
 		pull: NO_PULL,
-		bookPlies: 20,
-		bookTolerance: 0.1,
+		bookPlies: 24,
+		bookSharpness: 1,
+		bookTolerance: 0.2,
+		repertoire: [],
+		openingSense: 0,
 		paceMs: 3_000
 	},
 	caissa: {
@@ -193,8 +270,11 @@ export const STYLES: Readonly<Record<string, Style>> = {
 		random: 0,
 		missMate: 0,
 		pull: NO_PULL,
-		bookPlies: 20,
-		bookTolerance: 0.08,
+		bookPlies: 24,
+		bookSharpness: 1,
+		bookTolerance: 0.2,
+		repertoire: [],
+		openingSense: 0,
 		paceMs: 2_500
 	}
 };

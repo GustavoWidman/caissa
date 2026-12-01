@@ -1,6 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { START_FEN, legalMoves, parseFenText, play, turnOf } from '#lib/chess/position.ts';
-import type { Fen } from '#lib/chess/types.ts';
+import { loadOpeningBook } from '#lib/chess/openings.ts';
+import { fromPgn } from '#lib/chess/pgn.ts';
+import {
+	START_FEN,
+	legalMoves,
+	parseFenText,
+	play,
+	replay,
+	sanOf,
+	turnOf
+} from '#lib/chess/position.ts';
+import type { Fen, Uci } from '#lib/chess/types.ts';
 import type { Engine } from '#lib/engine/index.ts';
 import { createNodeEngine } from '#lib/engine/node.ts';
 import { mulberry32 } from '#lib/random.ts';
@@ -9,6 +19,7 @@ import { BOTS, botById, chooseMove, type Bot } from './index.ts';
 import { STYLES } from './styles.ts';
 
 const fen = (text: string) => parseFenText(text)!;
+const uci = (text: string) => text as Uci;
 
 const POSITIONS: Fen[] = [
 	START_FEN,
@@ -26,6 +37,26 @@ afterAll(() => engine.dispose());
 
 const choose = (bot: Bot, position: Fen, seed: number, clockMs: number | null = 10_000) =>
 	chooseMove({ bot, fen: position, history: [], engine, random: mulberry32(seed), clockMs });
+
+const ODD_FIRST_MOVES = new Set(['b4', 'g4', 'h4', 'a4', 'a3', 'h3', 'f3', 'Na3', 'Nh3']);
+
+/** The bot's move in one position over many seeds, in SAN. */
+async function sampleMoves(bot: Bot, position: Fen, history: Uci[], samples: number) {
+	const sans: string[] = [];
+	for (let seed = 1; seed <= samples; seed++) {
+		const random = mulberry32(seed);
+		const { uci } = await chooseMove({
+			bot,
+			fen: position,
+			history,
+			engine,
+			random,
+			clockMs: null
+		});
+		sans.push(sanOf(position, uci));
+	}
+	return sans;
+}
 
 describe('chooseMove', () => {
 	it('gives every bot a style', () => {
@@ -62,6 +93,51 @@ describe('chooseMove', () => {
 		const opening = await choose(bot, START_FEN, 1, null);
 		expect(opening.delayMs).toBeLessThan(1400);
 		expect(['e2e4', 'd2d4', 'c2c4', 'g1f3', 'e2e3', 'g2g3']).toContain(opening.uci);
+	});
+
+	it('opens with common first moves at every strength', { timeout: 60_000 }, async () => {
+		for (const id of ['pip', 'juniper', 'wen']) {
+			const firsts = await sampleMoves(botById(id)!, START_FEN, [], 500);
+			const odd = firsts.filter((san) => ODD_FIRST_MOVES.has(san)).length;
+			expect(odd / firsts.length, id).toBeLessThanOrEqual(0.02);
+			expect(firsts.filter((san) => san === 'e4' || san === 'd4').length, id).toBeGreaterThan(300);
+		}
+	});
+
+	it('steers toward its repertoire', { timeout: 30_000 }, async () => {
+		const history = [uci('e2e4'), uci('e7e5')];
+		const fen = replay(START_FEN, history).at(-1)!;
+		const count = async (id: string) =>
+			(await sampleMoves(botById(id)!, fen, history, 200)).filter((san) => san === 'f4').length;
+		expect(await count('felix')).toBeGreaterThan(3 * (await count('dante')));
+	});
+
+	it(
+		'develops rather than wanders once a weak bot leaves the book',
+		{ timeout: 60_000 },
+		async () => {
+			const history = [uci('e2e4'), uci('e7e5'), uci('g1f3'), uci('b8c6')];
+			const fen = replay(START_FEN, history).at(-1)!;
+			const moves = await sampleMoves(botById('pip')!, fen, history, 300);
+			const aimless = moves.filter((san) => /^(?:[ah][3-4]|K|R)/.test(san)).length;
+			expect(aimless / moves.length).toBeLessThan(0.1);
+		}
+	);
+
+	it('keeps every repertoire line on the book', async () => {
+		const book = await loadOpeningBook();
+		for (const [id, style] of Object.entries(STYLES)) {
+			for (const line of style.repertoire) {
+				const parsed = fromPgn(line);
+				expect(parsed.ok, `${id}: ${line}`).toBe(true);
+				if (!parsed.ok) continue;
+				const fens = replay(START_FEN, parsed.game.moves).slice(1);
+				expect(
+					fens.every((f) => book.isBook(f)),
+					`${id}: ${line}`
+				).toBe(true);
+			}
+		}
 	});
 
 	it(
