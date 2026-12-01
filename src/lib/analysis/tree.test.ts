@@ -20,7 +20,6 @@ import {
 const ucis = (text: string) => text.split(' ') as Uci[];
 const id = (text: string) => text as NodeId;
 
-/** The written tree as text: `1. e4 e5 (1… c5 2. Nf3) 2. Nf3`. */
 function text(moves: readonly WrittenMove[]): string {
 	return moves
 		.map((m) =>

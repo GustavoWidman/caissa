@@ -17,14 +17,8 @@ export function studentOf(game: GameRecord): Color {
 	return game.black.kind === 'human' && game.white.kind !== 'human' ? 'black' : 'white';
 }
 
-/** How often streamed progress reaches the screen while the engines run. */
 const REFRESH_MS = 200;
 
-/**
- * One game's review: loads the game, reuses a cached analysis when it covers the game, or
- * analyses it on the engine pool and caches the result. `review` follows the evaluations as
- * they arrive.
- */
 export class ReviewSession {
 	phase = $state<ReviewPhase>({ kind: 'loading' });
 	game = $state.raw<GameRecord | null>(null);

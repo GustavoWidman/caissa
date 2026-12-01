@@ -34,7 +34,6 @@
 		'blunder'
 	];
 
-	/** Forced moves only show when there were some. */
 	const rows = $derived(
 		ROWS.filter(
 			(c) =>
