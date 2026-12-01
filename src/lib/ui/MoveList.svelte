@@ -134,7 +134,7 @@
 	}
 
 	.move.current {
-		background: var(--selected);
+		background: color-mix(in srgb, var(--text) 14%, transparent);
 	}
 
 	.empty {
