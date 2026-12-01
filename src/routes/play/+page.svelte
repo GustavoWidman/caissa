@@ -349,6 +349,22 @@
 		z-index: 5;
 	}
 
+	@media (max-width: 599px) {
+		.bots {
+			grid-template-columns: 1fr 1fr;
+		}
+
+		.bot {
+			flex-direction: column;
+			align-items: flex-start;
+			gap: var(--space-2);
+		}
+
+		.blurb {
+			font-size: var(--text-xs);
+		}
+	}
+
 	@media (min-width: 900px) {
 		.setup {
 			grid-template-columns: minmax(0, 1fr) 24rem;
