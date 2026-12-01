@@ -14,12 +14,12 @@ export interface PieceAt {
 	readonly color: Color;
 }
 
-function pieceAt(pos: Chess, square: Square): PieceAt {
+export function pieceAt(pos: Chess, square: Square): PieceAt {
 	const piece = pos.board.get(square)!;
 	return { square: makeSquare(square), role: piece.role, color: piece.color };
 }
 
-interface Played {
+export interface Played {
 	readonly before: Chess;
 	readonly after: Chess;
 	readonly move: NormalMove;
@@ -27,7 +27,7 @@ interface Played {
 	readonly to: Square;
 }
 
-function playMove(fen: Fen, uci: Uci): Played | undefined {
+export function playMove(fen: Fen, uci: Uci): Played | undefined {
 	const before = positionOf(fen);
 	const move = moveOf(before, uci);
 	if (!move) return undefined;
@@ -60,7 +60,8 @@ export function hangingPieces(fen: Fen, color: Color): Hanging[] {
 	return [...best.values()].sort((a, b) => b.gain - a.gain);
 }
 
-function holds(pos: Chess, square: Square): boolean {
+/** Whether no capture on `square` wins material for the side to move. */
+export function holds(pos: Chess, square: Square): boolean {
 	for (const [from, dests] of pos.allDests())
 		if (dests.has(square) && see(pos.board, { from, to: square }) >= 0) return false;
 	return true;
