@@ -6,10 +6,6 @@ import type { LiveState, LiveStore, SessionDeps } from './session.svelte.ts';
 
 const key = (id: string) => `caissa.live.${id}`;
 
-/**
- * The live state of games in progress, in local storage. Losing it costs only precision: a
- * reload then times the turn from the record's last save.
- */
 const localLive: LiveStore = {
 	get(id) {
 		try {
@@ -22,20 +18,15 @@ const localLive: LiveStore = {
 	set(id, state) {
 		try {
 			localStorage.setItem(key(id), JSON.stringify(state));
-		} catch {
-			// Full or blocked storage only loses the precision above.
-		}
+		} catch {}
 	},
 	clear(id) {
 		try {
 			localStorage.removeItem(key(id));
-		} catch {
-			// As above.
-		}
+		} catch {}
 	}
 };
 
-/** A session's effects in the browser: Stockfish workers, synthesized sounds, local storage. */
 export function browserDeps(save: (game: GameRecord) => unknown): SessionDeps {
 	return {
 		save,
