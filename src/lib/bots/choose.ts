@@ -40,7 +40,7 @@ export async function chooseMove(args: ChooseMoveArgs): Promise<BotMove> {
 	if (moves.length === 1) return { uci: moves[0]!, delayMs: think('forced') };
 
 	if (history.length < style.bookPlies) {
-		const book = (await loadOpeningBook()).continuations(fen);
+		const book = (await loadOpeningBook()).continuations(fen).map((c) => c.uci);
 		if (book.length) return { uci: await bookMove(args, style, book), delayMs: think('book') };
 	}
 
