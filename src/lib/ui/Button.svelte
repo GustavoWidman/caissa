@@ -93,7 +93,6 @@
 		}
 	}
 
-	/* The one tactile touch: a darker bottom edge on the main call to action. */
 	.primary {
 		padding-top: 3px;
 		background: var(--primary);

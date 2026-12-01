@@ -25,10 +25,8 @@ const dot = (x: number, y: number, r: number) =>
 const place = (x: number, scale: number, markup: string) =>
 	`<g transform="translate(${x} 0) scale(${scale})">${markup}</g>`;
 
-/** An exclamation mark: a bar that narrows toward its dot. */
 const BANG = fill('M-1.35-5.9H1.35L0.8 1.5H-0.8Z') + dot(0, 4.7, 1.65);
 
-/** A question mark: a hook down into a short stem, then its dot. */
 const QUERY =
 	stroke(
 		'M-3.1-2.9C-3.1-5.3-1.5-6.5 0.2-6.5 2.1-6.5 3.4-5.2 3.4-3.5 3.4-1.1 0.3-0.8 0.3 1.6',
@@ -104,7 +102,6 @@ export function badgeSvg(moveClass: MoveClass): string {
 	return discSvg(color, glyph);
 }
 
-/** Badge radius and its overhang past the square's corner, in hundredths of a square. */
 const BADGE_RADIUS = 21;
 const OVERHANG = 10;
 
