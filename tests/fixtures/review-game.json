@@ -1,0 +1,118 @@
+{
+	"format": "caissa",
+	"version": 1,
+	"exportedAt": 1795890600000,
+	"games": [
+		{
+			"id": "e2e-review-game",
+			"createdAt": 1795890600000,
+			"updatedAt": 1795890600000,
+			"deleted": false,
+			"white": {
+				"kind": "human",
+				"name": "You"
+			},
+			"black": {
+				"kind": "bot",
+				"botId": "bram",
+				"name": "Bram",
+				"rating": 1000
+			},
+			"startFen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+			"moves": [
+				"e2e4",
+				"e7e5",
+				"g1f3",
+				"b8c6",
+				"f1c4",
+				"g8f6",
+				"d2d3",
+				"f8c5",
+				"e1g1",
+				"d7d6",
+				"c2c3",
+				"e8g8",
+				"h2h3",
+				"a7a6",
+				"f1e1",
+				"c5a7",
+				"b1d2",
+				"c8e6",
+				"c4e6",
+				"f7e6",
+				"d2f1",
+				"d6d5",
+				"e4d5",
+				"e6d5",
+				"f1g3",
+				"d8d6",
+				"c1g5",
+				"f6d7",
+				"d1b3",
+				"f8f7",
+				"b3d5",
+				"d6d5",
+				"f3e5",
+				"d7e5",
+				"e1e5",
+				"d5d3",
+				"e5e8",
+				"a8e8",
+				"g5h6",
+				"d3d1",
+				"g1h2",
+				"a7f2",
+				"g3h5",
+				"e8e2"
+			],
+			"clocks": [],
+			"timeControl": null,
+			"assists": {
+				"evalBar": false,
+				"annotations": false,
+				"undefended": false,
+				"pinned": false,
+				"checkable": false,
+				"trapped": false,
+				"coach": true,
+				"hints": true,
+				"takebacks": true
+			},
+			"takebacks": 0,
+			"hints": 0,
+			"result": {
+				"winner": "black",
+				"termination": "resignation"
+			}
+		}
+	],
+	"settings": {
+		"updatedAt": 0,
+		"playerName": "You",
+		"theme": "system",
+		"board": "green",
+		"pieces": "cburnett",
+		"coordinates": true,
+		"showLegalMoves": true,
+		"highlightLastMove": true,
+		"animation": "normal",
+		"premoves": true,
+		"autoQueen": false,
+		"confirmResign": true,
+		"sound": {
+			"enabled": true,
+			"volume": 0.7
+		},
+		"assists": {
+			"evalBar": false,
+			"annotations": false,
+			"undefended": false,
+			"pinned": false,
+			"checkable": false,
+			"trapped": false,
+			"coach": true,
+			"hints": true,
+			"takebacks": true
+		}
+	}
+}
