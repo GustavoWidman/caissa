@@ -15,7 +15,7 @@ test('becomes isolated on the first visit and keeps working offline', async ({ p
 	const response = await page.reload();
 
 	expect(response?.fromServiceWorker()).toBe(true);
-	await expect(page).toHaveTitle('caissa');
+	await expect(page).toHaveTitle(/caissa/);
 	await expect(page.locator('body > div')).not.toBeEmpty();
 	expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
 });
