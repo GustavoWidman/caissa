@@ -10,7 +10,7 @@
  */
 import { parseArgs } from 'node:util';
 import { BOTS, chooseMove, type Bot } from '#lib/bots/index.ts';
-import { loadOpeningBook } from '#lib/chess/openings.ts';
+import { loadOpeningBook, openingAlong } from '#lib/chess/openings.ts';
 import { START_FEN, outcomeOf, play, sanOf } from '#lib/chess/position.ts';
 import type { Fen } from '#lib/chess/types.ts';
 import type { Engine } from '#lib/engine/index.ts';
@@ -77,11 +77,7 @@ function tally(values: readonly string[]): Map<string, number> {
 }
 
 function family(fens: readonly Fen[]): string {
-	const name = fens.reduce<string | undefined>(
-		(found, fen) => book.opening(fen)?.name ?? found,
-		undefined
-	);
-	return name?.split(':')[0] ?? 'none';
+	return openingAlong(book, fens)?.name.split(':')[0] ?? 'none';
 }
 
 async function runBand(bots: readonly Bot[], bandSeed: number): Promise<Opening[]> {
