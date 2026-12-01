@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { botGame } from './fixtures.ts';
+import { botGame as aidedGame } from './fixtures.ts';
+import { ASSIST_KEYS, type Assists } from './index.ts';
 import { playerRating, START_DEVIATION, START_RATING } from './rating.ts';
+
+const UNAIDED = Object.fromEntries(ASSIST_KEYS.map((key) => [key, false])) as Assists;
+
+/** A finished game against a bot with every assist off. */
+const botGame = (...[id, at, rating, winner, extra]: Parameters<typeof aidedGame>) =>
+	aidedGame(id, at, rating, winner, { assists: UNAIDED, ...extra });
 
 describe('playerRating', () => {
 	it('starts at the starting rating with no games', () => {
@@ -42,6 +49,14 @@ describe('playerRating', () => {
 			botGame('x', 5, 2500, 'white', { result: { winner: null, termination: 'aborted' } }),
 			botGame('d', 6, 2500, 'white', { deleted: true })
 		];
+		expect(playerRating([counted, ...skipped])).toEqual(playerRating([counted]));
+	});
+
+	it('leaves out a game that had any assist on', () => {
+		const counted = botGame('a', 1, 1200, 'white');
+		const skipped = ASSIST_KEYS.map((key, i) =>
+			botGame(key, 2 + i, 2500, 'white', { assists: { ...UNAIDED, [key]: true } })
+		);
 		expect(playerRating([counted, ...skipped])).toEqual(playerRating([counted]));
 	});
 
