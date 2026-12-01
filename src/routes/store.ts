@@ -1,5 +1,4 @@
-import * as storage from '#lib/store/index.ts';
-import type { Store } from '#lib/store/index.ts';
+import { openStore, type Store } from '#lib/store/index.ts';
 
 let opened: Promise<Store | null> | undefined;
 
@@ -8,8 +7,6 @@ let opened: Promise<Store | null> | undefined;
  * private window that blocks IndexedDB, so every page still renders without data.
  */
 export function getStore(): Promise<Store | null> {
-	opened ??= Promise.resolve()
-		.then(() => storage.openStore())
-		.catch(() => null);
+	opened ??= openStore().catch(() => null);
 	return opened;
 }
