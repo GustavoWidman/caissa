@@ -1,5 +1,5 @@
 /**
- * Style lint for tracked files under src/. Colours live in tokens, surfaces stay flat and
+ * Style lint for the files under src/. Colours live in tokens, surfaces stay flat and
  * corners stay small:
  *
  * - no `gradient(` in a Svelte or CSS file other than src/app.css;
@@ -8,8 +8,7 @@
  *
  * Prints `file:line  rule  text` for each hit and exits 1 when there is any.
  */
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 const COLOUR_HOMES = new Set([
 	'src/app.css',
@@ -37,13 +36,15 @@ function radiusTooLarge(value: string): boolean {
 		});
 }
 
-const tracked = execFileSync('git', ['ls-files', '-z', 'src'], { encoding: 'utf8' })
-	.split('\0')
-	.filter((f) => /\.(svelte|css|ts)$/.test(f) && !/\.test\.ts$/.test(f));
+// A directory walk rather than `git ls-files`: the nix check runs without git or a checkout.
+const sources = readdirSync('src', { recursive: true, encoding: 'utf8' })
+	.map((f) => `src/${f.replaceAll('\\', '/')}`)
+	.filter((f) => /\.(svelte|css|ts)$/.test(f) && !/\.test\.ts$/.test(f))
+	.sort();
 
 const hits: string[] = [];
 
-for (const file of tracked) {
+for (const file of sources) {
 	const styled = /\.(svelte|css)$/.test(file);
 	const lines = readFileSync(file, 'utf8').split('\n');
 	lines.forEach((line, i) => {
