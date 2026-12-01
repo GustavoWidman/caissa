@@ -29,10 +29,8 @@ const OFF: Assists = {
 	takebacks: false
 };
 
-/** White to move with a rook and a pawn against a bare king: no opening book, few moves. */
 const ENDGAME = parseFenText('4k3/8/8/8/8/8/4P3/4K2R w K - 0 1')!;
 
-/** Mulberry32. */
 function seeded(seed: number): () => number {
 	let a = seed >>> 0;
 	return () => {
@@ -43,10 +41,6 @@ function seeded(seed: number): () => number {
 	};
 }
 
-/**
- * A one-ply engine. A position scores what `scores` says about it, in centipawns for White, or
- * else what it said about the position before; each move scores the position it leads to.
- */
 function fakeEngine(scores: ReadonlyMap<string, number>): Engine {
 	return {
 		async search({ fen, multiPv = 1 }) {
@@ -70,10 +64,6 @@ function fakeEngine(scores: ReadonlyMap<string, number>): Engine {
 	};
 }
 
-/**
- * `fakeEngine`, but each search takes 50 ms, and a search stopped before then answers with
- * what a real engine would have by then: a depth-3 result.
- */
 function slowEngine(scores: ReadonlyMap<string, number>): Engine {
 	const engine = fakeEngine(scores);
 	return {
@@ -166,10 +156,8 @@ function open(game: GameRecord, h: Harness): GameSession {
 	return session;
 }
 
-/** Lets the bot think and move. Bots appear to think for at most five seconds. */
 const botMoves = () => vi.advanceTimersByTimeAsync(6_000);
 
-// Loaded once with real timers: the bots read it for their first moves.
 beforeAll(() => loadOpeningBook());
 
 beforeEach(() => {
@@ -368,7 +356,6 @@ describe('the coach', () => {
 	});
 
 	it('notes a mistake without stopping the game', async () => {
-		// Level before the move, -170 after it: about 0.15 expected points lost.
 		const mistake = new Map([[epdOf(play(ENDGAME, blunder)), -170]]);
 		const session = open(coached(), harness(mistake));
 		session.move(blunder);
@@ -459,7 +446,6 @@ describe('analysis', () => {
 		const session = new GameSession(record({ assists }), deps);
 		sessions.push(session);
 		session.start();
-		// Every request lands while the analysis of another position is still running.
 		for (let turn = 0; turn < 4; turn++) {
 			session.move(legalMoves(session.liveFen)[0]!);
 			while (session.record.moves.length % 2) await vi.advanceTimersByTimeAsync(10);

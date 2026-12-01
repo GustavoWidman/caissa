@@ -49,7 +49,6 @@ export type GameEvent =
 
 type EventType = GameEvent['type'];
 
-/** The events each phase accepts. Any other event leaves the phase as it is. */
 const ACCEPTS: Readonly<Record<Phase['kind'], ReadonlySet<EventType>>> = {
 	human: new Set(['humanMoved', 'takeback', 'resign', 'timeout', 'drawAgreed', 'abort']),
 	bot: new Set([

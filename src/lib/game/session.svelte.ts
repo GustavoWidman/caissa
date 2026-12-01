@@ -10,7 +10,6 @@ import { soundForMove, type SoundKind } from '#lib/sound/index.ts';
 import type { AssistKey, Assists, GameRecord } from '#lib/store/index.ts';
 import { transition, type GameEvent, type Phase } from './phase.ts';
 
-/** Analysis depth for the eval bar, annotations, the coach, hints and draw offers. */
 export const ANALYSIS_DEPTH = 12;
 /** The longest the bot's move waits for the coach's verdict on the move before it. */
 export const COACH_HOLD_MS = 1500;
@@ -18,14 +17,7 @@ export const COACH_HOLD_MS = 1500;
 export const DRAW_MIN_PLIES = 40;
 export const DRAW_LEVEL_CP = 50;
 
-/**
- * Moves the coach stops the game for. At `ANALYSIS_DEPTH` a move's loss in expected points
- * strays from a depth-20 search's by 0.02 on average and by 0.05 or more one move in ten:
- * enough to carry an inaccuracy over the 0.1 line to a mistake, not over the 0.2 line to a
- * blunder. A mistake gets a note and the game goes on.
- */
 const PAUSING: ReadonlySet<MoveClass> = new Set(['blunder', 'miss']);
-/** Moves the coach remarks on without stopping the game. */
 const NOTED: ReadonlySet<MoveClass> = new Set([
 	'brilliant',
 	'great',
@@ -93,10 +85,6 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 	});
 }
 
-/**
- * One game being played: the record, the phase, the position on screen and every effect that
- * goes with them (saving, sounds, the bot, clocks and analysis).
- */
 export class GameSession {
 	record: GameRecord = $state()!;
 	phase: Phase = $state()!;
@@ -112,9 +100,7 @@ export class GameSession {
 	coachNote = $state<CoachMessage | null>(null);
 	hint = $state<Hint | null>(null);
 	hintPending = $state(false);
-	/** What the bot says, beside its name. */
 	speech = $state<string | null>(null);
-	/** A passing message, such as a declined draw. */
 	notice = $state<string | null>(null);
 
 	readonly fens: Fen[] = $derived(replay(this.record.startFen, this.record.moves));
@@ -132,14 +118,11 @@ export class GameSession {
 	#analyser: Promise<Analyser> | undefined;
 	#book: OpeningBook | undefined;
 	#botRun: AbortController | undefined;
-	/** The bot's chosen move, waiting for the coach or for "Continue". */
 	#held: Uci | null = null;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#analysing = false;
 	#disposed = false;
-	/** Positions to analyse before anything else, such as for a hint. */
 	readonly #urgent = new Set<Fen>();
-	/** Move indexes the coach has spoken about. */
 	readonly #coached = new Set<number>();
 	#waiters: { test: () => boolean; resolve: () => void }[] = [];
 
@@ -207,13 +190,10 @@ export class GameSession {
 		return this.humanColor;
 	}
 
-	/** Who made the move at `index`. */
 	moverAt(index: number): Color {
 		const first = turnOf(this.record.startFen);
 		return index % 2 === 0 ? first : other(first);
 	}
-
-	// --- Clocks
 
 	get clockRunning(): boolean {
 		return (
@@ -234,7 +214,6 @@ export class GameSession {
 		return counting ? Math.max(0, base - this.#elapsed(at)) : base;
 	}
 
-	/** `color`'s time after their last move. */
 	#banked(color: Color, moves = this.record.moves.length): number {
 		for (let i = moves - 1; i >= 0; i--)
 			if (this.moverAt(i) === color) return this.record.clocks[i] ?? 0;
@@ -271,8 +250,6 @@ export class GameSession {
 		this.#commit();
 	}
 
-	// --- Moves
-
 	#isBotTurn(): boolean {
 		return this.botColor !== null && turnOf(this.liveFen) === this.botColor;
 	}
@@ -295,7 +272,6 @@ export class GameSession {
 		return true;
 	}
 
-	/** Adds a move to the record, with the mover's clock, and starts the next turn. */
 	#play(uci: Uci, spent: number) {
 		const fenBefore = this.liveFen;
 		const index = this.record.moves.length;
@@ -387,7 +363,6 @@ export class GameSession {
 		this.#held = null;
 	}
 
-	/** Removes the last `count` moves and gives the mover back the time that move had left. */
 	#undo(count: number) {
 		const keep = this.record.moves.length - count;
 		const tc = this.record.timeControl;
@@ -414,9 +389,6 @@ export class GameSession {
 		this.notice = null;
 	}
 
-	// --- Coach
-
-	/** Whether the coach will judge the human move at `index` before the bot answers it. */
 	#coachWatching(index: number): boolean {
 		return (
 			this.active.coach &&
@@ -494,8 +466,6 @@ export class GameSession {
 		if (PAUSING.has(cls) || NOTED.has(cls))
 			this.coachNote = { note, moveClass: cls, plies: index + 1 };
 	}
-
-	// --- Hints, takebacks, draws and the end
 
 	get canHint(): boolean {
 		return (
@@ -584,7 +554,6 @@ export class GameSession {
 		return next.kind === 'over';
 	}
 
-	/** Applies an event and returns the phase after it. */
 	#dispatch(event: GameEvent): Phase {
 		const next = transition(this.phase, event);
 		if (next === this.phase) return next;
@@ -612,8 +581,6 @@ export class GameSession {
 		}
 	}
 
-	// --- Assists and browsing
-
 	/** Switches an assist on or off for the rest of the game. A game that used one is never rated. */
 	setAssist(key: AssistKey, on: boolean): void {
 		this.active = { ...this.active, [key]: on };
@@ -636,9 +603,6 @@ export class GameSession {
 		this.#kick();
 	}
 
-	// --- Effects
-
-	/** Saves the record and the live state, re-arms the flag timer and resumes analysis. */
 	#commit() {
 		if (this.#disposed) return;
 		void this.#deps.save($state.snapshot(this.record) as GameRecord);
@@ -654,7 +618,6 @@ export class GameSession {
 		this.#notify();
 	}
 
-	/** Positions that still need an evaluation, most urgent first. */
 	#wanted(): Fen[] {
 		const out: Fen[] = [];
 		const want = (fen: Fen | undefined) => {
@@ -670,7 +633,6 @@ export class GameSession {
 			want(fens[moves]);
 		}
 		if (this.active.evalBar) want(this.fen);
-		// The position before the human's next move, so the coach can judge it quickly.
 		if ((coach || this.active.hints) && this.phase.kind === 'human') want(this.liveFen);
 		if (this.active.annotations)
 			for (let i = moves - 1; i >= 0; i--)
@@ -715,7 +677,6 @@ export class GameSession {
 		}
 	}
 
-	/** Judges every move whose positions before and after have evaluations. */
 	#judge() {
 		const book = this.#book;
 		if (!book) return;
@@ -740,7 +701,6 @@ export class GameSession {
 		this.#notify();
 	}
 
-	/** The evaluation of `fen`, analysed ahead of everything else. Undefined after dispose. */
 	async #evaluation(fen: Fen): Promise<Evaluation | undefined> {
 		this.#urgent.add(fen);
 		this.#kick();
