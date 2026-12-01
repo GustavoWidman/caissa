@@ -1,9 +1,9 @@
 /**
- * Stroke icons on a 24-unit grid, drawn with currentColor at a 2-unit round stroke.
- * A path that starts with `F` is filled instead (the `F` is dropped).
+ * Line icons on a 24-unit grid, drawn with currentColor at a 1.75-unit round stroke.
+ * A path that starts with `F` is filled instead (the `F` is dropped), for dots.
  */
 export const ICONS = {
-	pawn: 'FM12 3a3.2 3.2 0 0 0-2.1 5.6C8.4 9.4 7.7 10.7 7.7 12h8.6c0-1.3-.7-2.6-2.2-3.4A3.2 3.2 0 0 0 12 3Zm-2.6 10.6c-.4 2.2-1.5 3.9-3 5.1V21h11.2v-2.3c-1.5-1.2-2.6-2.9-3-5.1Z',
+	pawn: 'M12 3.5a2.75 2.75 0 1 0 0 5.5 2.75 2.75 0 0 0 0-5.5ZM9 11h6M10.4 11c-.1 2.9-1 4.9-2.6 6.5h8.4c-1.6-1.6-2.5-3.6-2.6-6.5M6.5 20.5h11',
 	board: 'M4 4h16v16H4zM4 12h16M12 4v16M8 4v4M4 8h4M16 12v4M12 16h4M8 12v4M4 16h4M16 4v4M12 8h8',
 	analysis: 'M4 20V10M10 20V4M16 20v-7M21 20H3',
 	games: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
@@ -33,7 +33,7 @@ export const ICONS = {
 	moon: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z',
 	trophy:
 		'M8 4h8v5a4 4 0 0 1-8 0zM8 6H4.5c0 3 1.5 4.5 3.7 4.8M16 6h3.5c0 3-1.5 4.5-3.7 4.8M12 13v4M8.5 20h7M10 17h4',
-	bolt: 'FM13.5 2 5 13.5h6L10 22l9-12h-6.3Z',
+	bolt: 'M13.5 3 5.5 13.5h6L10.5 21l8-10.5h-6Z',
 	clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v5l3.5 2',
 	book: 'M4 5c2.8-1.3 5.6-1.3 8 .5 2.4-1.8 5.2-1.8 8-.5v14c-2.8-1.3-5.6-1.3-8 .5-2.4-1.8-5.2-1.8-8-.5zM12 5.5v14',
 	handshake:
