@@ -45,20 +45,32 @@ export function covers(
 	);
 }
 
+type Pool = Pick<EnginePool, 'search' | 'dispose'>;
+
+/**
+ * How long the pool may go without finishing a search before its engines count as hung. Each
+ * swap doubles it, so a position that is merely slow still gets to finish.
+ */
+const STALL_MS = 30_000;
+
 /**
  * Evaluates every position of a game with `REVIEW_LINES` lines. A shallow pass over the whole
  * game runs first, then the full-depth pass, both in move order across the pool. `onProgress`
  * fires as each position finishes. Resolves with one full-depth evaluation per position.
+ *
+ * An engine can stop answering mid-search, as the threaded build sometimes does in WebKit. When
+ * no search finishes for a while, the pool is replaced and the unfinished searches run again.
  */
 export async function analyseGame(args: {
-	readonly pool: Pick<EnginePool, 'search'>;
+	readonly openPool: () => Promise<Pool>;
 	readonly startFen: Fen;
 	readonly moves: readonly Uci[];
 	readonly depth: number;
 	readonly signal?: AbortSignal;
 	readonly onProgress?: (progress: Progress) => void;
+	readonly stallMs?: number;
 }): Promise<Evaluation[]> {
-	const { pool, depth, signal, onProgress } = args;
+	const { openPool, depth, signal, onProgress } = args;
 	const fens = replay(args.startFen, args.moves);
 	const quick: (Evaluation | undefined)[] = fens.map(() => undefined);
 	const deep: (Evaluation | undefined)[] = fens.map(() => undefined);
@@ -75,11 +87,49 @@ export async function analyseGame(args: {
 		onProgress({ evals, done, total: fens.length });
 	};
 
-	const search = (fen: Fen, searchDepth: number) =>
-		pool.search(
-			{ fen, limit: { kind: 'depth', depth: searchDepth }, multiPv: REVIEW_LINES },
-			{ signal }
-		);
+	let pool = await openPool();
+	let generation = new AbortController();
+	let swapping: Promise<void> | undefined;
+	let outstanding = 0;
+	let lastFinish = Date.now();
+	let stallMs = args.stallMs ?? STALL_MS;
+
+	const swap = async () => {
+		generation.abort(new Error('engine stalled'));
+		pool.dispose();
+		pool = await openPool();
+		generation = new AbortController();
+		lastFinish = Date.now();
+		stallMs *= 2;
+	};
+	const watchdog = setInterval(() => {
+		if (swapping || outstanding === 0 || Date.now() - lastFinish < stallMs) return;
+		swapping = swap().finally(() => (swapping = undefined));
+	}, 250);
+
+	const search = async (fen: Fen, searchDepth: number): Promise<Evaluation> => {
+		for (;;) {
+			await swapping;
+			signal?.throwIfAborted();
+			const current = generation;
+			outstanding++;
+			try {
+				const evaluation = await pool.search(
+					{ fen, limit: { kind: 'depth', depth: searchDepth }, multiPv: REVIEW_LINES },
+					{ signal: signal ? AbortSignal.any([signal, current.signal]) : current.signal }
+				);
+				// A stopped search resolves with what it reached so far, which is not enough.
+				signal?.throwIfAborted();
+				if (current.signal.aborted) continue;
+				lastFinish = Date.now();
+				return evaluation;
+			} catch (error) {
+				if (signal?.aborted || !current.signal.aborted) throw error;
+			} finally {
+				outstanding--;
+			}
+		}
+	};
 
 	const quickPass = fens.map((fen, i) =>
 		search(fen, Math.min(QUICK_DEPTH, depth)).then((evaluation) => {
@@ -95,6 +145,12 @@ export async function analyseGame(args: {
 			return evaluation;
 		})
 	);
-	const [, evals] = await Promise.all([Promise.all(quickPass), Promise.all(deepPass)]);
-	return evals;
+	try {
+		const [, evals] = await Promise.all([Promise.all(quickPass), Promise.all(deepPass)]);
+		return evals;
+	} finally {
+		clearInterval(watchdog);
+		await swapping;
+		pool.dispose();
+	}
 }

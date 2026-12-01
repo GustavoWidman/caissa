@@ -7,18 +7,26 @@ import { ENGINE_BUILD, REVIEW_LINES, analyseGame, covers, type Progress } from '
 
 const MOVES = 'e2e4 e7e5 g1f3 b8c6'.split(' ') as Uci[];
 
-/** Answers each search after `delay` ms, scoring the position by the depth asked. */
-function fakePool(delay = 1) {
+/**
+ * Answers each search after `delay` ms, scoring the position by the depth asked. A search of
+ * `hangOn` never answers, as a hung engine, until the pool is disposed.
+ */
+function fakePool(delay = 1, hangOn?: string) {
 	const requests: SearchRequest[] = [];
-	const pool: Pick<EnginePool, 'search'> = {
+	let disposed = () => {};
+	const gone = new Promise<never>((_, reject) => (disposed = () => reject(new Error('disposed'))));
+	gone.catch(() => {});
+	const pool: Pick<EnginePool, 'search' | 'dispose'> = {
 		async search(request, options) {
 			requests.push(request);
+			if (request.fen === hangOn) return gone;
 			await new Promise((resolve) => setTimeout(resolve, delay));
 			options?.signal?.throwIfAborted();
 			const depth = request.limit.kind === 'depth' ? request.limit.depth : 0;
 			const score = { kind: 'cp', cp: depth } as const;
 			return { fen: request.fen, depth, score, lines: [{ score, pv: [], depth }] };
-		}
+		},
+		dispose: () => disposed()
 	};
 	return { pool, requests };
 }
@@ -28,7 +36,7 @@ describe('analyseGame', () => {
 		const { pool, requests } = fakePool();
 		const seen: Progress[] = [];
 		const evals = await analyseGame({
-			pool,
+			openPool: async () => pool,
 			startFen: START_FEN,
 			moves: MOVES,
 			depth: 18,
@@ -51,7 +59,7 @@ describe('analyseGame', () => {
 		const { pool } = fakePool(5);
 		const controller = new AbortController();
 		const run = analyseGame({
-			pool,
+			openPool: async () => pool,
 			startFen: START_FEN,
 			moves: MOVES,
 			depth: 18,
@@ -59,6 +67,22 @@ describe('analyseGame', () => {
 		});
 		controller.abort(new Error('left the page'));
 		await expect(run).rejects.toThrow('left the page');
+	});
+
+	it('replaces a pool whose engine stops answering and finishes the game', async () => {
+		const stuck = replay(START_FEN, MOVES)[3]!;
+		const pools = [fakePool(1, stuck), fakePool()];
+		let opened = 0;
+		const evals = await analyseGame({
+			openPool: async () => pools[opened++]!.pool,
+			startFen: START_FEN,
+			moves: MOVES,
+			depth: 18,
+			stallMs: 50
+		});
+		expect(opened).toBe(2);
+		expect(evals.map((e) => e.depth)).toEqual([18, 18, 18, 18, 18]);
+		expect(pools[1]!.requests.map((r) => r.fen)).toContain(stuck);
 	});
 });
 
