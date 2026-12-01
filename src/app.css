@@ -29,6 +29,8 @@
 	--focus: light-dark(#3f78b5, #8cbcf0);
 
 	--track: light-dark(#d3d0c9, #4a4844);
+	/* The chosen option of a segmented control. */
+	--selected: light-dark(#ffffff, #4f4d49);
 	--thumb: #ffffff;
 	--scrim: rgb(0 0 0 / 0.5);
 	--clock-active: #e9e7e2;
