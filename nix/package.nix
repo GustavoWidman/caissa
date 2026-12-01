@@ -21,7 +21,6 @@
 
       bunDeps = bunLib.fetchBunDeps { bunNix = ../.bun.nix; };
 
-      # The static site: index.html, the app, and the Stockfish workers under engine/.
       caissa = bunLib.mkDerivation {
         pname = "caissa";
         inherit version bunDeps;
@@ -62,7 +61,6 @@
       checks = {
         inherit caissa;
 
-        # Type check, format check and unit tests.
         caissa-test = bunLib.mkDerivation {
           pname = "caissa-test";
           inherit version bunDeps;
