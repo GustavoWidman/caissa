@@ -8,7 +8,7 @@ export default defineConfig({
 	fullyParallel: true,
 	forbidOnly: !!process.env.CI,
 	webServer: {
-		command: `bun run build && bunx vite preview --config tests/preview.config.ts --port ${PORT} --strictPort`,
+		command: `bun run build && bunx vite preview --port ${PORT} --strictPort`,
 		port: PORT,
 		reuseExistingServer: !process.env.CI,
 		timeout: 180_000
