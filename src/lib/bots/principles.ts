@@ -12,7 +12,7 @@ const ROOK_FILES = new Set([0, 7]);
 /**
  * How well a move follows the opening principles taught to beginners, in log-odds: central
  * pawns, developing a minor piece and castling score above 0; rook-pawn pushes, king walks and
- * early rook moves below. Every move scores 0 after the opening.
+ * rook lifts off the back rank below. Every move scores 0 after the opening.
  */
 export function openingScore(fen: Fen, uci: Uci): number {
 	if (Number(fen.split(' ')[5]) > OPENING_MOVES) return 0;
@@ -25,7 +25,7 @@ export function openingScore(fen: Fen, uci: Uci): number {
 		case 'king':
 			return castlingSide(pos, move) ? 2 : -2.5;
 		case 'rook':
-			return -1.5;
+			return squareRank(move.to) === home ? 0 : -1.5;
 		case 'knight':
 			if (squareRank(move.from) !== home) return 0;
 			return ROOK_FILES.has(squareFile(move.to)) ? 0.5 : 1.5;

@@ -119,7 +119,7 @@ describe('chooseMove', () => {
 			const history = [uci('e2e4'), uci('e7e5'), uci('g1f3'), uci('b8c6')];
 			const fen = replay(START_FEN, history).at(-1)!;
 			const moves = await sampleMoves(botById('pip')!, fen, history, 300);
-			const aimless = moves.filter((san) => /^(?:[ah][3-4]|K|R)/.test(san)).length;
+			const aimless = moves.filter((san) => /^(?:[ah][3-4]|K|R[a-h][2-8])/.test(san)).length;
 			expect(aimless / moves.length).toBeLessThan(0.1);
 		}
 	);
