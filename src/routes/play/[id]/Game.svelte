@@ -186,7 +186,8 @@
 			ArrowDown: () => session.view(last),
 			End: () => session.view(last),
 			f: () => (orientation = other(orientation)),
-			F: () => (orientation = other(orientation))
+			F: () => (orientation = other(orientation)),
+			...(session.premoves.length ? { Escape: () => session.cancelPremoves() } : {})
 		};
 		const action = actions[event.key];
 		if (!action) return;
@@ -271,6 +272,11 @@
 			{lastMove}
 			{lastMoveClass}
 			{shapes}
+			premoves={session.premoves}
+			onpremove={session.vsBot && settings.current.premoves
+				? (uci) => session.premove(uci)
+				: undefined}
+			oncancelpremoves={() => session.cancelPremoves()}
 			onmove={(uci) => session.move(uci)}
 		/>
 		{#if !session.isLive}
