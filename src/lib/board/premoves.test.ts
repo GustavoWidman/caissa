@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseFenText, play } from '#lib/chess/position.ts';
 import type { Fen, Uci } from '#lib/chess/types.ts';
-import {
-	MAX_PREMOVES,
-	enqueue,
-	premoveDests,
-	takeTurn,
-	virtualPlacement,
-	type Premoves
-} from './premoves.ts';
+import { enqueue, premoveDests, takeTurn, virtualPlacement, type Premoves } from './premoves.ts';
 
 const fen = (text: string) => parseFenText(text)!;
 
@@ -76,10 +69,11 @@ describe('premoveDests', () => {
 });
 
 describe('enqueue', () => {
-	it(`holds at most ${MAX_PREMOVES} premoves`, () => {
-		const shuffle = Array.from({ length: MAX_PREMOVES }, (_, i) => (i % 2 ? 'f3g1' : 'g1f3'));
-		const full = queue(AFTER_E4, shuffle);
-		expect(enqueue(AFTER_E4, 'white', full, 'g1f3')).toBe(full);
+	it('takes as many premoves as you queue', () => {
+		const shuffle = Array.from({ length: 40 }, (_, i) => (i % 2 ? 'f3g1' : 'g1f3'));
+		const long = queue(AFTER_E4, shuffle);
+		expect(long).toHaveLength(40);
+		expect(enqueue(AFTER_E4, 'white', long, 'g1f3')).toHaveLength(41);
 	});
 });
 

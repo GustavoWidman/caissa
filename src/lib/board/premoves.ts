@@ -7,8 +7,6 @@ import { kingCastlesTo, makeSquare, parseSquare, rookCastlesTo, squareRank } fro
 import { legalMoves, play, turnOf } from '#lib/chess/position.ts';
 import type { Color, Fen, SquareName, Uci } from '#lib/chess/types.ts';
 
-export const MAX_PREMOVES = 10;
-
 /**
  * Moves queued for the player's next turns, the first to play first. Each one is a premove in
  * the position the ones before it leave: it follows the piece's geometry and ignores check.
@@ -113,10 +111,9 @@ export function premoveDests(
 
 /**
  * The queue with the move between the squares of `uci` added, a pawn reaching the last rank
- * becoming a queen. The same queue when it is full or the move is no premove.
+ * becoming a queen. The same queue when the move is no premove.
  */
 export function enqueue(fen: Fen, color: Color, queue: Premoves, uci: string): Premoves {
-	if (queue.length >= MAX_PREMOVES) return queue;
 	const premove = premoveOf(replay(fen, color, queue), color, uci);
 	return premove ? [...queue, premove] : queue;
 }

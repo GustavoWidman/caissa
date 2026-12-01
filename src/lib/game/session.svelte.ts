@@ -278,7 +278,7 @@ export class GameSession {
 
 	/**
 	 * Queues a move for the human's next turn while the bot thinks. Ignored outside the bot's
-	 * turn, while looking back, and when it is no premove or the queue is full.
+	 * turn, while looking back, and when it is no premove.
 	 */
 	premove(uci: Uci): boolean {
 		if (this.phase.kind !== 'bot' || !this.isLive || this.humanColor === 'both') return false;
