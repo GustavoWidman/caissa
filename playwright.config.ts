@@ -1,6 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// A fresh build per run by default: a reused server may be another checkout's build.
 const PORT = Number(process.env.PORT ?? 4173);
 
 export default defineConfig({
