@@ -139,7 +139,7 @@ for (const [epd, count] of through)
 writeFileSync(OUT, JSON.stringify({ names, positions }));
 console.log(`${names.length} lines, ${Object.keys(positions).length} positions -> ${OUT}`);
 
-for (const line of [
+const REPORTED = [
 	'',
 	'e4',
 	'd4',
@@ -149,13 +149,16 @@ for (const line of [
 	'e4 c5',
 	'd4 d5',
 	'd4 Nf6'
-]) {
-	let fen = START_FEN;
-	for (const san of sansOf(line))
-		fen = play(
-			fen,
-			legalMoves(fen).find((u) => sanOf(fen, u) === san)!
-		);
+];
+for (const line of REPORTED) {
+	const fen = sansOf(line).reduce(
+		(at, san) =>
+			play(
+				at,
+				legalMoves(at).find((uci) => sanOf(at, uci) === san)!
+			),
+		START_FEN
+	);
 	const options = legalMoves(fen).flatMap((uci) => {
 		const weight = positions[epdOf(play(fen, uci))]?.[1];
 		return weight ? [{ san: sanOf(fen, uci), weight }] : [];
