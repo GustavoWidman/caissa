@@ -51,6 +51,6 @@ export function badgeSvg(moveClass: MoveClass): string {
 export function annotationShape(square: SquareName, moveClass: MoveClass): DrawShape {
 	return {
 		orig: square as Key,
-		customSvg: { html: `<g transform="translate(83 17) scale(1.55)">${badgeSvg(moveClass)}</g>` }
+		customSvg: { html: `<g transform="translate(84 16) scale(2)">${badgeSvg(moveClass)}</g>` }
 	};
 }

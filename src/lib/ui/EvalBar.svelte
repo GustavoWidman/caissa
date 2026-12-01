@@ -44,7 +44,7 @@
 		border-radius: var(--radius-sm);
 		background: #403d39;
 		overflow: hidden;
-		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
+		outline: 1px solid var(--border-strong);
 	}
 
 	.white {
