@@ -64,7 +64,7 @@
 
 <div class="shell">
 	<nav class="rail" aria-label="Main">
-		<a class="brand" href={home} aria-label="caissa home"><Logo size={30} /></a>
+		<a class="brand" href={home} aria-label="caissa home"><Logo size={28} /></a>
 		<ul>
 			{#each NAV.filter((n) => n.rail) as item (item.href)}
 				<li>
@@ -74,7 +74,7 @@
 						aria-current={isCurrent(item.routes) ? 'page' : undefined}
 						title={item.label}
 					>
-						<Icon name={item.icon} size={22} />
+						<Icon name={item.icon} />
 						<span class="rail-label">{item.label}</span>
 					</a>
 				</li>
@@ -89,7 +89,7 @@
 	<nav class="tabbar" aria-label="Main">
 		{#each NAV as item (item.href)}
 			<a href={item.href} class="tab" aria-current={isCurrent(item.routes) ? 'page' : undefined}>
-				<Icon name={item.icon} size={22} />
+				<Icon name={item.icon} />
 				<span>{item.label}</span>
 			</a>
 		{/each}
@@ -115,12 +115,10 @@
 		inset: auto 0 0 0;
 		z-index: 50;
 		display: grid;
-		grid-template-columns: repeat(5, 1fr);
+		grid-template-columns: repeat(5, minmax(0, 1fr));
 		height: calc(var(--tabbar-height) + var(--safe-bottom));
-		padding-bottom: var(--safe-bottom);
-		background: color-mix(in srgb, var(--surface) 92%, transparent);
-		backdrop-filter: blur(16px) saturate(1.4);
-		-webkit-backdrop-filter: blur(16px) saturate(1.4);
+		padding: 0 env(safe-area-inset-right, 0px) var(--safe-bottom) env(safe-area-inset-left, 0px);
+		background: var(--surface);
 		border-top: 1px solid var(--border);
 	}
 
@@ -129,21 +127,13 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 3px;
+		gap: 2px;
 		min-width: 0;
 		color: var(--text-faint);
 		text-decoration: none;
-		font-size: 0.6875rem;
+		font-size: var(--text-xs);
 		font-weight: 600;
-		transition: color var(--dur-fast);
-	}
-
-	.tab :global(.icon) {
-		transition: scale var(--dur) var(--ease-spring);
-	}
-
-	.tab:active :global(.icon) {
-		scale: 0.88;
+		transition: color var(--dur-fast) var(--ease);
 	}
 
 	.tab[aria-current='page'] {
@@ -157,7 +147,7 @@
 	@media (min-width: 760px) {
 		.shell {
 			display: grid;
-			grid-template-columns: 76px minmax(0, 1fr);
+			grid-template-columns: 64px minmax(0, 1fr);
 		}
 
 		.content {
@@ -175,7 +165,7 @@
 			display: flex;
 			flex-direction: column;
 			gap: var(--space-4);
-			padding: var(--space-4) var(--space-3);
+			padding: var(--space-4) var(--space-2);
 			background: var(--surface);
 			border-right: 1px solid var(--border);
 		}
@@ -183,7 +173,8 @@
 		.brand {
 			display: flex;
 			justify-content: center;
-			padding: var(--space-2) 0 var(--space-3);
+			height: 2.5rem;
+			align-items: center;
 			text-decoration: none;
 		}
 
@@ -194,7 +185,7 @@
 		ul {
 			display: flex;
 			flex-direction: column;
-			gap: var(--space-1);
+			gap: 2px;
 			margin: 0;
 			padding: 0;
 			list-style: none;
@@ -205,15 +196,16 @@
 			align-items: center;
 			justify-content: center;
 			gap: var(--space-3);
-			height: 2.75rem;
+			height: 2.25rem;
 			padding: 0 var(--space-3);
 			border-radius: var(--radius-md);
 			color: var(--text-muted);
 			text-decoration: none;
-			font-weight: 650;
+			font-size: var(--text-md);
+			font-weight: 600;
 			transition:
-				background-color var(--dur-fast),
-				color var(--dur-fast);
+				background-color var(--dur-fast) var(--ease),
+				color var(--dur-fast) var(--ease);
 		}
 
 		.rail-link:hover {
@@ -235,9 +227,13 @@
 		}
 	}
 
-	@media (min-width: 1100px) {
+	@media (min-width: 1024px) {
 		.shell {
 			grid-template-columns: var(--rail-width) minmax(0, 1fr);
+		}
+
+		.rail {
+			padding-inline: var(--space-3);
 		}
 
 		.brand {
