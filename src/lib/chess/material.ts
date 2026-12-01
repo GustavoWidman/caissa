@@ -1,8 +1,10 @@
 import {
+	between,
 	bishopAttacks,
 	kingAttacks,
 	knightAttacks,
 	pawnAttacks,
+	ray,
 	rookAttacks
 } from 'chessops/attacks';
 import type { Board } from 'chessops/board';
@@ -58,7 +60,7 @@ export function attackersWithXrays(board: Board, square: Square, color: Color): 
 /** The king counts as priceless in an exchange: it may only capture last. */
 const exchangeValue = (role: Role) => (role === 'king' ? 100 : PIECE_VALUE[role]);
 
-function leastValuable(board: Board, squares: SquareSet): Square | undefined {
+function leastValuable(board: Board, squares: Iterable<Square>): Square | undefined {
 	let best: Square | undefined;
 	let bestValue = Infinity;
 	for (const square of squares) {
@@ -69,9 +71,28 @@ function leastValuable(board: Board, squares: SquareSet): Square | undefined {
 }
 
 /**
+ * Whether the piece on `square` is pinned to its own king, among the pieces still in
+ * `occupied`, so that it may not capture on `target` off the line of the pin.
+ */
+function pinnedAway(board: Board, square: Square, target: Square, occupied: SquareSet): boolean {
+	const color = board.getColor(square)!;
+	const king = board.kingOf(color);
+	if (king === undefined || king === square) return false;
+	const enemy = board[opposite(color)].intersect(occupied);
+	const unblocked = occupied.without(square);
+	const pinners = rookAttacks(king, unblocked)
+		.intersect(board.rooksAndQueens())
+		.union(bishopAttacks(king, unblocked).intersect(board.bishopsAndQueens()))
+		.intersect(enemy);
+	for (const pinner of pinners)
+		if (between(king, pinner).has(square) && !ray(king, pinner).has(target)) return true;
+	return false;
+}
+
+/**
  * Static exchange evaluation of `move` for the side whose piece moves: the material it wins
  * when both sides keep capturing on the destination with their least valuable piece and
- * either side may stop. Pins are ignored, as in any SEE.
+ * either side may stop. A piece pinned to its king takes part only along the line of the pin.
  */
 export function see(board: Board, move: NormalMove): number {
 	const mover = board.get(move.from);
@@ -85,7 +106,10 @@ export function see(board: Board, move: NormalMove): number {
 	if (enPassant) occupied = occupied.without(move.to + (mover.color === 'white' ? -8 : 8));
 	let side = opposite(mover.color);
 	for (;;) {
-		const attacker = leastValuable(board, attackersOf(board, move.to, side, occupied));
+		const attackers = [...attackersOf(board, move.to, side, occupied)].filter(
+			(square) => !pinnedAway(board, square, move.to, occupied)
+		);
+		const attacker = leastValuable(board, attackers);
 		if (attacker === undefined) break;
 		const role = board.getRole(attacker)!;
 		const rest = occupied.without(attacker);
