@@ -234,6 +234,7 @@
 	function start() {
 		mode = 'moves';
 		go(1);
+		window.scrollTo({ top: 0 });
 	}
 
 	/** Starts or restarts a retry of the move on the board, or shows its best move. */
