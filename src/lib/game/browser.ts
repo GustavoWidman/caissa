@@ -1,5 +1,6 @@
 import { loadOpeningBook } from '#lib/chess/openings.ts';
 import { createEngine } from '#lib/engine/index.ts';
+import { writeLocal } from '#lib/local.ts';
 import { playSound } from '#lib/sound/index.ts';
 import type { GameRecord } from '#lib/store/index.ts';
 import type { LiveState, LiveStore, SessionDeps } from './session.svelte.ts';
@@ -15,16 +16,8 @@ const localLive: LiveStore = {
 			return undefined;
 		}
 	},
-	set(id, state) {
-		try {
-			localStorage.setItem(key(id), JSON.stringify(state));
-		} catch {}
-	},
-	clear(id) {
-		try {
-			localStorage.removeItem(key(id));
-		} catch {}
-	}
+	set: (id, state) => writeLocal(key(id), JSON.stringify(state)),
+	clear: (id) => writeLocal(key(id), null)
 };
 
 export function browserDeps(save: (game: GameRecord) => unknown): SessionDeps {

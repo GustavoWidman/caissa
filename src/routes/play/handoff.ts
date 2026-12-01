@@ -1,5 +1,6 @@
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
+import { writeLocal } from '#lib/local.ts';
 import type { GameRecord } from '#lib/store/index.ts';
 import { getStore } from '../store.ts';
 
@@ -38,7 +39,5 @@ export function lastChoice(): Partial<SetupChoice> {
 }
 
 export function rememberChoice(choice: SetupChoice): void {
-	try {
-		localStorage.setItem(KEY, JSON.stringify(choice));
-	} catch {}
+	writeLocal(KEY, JSON.stringify(choice));
 }
