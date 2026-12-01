@@ -20,6 +20,7 @@ import { Chess } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
 import { parseSan } from 'chessops/san';
 import { START_FEN, epdOf, legalMoves, play, sanOf } from '#lib/chess/position.ts';
+import type { Fen } from '#lib/chess/types.ts';
 
 const BASE = 'https://raw.githubusercontent.com/lichess-org/chess-openings/master';
 const OUT = resolve(import.meta.dirname, '../src/lib/chess/openings.json');
@@ -151,7 +152,7 @@ const REPORTED = [
 	'd4 Nf6'
 ];
 for (const line of REPORTED) {
-	const fen = sansOf(line).reduce(
+	const fen = sansOf(line).reduce<Fen>(
 		(at, san) =>
 			play(
 				at,
