@@ -1,0 +1,50 @@
+name: check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Require a version bump or the no-release label
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          NO_RELEASE: ${{ contains(github.event.pull_request.labels.*.name, 'no-release') }}
+        run: |
+          base=$(git show "$BASE:package.json" | jq -r .version)
+          head=$(jq -r .version package.json)
+          if [ "$NO_RELEASE" = true ]; then
+            [ "$base" = "$head" ] || { echo "no-release PR changes the version $base -> $head"; exit 1; }
+            exit 0
+          fi
+          newest=$(printf '%s\n%s\n' "$base" "$head" | sort -V | tail -1)
+          [ "$head" != "$base" ] && [ "$newest" = "$head" ] || {
+            echo "package.json version $head must be above $base, or label the PR no-release"
+            exit 1
+          }
+
+  nix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: nixbuild/nix-quick-install-action@v34
+        with:
+          nix_conf: |
+            substituters = https://cache.nixos.org/ https://cache.r3dlust.com
+            trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= cache.r3dlust.com-1:Wdkf9mes2ued0P7C7CL3Jax1b4KPuJwQpM3h4G/Z+yI=
+      - run: nix flake check --print-build-logs
