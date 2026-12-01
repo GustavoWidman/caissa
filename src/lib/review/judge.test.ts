@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { START_FEN } from '#lib/chess/position.ts';
+import { START_FEN, replay } from '#lib/chess/position.ts';
+import type { Uci } from '#lib/chess/types.ts';
 import { cp, fen, judging, line, mate } from './fixtures.ts';
 import { expectedPoints, judgeMove } from './index.ts';
 
@@ -87,6 +88,28 @@ describe('special classes', () => {
 		const position = fen('4k3/pp6/8/3b4/4P3/8/PP6/4K3 w - - 0 1');
 		const before = [line(cp(40), 'e4d5 e8d7'), line(cp(-300), 'e1d2 d5e4')];
 		expect(judgeMove(judging(position, 'e4d5', before, cp(40))).class).toBe('best');
+	});
+
+	it('calls taking the piece that just moved best, not great', () => {
+		const position = fen('4k3/pp6/2p5/3b4/4P3/8/PPPP4/4K3 w - - 0 1');
+		const before = [line(cp(150), 'e4d5 c6d5'), line(cp(-300), 'e1d2 d5e4')];
+		const args = judging(position, 'e4d5', before, cp(150));
+		expect(judgeMove(args).class).toBe('great');
+		expect(judgeMove({ ...args, previous: 'e6d5' as Uci }).class).toBe('best');
+	});
+
+	it('calls taking a free piece best, not great', () => {
+		const position = fen('4k3/pp6/8/3b4/4P3/8/PPPP4/4K3 w - - 0 1');
+		const before = [line(cp(300), 'e4d5 e8d7'), line(cp(-200), 'e1d2 d5e4')];
+		expect(judgeMove(judging(position, 'e4d5', before, cp(300))).class).toBe('best');
+	});
+
+	it('does not count a piece that was already loose as a sacrifice', () => {
+		const moves = 'e2e4 e7e5 g1f3 b8c6 f1c4 c6d4 f3e5 d8g5 e5f7'.split(' ') as Uci[];
+		const position = replay(START_FEN, moves).at(-1)!;
+		const before = [line(cp(-250), 'g5g2 f7h8 g2h1'), line(cp(-180), 'd4c2 e1f1')];
+		const judged = judgeMove(judging(position, 'g5g2', before, cp(-250)));
+		expect(judged.class).not.toBe('brilliant');
 	});
 
 	describe('a queen sacrifice into smothered mate', () => {
