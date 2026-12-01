@@ -16,6 +16,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { format, resolveConfig } from 'prettier';
 import { BOTS, botById, chooseMove } from '#lib/bots/index.ts';
 import { loadOpeningBook } from '#lib/chess/openings.ts';
 import { START_FEN, outcomeOf, play, replay, turnOf } from '#lib/chess/position.ts';
@@ -229,7 +230,10 @@ async function runMatches() {
 	const minutes = (performance.now() - started) / 60_000;
 	const report = reportOf(results, minutes, held);
 	console.log(report);
-	if (args.write && !held) writeFileSync(join(ROOT, 'docs/calibration.md'), report);
+	if (args.write && !held) {
+		const path = join(ROOT, 'docs/calibration.md');
+		writeFileSync(path, await format(report, { ...(await resolveConfig(path)), filepath: path }));
+	}
 }
 
 // ---------------------------------------------------------------- ratings
