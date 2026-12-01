@@ -122,6 +122,8 @@
 		gap: var(--space-1);
 		color: var(--text-faint);
 		font-size: var(--text-xs);
+		white-space: nowrap;
+		overflow: hidden;
 	}
 
 	.side {
