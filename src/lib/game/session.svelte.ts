@@ -1,4 +1,6 @@
+import { tick } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
+import { enqueue, takeTurn, type Premoves } from '#lib/board/premoves.ts';
 import { botById, chooseMove, type Bot } from '#lib/bots/index.ts';
 import type { OpeningBook } from '#lib/chess/openings.ts';
 import { legalMoves, outcomeOf, positionOf, replay, turnOf } from '#lib/chess/position.ts';
@@ -102,6 +104,8 @@ export class GameSession {
 	hintPending = $state(false);
 	speech = $state<string | null>(null);
 	notice = $state<string | null>(null);
+	/** Moves queued for the human's next turns while the bot is to move. */
+	premoves = $state.raw<Premoves>([]);
 
 	readonly fens: Fen[] = $derived(replay(this.record.startFen, this.record.moves));
 	readonly liveFen: Fen = $derived(this.fens.at(-1)!);
@@ -272,6 +276,37 @@ export class GameSession {
 		return true;
 	}
 
+	/**
+	 * Queues a move for the human's next turn while the bot thinks. Ignored outside the bot's
+	 * turn, while looking back, and when it is no premove or the queue is full.
+	 */
+	premove(uci: Uci): boolean {
+		if (this.phase.kind !== 'bot' || !this.isLive || this.humanColor === 'both') return false;
+		const next = enqueue(this.liveFen, this.humanColor, this.premoves, uci);
+		if (next === this.premoves) return false;
+		this.premoves = next;
+		this.#deps.sound('premove');
+		return true;
+	}
+
+	cancelPremoves(): void {
+		this.premoves = [];
+	}
+
+	/**
+	 * Plays the first premove once the bot's move has landed. An illegal one drops the queue.
+	 * The wait lets the board show the bot's move before the premove that answers it.
+	 */
+	async #playPremove() {
+		const plies = this.record.moves.length;
+		await tick();
+		if (this.#disposed || this.record.moves.length !== plies || !this.premoves.length) return;
+		const turn = takeTurn(this.liveFen, this.premoves);
+		this.premoves = [];
+		if (!turn) return this.#deps.sound('illegal');
+		if (this.move(turn.uci)) this.premoves = turn.rest;
+	}
+
 	#play(uci: Uci, spent: number) {
 		const fenBefore = this.liveFen;
 		const index = this.record.moves.length;
@@ -355,6 +390,7 @@ export class GameSession {
 		this.#play(uci, this.#elapsed());
 		this.#dispatch({ type: 'botMoved', outcome: outcomeOf(this.fens) });
 		this.#commit();
+		if (this.premoves.length) void this.#playPremove();
 	}
 
 	#cancelBot() {
@@ -387,6 +423,7 @@ export class GameSession {
 		this.hint = null;
 		this.speech = null;
 		this.notice = null;
+		this.premoves = [];
 	}
 
 	#coachWatching(index: number): boolean {
@@ -558,6 +595,7 @@ export class GameSession {
 		const next = transition(this.phase, event);
 		if (next === this.phase) return next;
 		this.phase = next;
+		if (next.kind === 'coach' || next.kind === 'over') this.premoves = [];
 		if (next.kind === 'over') this.#finish(next);
 		return next;
 	}
@@ -600,6 +638,7 @@ export class GameSession {
 		const last = this.record.moves.length;
 		const clamped = Math.max(0, Math.min(last, ply));
 		this.viewing = clamped === last ? null : clamped;
+		if (this.viewing !== null) this.premoves = [];
 		this.#kick();
 	}
 
