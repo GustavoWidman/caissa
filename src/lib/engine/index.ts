@@ -16,7 +16,10 @@ export interface SearchRequest {
 }
 
 export interface SearchOptions {
-	/** Aborting stops the search; the promise resolves with the deepest result so far. */
+	/**
+	 * Aborting stops the search; the promise resolves with the deepest result so far, or rejects
+	 * with the signal's reason when the search had not produced a line yet.
+	 */
 	readonly signal?: AbortSignal;
 	/** Called with each improved result while the search runs. */
 	readonly onUpdate?: (evaluation: Evaluation) => void;
@@ -35,17 +38,13 @@ export interface EngineInfo {
 	readonly threads: number;
 }
 
-/** Starts one Stockfish 19 lite worker. Implementation: src/lib/engine. */
-export declare function createEngine(options?: {
-	readonly threads?: number;
-}): Promise<Engine & { readonly info: EngineInfo }>;
+export { createEngine, createPool } from './browser.ts';
+export { createAnalyser } from './analyser.ts';
 
 /** Several engines that share a queue, for analysing a whole game at once. */
 export interface EnginePool extends Pick<Engine, 'search' | 'dispose'> {
 	readonly size: number;
 }
-
-export declare function createPool(size?: number): Promise<EnginePool>;
 
 /**
  * Cached analysis of the positions a screen shows. A newer request for another position
@@ -58,7 +57,6 @@ export interface Analyser {
 	): Promise<Evaluation>;
 	/** The deepest cached evaluation of a position, if any. */
 	cached(fen: Fen): Evaluation | undefined;
+	/** Cancels the running request and drops the cache. The engine stays with its owner. */
 	dispose(): void;
 }
-
-export declare function createAnalyser(engine: Engine): Analyser;
