@@ -8,7 +8,6 @@ import { reviewGame } from './index.ts';
 
 const KINGS_PAWN = { eco: 'C20', name: "King's Pawn Game" };
 
-/** A book that knows the positions after 1.e4 and 1.e4 e5. */
 function bookOf(moves: readonly Uci[]): OpeningBook {
 	const known = new Set(replay(START_FEN, moves.slice(0, 2)).slice(1).map(epdOf));
 	return {
@@ -18,7 +17,6 @@ function bookOf(moves: readonly Uci[]): OpeningBook {
 	};
 }
 
-/** Reviews a game from the start with one list of engine lines per position. */
 function review(moves: string[], lines: EngineLine[][], student?: 'white' | 'black') {
 	const ucis = moves as Uci[];
 	const fens = replay(START_FEN, ucis);

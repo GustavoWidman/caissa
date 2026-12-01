@@ -19,7 +19,6 @@ const NO_MOVES: Readonly<Record<MoveClass, number>> = {
 	blunder: 0
 };
 
-/** The smallest swing in expected points worth calling a key moment, and how many to keep. */
 const KEY_SWING = 0.1;
 const KEY_MOMENTS = 5;
 
