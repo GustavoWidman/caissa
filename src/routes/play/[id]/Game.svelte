@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { slide } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Board from '#lib/board/Board.svelte';
@@ -294,11 +296,22 @@
 	</div>
 {/snippet}
 
-{#snippet evalBar()}
-	<div class="eval">
+{#snippet boardRow()}
+	<div class="board-row">
 		{#if session.active.evalBar}
-			<EvalBar score={shownScore} {orientation} />
+			<!-- On a phone the bar takes a row above the board, so it slides in rather than jumping. -->
+			<div
+				class="eval"
+				transition:slide={{ duration: desktop.current || prefersReducedMotion.current ? 0 : 200 }}
+			>
+				<EvalBar
+					score={shownScore}
+					{orientation}
+					direction={desktop.current ? 'vertical' : 'horizontal'}
+				/>
+			</div>
 		{/if}
+		{@render board()}
 	</div>
 {/snippet}
 
@@ -370,10 +383,9 @@
 <div class="stage">
 	{#if desktop.current}
 		<div class="game desktop">
-			{@render evalBar()}
 			<div class="board-col">
 				{@render bar(other(orientation), 'top')}
-				{@render board()}
+				{@render boardRow()}
 				{@render bar(orientation, 'bottom')}
 			</div>
 			<aside class="side card">
@@ -409,10 +421,7 @@
 	{:else}
 		<div class="game phone" class:with-eval={session.active.evalBar}>
 			{@render bar(other(orientation), 'top')}
-			<div class="board-row">
-				{#if session.active.evalBar}{@render evalBar()}{/if}
-				{@render board()}
-			</div>
+			{@render boardRow()}
 			{@render bar(orientation, 'bottom')}
 			<div class="strip">
 				<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
@@ -560,10 +569,6 @@
 		cursor: pointer;
 	}
 
-	.eval {
-		height: 100%;
-	}
-
 	.coach-area:empty {
 		display: none;
 	}
@@ -621,28 +626,35 @@
 		gap: var(--space-2);
 	}
 
-	/* Desktop: eval bar, board between the player bars, side panel. */
+	/*
+	 * Desktop: board between the player bars, side panel. The eval bar hangs in the left gutter,
+	 * which is always there, so turning it on moves nothing.
+	 */
 	.desktop {
 		--pad: var(--space-5);
 		--side: clamp(16rem, 30cqw, 23rem);
-		--eval: 1.25rem;
 		--gap: var(--space-3);
+		--gutter: calc(var(--pad) + 20px + var(--space-2));
 		--size: min(
-			100cqw - var(--side) - var(--eval) - 2 * var(--pad) - 2 * var(--gap),
+			100cqw - var(--side) - var(--gap) - 2 * var(--gutter),
 			100dvh - 2 * var(--pad) - 2 * var(--bar) - 2 * var(--space-2)
 		);
 		display: grid;
-		grid-template-columns: var(--eval) var(--size) var(--side);
+		grid-template-columns: var(--size) var(--side);
 		justify-content: center;
 		align-items: start;
 		gap: var(--gap);
-		padding: var(--pad);
+		padding: var(--pad) var(--gutter);
 		min-height: 100dvh;
 	}
 
+	.desktop .board-row {
+		position: relative;
+	}
+
 	.desktop .eval {
-		height: var(--size);
-		margin-top: calc(var(--bar) + var(--space-2));
+		position: absolute;
+		inset: 0 calc(100% + var(--space-2)) 0 auto;
 	}
 
 	.board-col {
@@ -706,10 +718,11 @@
 
 	/* Phone: full-width board, move strip and a bottom toolbar. */
 	.phone {
-		--eval: 0px;
+		--eval-row: 0px;
 		--size: min(
-			100cqw - var(--eval),
-			100dvh - var(--tabbar-height) - var(--safe-bottom) - var(--safe-top) - 2 * var(--bar) - 7.5rem
+			100cqw,
+			100dvh - var(--tabbar-height) - var(--safe-bottom) - var(--safe-top) - 2 * var(--bar) -
+				var(--eval-row) - 7.5rem
 		);
 		display: flex;
 		flex-direction: column;
@@ -718,7 +731,7 @@
 	}
 
 	.phone.with-eval {
-		--eval: 1.25rem;
+		--eval-row: calc(18px + var(--space-2));
 	}
 
 	.phone .bar {
@@ -726,20 +739,13 @@
 		padding: 0 var(--space-3);
 	}
 
-	.board-row {
-		display: flex;
-		justify-content: center;
+	.phone .board-row {
 		align-self: center;
-		width: calc(var(--size) + var(--eval));
-	}
-
-	.phone .board-wrap {
 		width: var(--size);
 	}
 
 	.phone .eval {
-		flex: none;
-		height: var(--size);
+		padding-bottom: var(--space-2);
 	}
 
 	.strip {
