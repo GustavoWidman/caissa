@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAX_THINK_MS } from '#lib/bots/choose.ts';
 import type { BotId } from '#lib/bots/roster.ts';
 import { loadOpeningBook, type OpeningBook } from '#lib/chess/openings.ts';
 import {
@@ -12,6 +13,7 @@ import {
 } from '#lib/chess/position.ts';
 import type { Evaluation, Fen, Score, Uci } from '#lib/chess/types.ts';
 import type { Engine } from '#lib/engine/index.ts';
+import { mulberry32 } from '#lib/random.ts';
 import type { SoundKind } from '#lib/sound/index.ts';
 import { DEFAULT_ASSISTS } from '#lib/store/defaults.ts';
 import type { Assists, GameId, GameRecord, TimeControl } from '#lib/store/index.ts';
@@ -30,16 +32,6 @@ const OFF: Assists = {
 };
 
 const ENDGAME = parseFenText('4k3/8/8/8/8/8/4P3/4K2R w K - 0 1')!;
-
-function seeded(seed: number): () => number {
-	let a = seed >>> 0;
-	return () => {
-		a = (a + 0x6d2b79f5) >>> 0;
-		let t = Math.imul(a ^ (a >>> 15), 1 | a);
-		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-	};
-}
 
 function fakeEngine(scores: ReadonlyMap<string, number>): Engine {
 	return {
@@ -121,7 +113,7 @@ function harness(scores: ReadonlyMap<string, number> = new Map()): Harness {
 				return fakeEngine(scores);
 			},
 			book: async () => NO_BOOK,
-			random: seeded(7),
+			random: mulberry32(7),
 			sound: (kind) => void sounds.push(kind),
 			live
 		}
@@ -156,7 +148,7 @@ function open(game: GameRecord, h: Harness): GameSession {
 	return session;
 }
 
-const botMoves = () => vi.advanceTimersByTimeAsync(6_000);
+const botMoves = () => vi.advanceTimersByTimeAsync(MAX_THINK_MS + 1_000);
 
 beforeAll(() => loadOpeningBook());
 

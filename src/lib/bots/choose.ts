@@ -27,6 +27,10 @@ interface Candidate {
 	readonly mates: boolean;
 }
 
+/** The bounds of a bot's apparent thinking time per move. */
+export const MIN_THINK_MS = 100;
+export const MAX_THINK_MS = 5_000;
+
 export async function chooseMove(args: ChooseMoveArgs): Promise<BotMove> {
 	const { bot, fen, history, random, clockMs } = args;
 	const style = styleOf(bot.id);
@@ -201,7 +205,7 @@ function thinkTime(
 	})();
 	const hurried =
 		clockMs === null ? ms : Math.min(ms * clamp(clockMs / 180_000, 0.2, 1), clockMs / 40);
-	return Math.round(clamp(hurried, 100, 5000));
+	return Math.round(clamp(hurried, MIN_THINK_MS, MAX_THINK_MS));
 }
 
 function clamp(x: number, low: number, high: number): number {
