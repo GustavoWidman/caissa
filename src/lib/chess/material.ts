@@ -57,7 +57,6 @@ export function attackersWithXrays(board: Board, square: Square, color: Color): 
 	}
 }
 
-/** The king counts as priceless in an exchange: it may only capture last. */
 const exchangeValue = (role: Role) => (role === 'king' ? 100 : PIECE_VALUE[role]);
 
 function leastValuable(board: Board, squares: Iterable<Square>): Square | undefined {
@@ -70,10 +69,6 @@ function leastValuable(board: Board, squares: Iterable<Square>): Square | undefi
 	return best;
 }
 
-/**
- * Whether the piece on `square` is pinned to its own king, among the pieces still in
- * `occupied`, so that it may not capture on `target` off the line of the pin.
- */
 function pinnedAway(board: Board, square: Square, target: Square, occupied: SquareSet): boolean {
 	const color = board.getColor(square)!;
 	const king = board.kingOf(color);
