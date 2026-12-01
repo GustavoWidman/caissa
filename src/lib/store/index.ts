@@ -57,8 +57,7 @@ export interface GameRecord {
 }
 
 export type BoardThemeId = 'green' | 'brown' | 'blue' | 'slate' | 'walnut';
-export type PieceSetId =
-	'cburnett' | 'merida' | 'chessnut' | 'fantasy' | 'spatial' | 'celtic' | 'mpchess';
+export type PieceSetId = 'staunty' | 'tatiana' | 'gioco' | 'cardinal' | 'maestro' | 'cburnett';
 
 export interface Settings {
 	readonly updatedAt: number;
