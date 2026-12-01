@@ -67,7 +67,8 @@ export interface ReviewArgs {
 	/** One evaluation per position: index 0 is the start, index i follows move i. */
 	readonly evals: readonly Evaluation[];
 	readonly book: OpeningBook;
+	/** The colour the coach speaks to as "you". Without it, each note speaks to the mover. */
+	readonly student?: Color;
 }
 
-/** Reviews a finished or ongoing game. Implementation: src/lib/review. */
-export declare function reviewGame(args: ReviewArgs): GameReview;
+export { reviewGame } from './game.ts';
