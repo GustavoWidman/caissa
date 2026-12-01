@@ -1,5 +1,66 @@
 <script lang="ts">
-	import Placeholder from '../../Placeholder.svelte';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { browserDeps } from '#lib/game/browser.ts';
+	import { GameSession } from '#lib/game/session.svelte.ts';
+	import type { GameId } from '#lib/store/index.ts';
+	import Button from '#lib/ui/Button.svelte';
+	import Page from '#lib/ui/Page.svelte';
+	import { getStore } from '../../store.ts';
+	import { takeHandOff } from '../handoff.ts';
+	import Game from './Game.svelte';
+
+	let session = $state<GameSession | null>(null);
+	let missing = $state(false);
+
+	// A rematch navigates to another id on this same page, so the session follows the id.
+	$effect(() => {
+		const id = page.params.id ?? '';
+		let current: GameSession | undefined;
+		let gone = false;
+		missing = false;
+		void (async () => {
+			const store = await getStore();
+			const game = takeHandOff(id) ?? (await store?.games.get(id as GameId).catch(() => undefined));
+			if (gone) return;
+			if (!game || game.deleted) {
+				missing = true;
+				return;
+			}
+			current = new GameSession(
+				game,
+				browserDeps((record) => store?.games.put(record).catch(() => undefined))
+			);
+			session = current;
+			current.start();
+		})();
+		return () => {
+			gone = true;
+			current?.dispose();
+			session = null;
+		};
+	});
 </script>
 
-<Placeholder title="Game" />
+{#if session}
+	{#key session}
+		<Game {session} />
+	{/key}
+{:else if missing}
+	<Page title="Game">
+		<div class="missing">
+			<p>This game is not on this device.</p>
+			<Button variant="primary" href={resolve('/play')} icon="pawn">New game</Button>
+		</div>
+	</Page>
+{/if}
+
+<style>
+	.missing {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--space-4);
+		color: var(--text-muted);
+	}
+</style>
