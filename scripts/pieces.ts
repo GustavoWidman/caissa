@@ -10,7 +10,6 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-/** Keep in step with PieceSetId and PIECE_SETS. */
 const SHIPPED = ['staunty', 'tatiana', 'gioco', 'cardinal', 'maestro', 'cburnett'];
 const PIECES = ['K', 'Q', 'R', 'B', 'N', 'P'].flatMap((p) => [`w${p}`, `b${p}`]);
 const BASE = 'https://raw.githubusercontent.com/lichess-org/lila/master/public/piece';

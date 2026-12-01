@@ -9,7 +9,6 @@ import { chromium } from '@playwright/test';
 const OUT = resolve(import.meta.dirname, '../static/icons');
 const BACKGROUND = '#262421';
 
-/** The mark, drawn in a 100 by 100 box: a pawn. */
 const MARK = `
 	<g fill="#ebe6da">
 		<circle cx="50" cy="27" r="13" />
@@ -20,9 +19,7 @@ const MARK = `
 interface Icon {
 	readonly file: string;
 	readonly size: number;
-	/** The mark's share of the icon's width. */
 	readonly scale: number;
-	/** Corner radius as a share of the width; 0 is full bleed, for platforms that mask it. */
 	readonly radius: number;
 }
 

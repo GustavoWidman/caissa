@@ -29,10 +29,8 @@ const ROOT = resolve(import.meta.dirname, '..');
 const MAX_PLIES = 300;
 /** Stockfish's `UCI_Elo` range. */
 const ANCHOR_RANGE = [1320, 3190] as const;
-/** Weaker bots would lose nearly every game to the weakest Stockfish, which says little. */
 const MIN_ANCHORED = 1000;
 
-/** A bot id, or `sf:<elo>` for Stockfish limited to that Elo. */
 type Player = string;
 
 interface Job {
@@ -43,7 +41,6 @@ interface Job {
 }
 
 interface Game extends Job {
-	/** White's score: 1, 0.5 or 0. */
 	readonly score: number;
 	readonly plies: number;
 	readonly ending: string;
@@ -61,8 +58,6 @@ const { values: args } = parseArgs({
 		write: { type: 'boolean', default: false }
 	}
 });
-
-// ---------------------------------------------------------------- one game, in a child process
 
 function mulberry32(seed: number): () => number {
 	let a = seed >>> 0;
@@ -131,12 +126,6 @@ async function playGame(job: Job): Promise<Game> {
 	};
 }
 
-// ---------------------------------------------------------------- the match runner
-
-/**
- * Distinct openings: walks of four to eight plies along the book from the start, kept when
- * Stockfish rates the position within a pawn, since the book also holds traps and gambits.
- */
 async function openings(count: number, random: () => number): Promise<Uci[][]> {
 	const book = await loadOpeningBook();
 	const engine = await createNodeEngine();
@@ -171,12 +160,9 @@ function schedule(games: number, opening: readonly Uci[][]): Job[] {
 			const elo = Math.min(ANCHOR_RANGE[1], Math.max(ANCHOR_RANGE[0], bot.rating));
 			if (bot.rating >= MIN_ANCHORED) pairs.push([bot.id, `sf:${elo}`]);
 		}
-		// Neighbouring anchors, to show how even Stockfish's scale is. The top one is left out:
-		// its deep search makes those games the slowest of all.
 		const anchors = [...new Set(pairs.map(([, b]) => b).filter((b) => b.startsWith('sf:')))];
 		for (const [i, anchor] of anchors.slice(1, -1).entries()) pairs.push([anchors[i]!, anchor]);
 	}
-	// Round by round, so a run cut short by the time budget leaves every pair with games.
 	const jobs: Job[] = [];
 	for (let g = 0; g < games; g++) {
 		for (const [a, b] of pairs) {
@@ -236,14 +222,8 @@ async function runMatches() {
 	}
 }
 
-// ---------------------------------------------------------------- ratings
-
 const expected = (a: number, b: number) => 1 / (1 + 10 ** ((b - a) / 400));
 
-/**
- * Maximum-likelihood ratings with anchors fixed at their Elo. Each bot also gets one virtual
- * draw against its listed rating, which keeps a bot that won or lost every game finite.
- */
 function fit(results: readonly Game[]): Map<Player, number> {
 	const rating = new Map<Player, number>(BOTS.map((b) => [b.id, b.rating]));
 	const anchored = (p: Player) => p.startsWith('sf:');
@@ -264,17 +244,14 @@ function fit(results: readonly Game[]): Map<Player, number> {
 
 interface Tally {
 	games: number;
-	/** Points of the pair's first player. */
 	points: number;
 }
 
-/** The Elo gap a score implies, with a score of 0 or 1 nudged by half a game to stay finite. */
 function gapOf({ games, points }: Tally): number {
 	const s = Math.min(1 - 0.5 / games, Math.max(0.5 / games, points / games));
 	return -400 * Math.log10(1 / s - 1);
 }
 
-/** The gap's 95% interval from the score's standard error. */
 function intervalOf(t: Tally): [number, number] {
 	const s = t.points / t.games;
 	const se = Math.sqrt(Math.max(s * (1 - s), 0.05) / t.games);

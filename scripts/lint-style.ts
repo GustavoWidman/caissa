@@ -17,7 +17,6 @@ const COLOUR_HOMES = new Set([
 	'src/lib/ui/classes.ts'
 ]);
 
-/** A fragment link such as `href="#add"` is not a colour. */
 const HEX = /(?<!href=["'])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])/i;
 const RGB = /\brgba?\(/i;
 const RADIUS = /(?:border(?:-[a-z]+)*-radius|--radius[\w-]*)\s*:\s*([^;{}]+)/gi;
