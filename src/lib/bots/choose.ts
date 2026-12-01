@@ -15,17 +15,22 @@ import type { Engine } from '#lib/engine/index.ts';
 import type { BotMove, ChooseMoveArgs } from './index.ts';
 import { styleOf, type Style } from './styles.ts';
 
-/** Expected points for `side`: 1 a win, 0 a loss, from the logistic lichess uses for cp. */
-export function pointsFor(score: Score, side: Color): number {
-	if (score.kind === 'mate') return score.winner === side ? 1 : 0;
-	const cp = side === 'white' ? score.cp : -score.cp;
-	return 1 / (1 + Math.exp(-0.00368208 * cp));
+/**
+ * How good a score looks to a bot, in pawns near equality and flattening as the edge grows: a
+ * dropped piece hurts more in a level game than when far ahead, but never stops mattering the
+ * way it does in expected points, so a bot that is winning still converts. A forced mate beats
+ * any material, a short one more than a long one.
+ */
+export function valueFor(score: Score, side: Color): number {
+	if (score.kind === 'mate') return (score.winner === side ? 1 : -1) * (5 - 0.02 * score.moves);
+	const pawns = (side === 'white' ? score.cp : -score.cp) / 100;
+	return Math.sign(pawns) * Math.log1p(Math.abs(pawns));
 }
 
 interface Candidate {
 	readonly uci: Uci;
-	/** Expected points for the bot as it judges the move. */
-	readonly points: number;
+	/** How good the move looks to the bot, from `valueFor`. */
+	readonly value: number;
 	readonly mates: boolean;
 }
 
@@ -51,6 +56,10 @@ export async function chooseMove(args: ChooseMoveArgs): Promise<BotMove> {
 		return { uci: result.lines[0]?.pv[0] ?? moves[0]!, delayMs: think('think') };
 	}
 
+	const blind = random() < style.missMate;
+	const mateInOne = moves.find((uci) => positionOf(play(fen, uci)).isCheckmate());
+	if (mateInOne && !blind) return { uci: mateInOne, delayMs: think('think') };
+
 	if (random() < style.random) {
 		const uci = moves[Math.floor(random() * moves.length)]!;
 		return { uci, delayMs: think('think') };
@@ -60,7 +69,7 @@ export async function chooseMove(args: ChooseMoveArgs): Promise<BotMove> {
 		random() < style.hope
 			? await hopeCandidates(args.engine, fen, moves, args.signal)
 			: await searchCandidates(args.engine, fen, style, args.signal);
-	const seen = random() < style.missMate ? overlookMates(judged) : judged;
+	const seen = blind ? overlookMates(judged) : judged;
 	const uci = sample(utilities(fen, seen, style), style.temperature, random());
 	return { uci, delayMs: think('think', judged) };
 }
@@ -79,7 +88,7 @@ async function searchCandidates(
 	);
 	return result.lines.map((line) => ({
 		uci: line.pv[0]!,
-		points: pointsFor(line.score, side),
+		value: valueFor(line.score, side),
 		mates: line.score.kind === 'mate' && line.score.winner === side
 	}));
 }
@@ -96,21 +105,25 @@ async function hopeCandidates(
 	signal: AbortSignal | undefined
 ): Promise<Candidate[]> {
 	const side = turnOf(fen);
-	const judged: { uci: Uci; points: number | undefined }[] = [];
+	const judged: { uci: Uci; value: number | undefined }[] = [];
 	for (const uci of moves) {
 		const again = passed(play(fen, uci));
 		if (!again) {
-			judged.push({ uci, points: undefined });
+			judged.push({ uci, value: undefined });
 			continue;
 		}
 		const result = await engine.search(
 			{ fen: again, limit: { kind: 'depth', depth: 1 } },
 			{ signal }
 		);
-		judged.push({ uci, points: pointsFor(result.score, side) });
+		judged.push({ uci, value: valueFor(result.score, side) });
 	}
-	const best = Math.max(0.5, ...judged.map((j) => j.points ?? 0));
-	return judged.map(({ uci, points }) => ({ uci, points: points ?? best, mates: false }));
+	const best = Math.max(...judged.map((j) => j.value ?? -Infinity));
+	return judged.map(({ uci, value }) => ({
+		uci,
+		value: value ?? (Number.isFinite(best) ? best : 0),
+		mates: false
+	}));
 }
 
 /** The position with the same side to move again, or undefined when the move gave check. */
@@ -123,16 +136,16 @@ function passed(fen: Fen): Fen | undefined {
 
 /** A missed mate: mating moves look no better than the best ordinary move. */
 function overlookMates(candidates: readonly Candidate[]): Candidate[] {
-	const ordinary = candidates.filter((c) => !c.mates).map((c) => c.points);
+	const ordinary = candidates.filter((c) => !c.mates).map((c) => c.value);
 	if (!ordinary.length) return [...candidates];
 	const best = Math.max(...ordinary);
-	return candidates.map((c) => (c.mates ? { ...c, points: best } : c));
+	return candidates.map((c) => (c.mates ? { ...c, value: best } : c));
 }
 
-/** Each candidate's appeal: its expected points plus the pull of its kind of move. */
+/** Each candidate's appeal: its value plus the pull of its kind of move. */
 function utilities(fen: Fen, candidates: readonly Candidate[], style: Style) {
 	const pos = positionOf(fen);
-	return candidates.map(({ uci, points }) => {
+	return candidates.map(({ uci, value }) => {
 		const move = moveOf(pos, uci)!;
 		const capture =
 			pos.board.has(move.to) || (pos.board.pawn.has(move.from) && move.to === pos.epSquare);
@@ -142,11 +155,11 @@ function utilities(fen: Fen, candidates: readonly Candidate[], style: Style) {
 			(capture ? style.pull.capture : 0) +
 			(check ? style.pull.check : 0) +
 			(pawn ? style.pull.pawn : 0);
-		return { uci, utility: points + pull };
+		return { uci, utility: value + pull };
 	});
 }
 
-/** Softmax sampling: a move's chance falls by e for every `temperature` points it trails by. */
+/** Softmax sampling: a move's chance falls by e for every `temperature` it trails the best by. */
 function sample(
 	options: readonly { uci: Uci; utility: number }[],
 	temperature: number,
@@ -178,10 +191,10 @@ async function bookMove(args: ChooseMoveArgs, style: Style, book: readonly Uci[]
 	);
 	const rated = result.lines.map((line) => ({
 		uci: line.pv[0]!,
-		points: pointsFor(line.score, side)
+		value: valueFor(line.score, side)
 	}));
-	const best = Math.max(...rated.map((r) => r.points));
-	const repertoire = rated.filter((r) => r.points >= best - style.bookTolerance);
+	const best = Math.max(...rated.map((r) => r.value));
+	const repertoire = rated.filter((r) => r.value >= best - style.bookTolerance);
 	return repertoire[Math.floor(args.random() * repertoire.length)]!.uci;
 }
 
@@ -201,10 +214,10 @@ function thinkTime(
 	const ms = (() => {
 		if (pace === 'forced') return 250 + 250 * r;
 		if (pace === 'book') return 350 + 0.3 * style.paceMs * r;
-		const points = candidates.map((c) => c.points).sort((a, b) => b - a);
-		const [best = 0.5, second = 0] = points;
-		if (best - second > 0.2) return 0.35 * style.paceMs * (0.7 + 0.6 * r);
-		const close = points.filter((p) => p >= best - 0.03).length;
+		const values = candidates.map((c) => c.value).sort((a, b) => b - a);
+		const [best = 0, second = -Infinity] = values;
+		if (best - second > 1) return 0.35 * style.paceMs * (0.7 + 0.6 * r);
+		const close = values.filter((v) => v >= best - 0.15).length;
 		return style.paceMs * (0.6 + 0.8 * r) * (1 + 0.1 * Math.min(close, 5));
 	})();
 	const hurried =
