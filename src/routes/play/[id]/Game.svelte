@@ -732,6 +732,11 @@
 		width: var(--size);
 	}
 
+	.phone .eval {
+		flex: none;
+		height: var(--size);
+	}
+
 	.strip {
 		border-block: 1px solid var(--border);
 		background: var(--surface);
