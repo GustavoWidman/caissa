@@ -1,17 +1,13 @@
 import type { Color, SquareName } from '#lib/chess/types.ts';
 
-/** Arrow sizes in squares. */
 const SHAFT_WIDTH = 0.2;
 const HEAD_WIDTH = 0.5;
 const HEAD_LENGTH = 0.38;
-/** The tail starts off the origin's centre, clear of the piece standing there. */
 const TAIL_OFFSET = 0.4;
-/** The tip stops just short of the target's centre. */
 const TIP_INSET = 0.08;
 
 type Point = readonly [number, number];
 
-/** A square's centre in the board's 8×8 viewBox as the viewer sees it, a8 top-left for White. */
 function centre(square: SquareName, orientation: Color): Point {
 	const file = square.charCodeAt(0) - 97;
 	const rank = Number(square[1]) - 1;
@@ -27,13 +23,8 @@ function unit(from: Point, to: Point): Point {
 	return [dx / length, dy / length];
 }
 
-/** The left-hand normal of a direction. */
 const normal = ([x, y]: Point): Point => [-y, x];
 
-/**
- * The spine an arrow follows: straight, or for a knight-shaped pair an L that runs the
- * two-square leg first and turns into the one-square leg.
- */
 function spine(a: Point, b: Point): Point[] {
 	const dx = Math.abs(b[0] - a[0]);
 	const dy = Math.abs(b[1] - a[1]);
