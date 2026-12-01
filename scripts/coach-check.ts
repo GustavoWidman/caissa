@@ -33,7 +33,6 @@ if (!import.meta.resolve('svelte/reactivity').includes('client')) {
 	console.error('Run with `bun --conditions=browser`, so Svelte loads its browser runtime.');
 	process.exit(2);
 }
-/** The part of Bun's runtime this script uses; the project carries no Bun types. */
 declare const Bun: {
 	plugin(plugin: {
 		name: string;
@@ -59,15 +58,10 @@ Bun.plugin({
 const { GameSession, ANALYSIS_DEPTH } = await import('#lib/game/session.svelte.ts');
 
 interface Game {
-	/** The colour the human plays; the bot plays the other. */
 	readonly human: Color;
 	readonly moves: string;
 }
 
-/**
- * The first three hold a dropped b2 pawn, an early Nc3 and Bc4, and a pawn taken next to a
- * pinned knight. The rest are games of the 1400-rated bot against the 1000-rated one.
- */
 const GAMES: Readonly<Record<string, Game>> = {
 	italian: {
 		human: 'white',
@@ -106,7 +100,6 @@ const GAMES: Readonly<Record<string, Game>> = {
 	}
 };
 
-/** Classes a pause may rest on, and the classes the coach must pause for. */
 const WORTH_A_PAUSE: ReadonlySet<MoveClass> = new Set(['mistake', 'blunder', 'miss']);
 const NEEDS_A_PAUSE: ReadonlySet<MoveClass> = new Set(['blunder', 'miss']);
 const CLASSES: readonly MoveClass[] = [
@@ -151,7 +144,6 @@ const linesText = (fen: Fen, lines: readonly EngineLine[]) =>
 const evalText = (e: Evaluation | undefined) =>
 	e ? `d${e.depth} ${scoreText(e.score)} [${linesText(e.fen, e.lines)}]` : 'none';
 
-/** One search the session's analysis engine ran: what it asked for and what it got. */
 interface SearchLog {
 	readonly fen: Fen;
 	readonly depth: number;
@@ -159,11 +151,6 @@ interface SearchLog {
 	readonly aborted: boolean;
 }
 
-/**
- * The engine handed to the session. Searches to the analysis depth or deeper are the analysis
- * loop's and go to Stockfish, logged; every other search is the bot's and answers with the
- * scripted move.
- */
 function routedEngine(reply: (fen: Fen) => Uci, log: SearchLog[]): Engine {
 	let real: Promise<Engine> | undefined;
 	return {
@@ -221,12 +208,10 @@ const judge = (
 		previous: moves[i - 1]
 	});
 
-/** Plays the game in a session; returns, per human move index, the verdict and its inputs. */
 async function playLive({ human, moves }: { human: Color; moves: readonly Uci[] }, id: string) {
 	const fens = replay(START_FEN, moves);
 	const byFen = new Map(fens.map((fen, i) => [fen, moves[i]] as const));
 	const log: SearchLog[] = [];
-	// Past the end of the script the bot's move no longer matters.
 	const reply = (fen: Fen) => byFen.get(fen) ?? legalMoves(fen)[0]!;
 	const bot = { kind: 'bot', botId: 'bram' as BotId, name: 'Bram', rating: 1000 } as const;
 	const you = { kind: 'human', name: 'You' } as const;
@@ -251,7 +236,6 @@ async function playLive({ human, moves }: { human: Color; moves: readonly Uci[] 
 		save: () => undefined,
 		startEngine: async () => routedEngine(reply, log),
 		book: async () => book,
-		// Above every chance of a random, hopeful or mate-blind bot move: it plays the reply.
 		random: () => 0.5,
 		sound: () => undefined,
 		live: {
@@ -278,7 +262,6 @@ async function playLive({ human, moves }: { human: Color; moves: readonly Uci[] 
 				session.continue();
 			}
 		}
-		// Let the analysis of the last move settle, as it would while the human thinks.
 		await sleep(THINK_MS);
 	} finally {
 		session.dispose();
@@ -286,7 +269,6 @@ async function playLive({ human, moves }: { human: Color; moves: readonly Uci[] 
 	return { fens, log, paused, judgements: session.judgements, evaluations: session.evaluations };
 }
 
-/** Depth-`REFERENCE_DEPTH` evaluations of `fens`, spread over `jobs` engines. */
 async function referenceEvaluations(fens: readonly Fen[], jobs: number) {
 	const out = new Map<Fen, Evaluation>();
 	const queue = [...new Set(fens)];
