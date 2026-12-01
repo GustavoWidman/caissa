@@ -113,7 +113,7 @@
 	});
 
 	// The card opens a beat after the last move, so the move and the bot's line land first.
-	let sawEnd = $state(untrack(() => session.phase.kind === 'over'));
+	let sawEnd = untrack(() => session.phase.kind === 'over');
 	$effect(() => {
 		if (!over || sawEnd) return;
 		sawEnd = true;
