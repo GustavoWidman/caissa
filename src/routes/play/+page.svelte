@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { BOTS, botById, type BotId } from '#lib/bots/roster.ts';
 	import type { Color } from '#lib/chess/types.ts';
 	import {
@@ -21,9 +22,11 @@
 	const last = lastChoice();
 	const FRIEND = 'friend';
 
-	let opponent = $state<string>(
-		last.bot === null ? FRIEND : (botById((last.bot ?? '') as BotId)?.id ?? BOTS[0]!.id)
-	);
+	/** `?opponent=friend` or `?opponent=<bot id>` preselects; otherwise the last choice. */
+	const asked = page.url.searchParams.get('opponent');
+	const remembered = last.bot === null ? FRIEND : last.bot;
+	const wanted = asked ?? remembered ?? '';
+	let opponent = $state<string>(wanted === FRIEND ? FRIEND : (botById(wanted)?.id ?? BOTS[0]!.id));
 	let color = $state<SetupChoice['color']>(last.color ?? 'white');
 	let time = $state(TIME_CONTROLS.some((t) => t.id === last.time) ? last.time! : 'none');
 	let assists = $state<Assists>(settings.current.assists);
