@@ -17,7 +17,6 @@ describe('expected points', () => {
 	});
 });
 
-/** The White centipawns at which White's expected score is `points`. */
 const cpFor = (points: number) => Math.log(points / (1 - points)) / 0.00368208;
 
 describe('classes by expected-points loss', () => {

@@ -5,9 +5,8 @@ import type { Fen, Uci } from '#lib/chess/types.ts';
 import type { JudgeArgs, MoveClass, MoveJudgement } from './index.ts';
 import { pointsFor } from './points.ts';
 
-/** Expected points given up against the best move, below which each class applies. */
 const LOSS_CLASSES: readonly (readonly [MoveClass, number])[] = [
-	['best', 0.005], // the engine's move, or level with it within search noise
+	['best', 0.005],
 	['excellent', 0.02],
 	['good', 0.05],
 	['inaccuracy', 0.1],
@@ -15,16 +14,10 @@ const LOSS_CLASSES: readonly (readonly [MoveClass, number])[] = [
 	['blunder', Infinity]
 ];
 
-/** How much worse the second-best move must be for the best one to be great. */
 const GREAT_GAP = 0.1;
-/**
- * Brilliant: at least this much material given up, no other move already scoring `WINNING`,
- * and at least `BRILLIANT_AFTER` once it is played.
- */
 const SACRIFICE = 2;
 const WINNING = 0.85;
 const BRILLIANT_AFTER = 0.5;
-/** Miss: the best line was this good for the mover, and the move did not leave them lost. */
 const PUNISHING = 0.7;
 const LOST = 0.3;
 
@@ -43,7 +36,6 @@ export function judgeMove(args: JudgeArgs): MoveJudgement {
 	if (args.book) return judged('book');
 	const byLoss = LOSS_CLASSES.find(([, below]) => loss < below)![0];
 	const others = before.lines.filter((line) => line.pv[0] !== uci);
-	// Mates among the other lines usually run through the same idea, so they do not count.
 	const winningAnyway = others.some(
 		(line) => line.score.kind === 'cp' && pointsFor(line.score, mover) >= WINNING
 	);
@@ -68,10 +60,6 @@ export function judgeMove(args: JudgeArgs): MoveJudgement {
 	return judged(byLoss);
 }
 
-/**
- * A capture anyone would find: taking the piece the opponent just moved, taking a free piece,
- * or, when the last move is unknown, winning back about as much as the mover is behind.
- */
 function isObviousCapture(fen: Fen, uci: Uci, previous: Uci | undefined): boolean {
 	const pos = positionOf(fen);
 	const move = moveOf(pos, uci)!;

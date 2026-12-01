@@ -37,12 +37,10 @@ export function gameAccuracy(
 	if (!own.length) return 0;
 	const weight = own.reduce((sum, ply) => sum + ply.weight, 0);
 	const weighted = own.reduce((sum, ply) => sum + ply.accuracy * ply.weight, 0) / weight;
-	// A floor of 1 keeps a single zero from erasing the harmonic mean.
 	const harmonic = own.length / own.reduce((sum, ply) => sum + 1 / Math.max(1, ply.accuracy), 0);
 	return (weighted + harmonic) / 2;
 }
 
-/** Game accuracy against the rating it suggests: a rough estimate, not a measured fit. */
 const PERFORMANCE: readonly (readonly [number, number])[] = [
 	[0, 100],
 	[40, 400],
