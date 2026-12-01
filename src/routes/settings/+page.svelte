@@ -143,191 +143,207 @@
 			</Button>
 		</aside>
 
-		<div class="sections">
-			<section class="card">
-				<h2>Appearance</h2>
-				<div class="row">
-					<span class="row-label">Theme</span>
-					<div class="row-control">
-						<Segmented
-							label="Theme"
-							options={THEME_OPTIONS}
-							value={s.theme}
-							onchange={(theme) => set({ theme })}
-						/>
+		<div class="groups">
+			<section aria-labelledby="appearance">
+				<h2 id="appearance">Appearance</h2>
+				<div class="group">
+					<div class="row">
+						<span>Theme</span>
+						<div class="control">
+							<Segmented
+								label="Theme"
+								options={THEME_OPTIONS}
+								value={s.theme}
+								onchange={(theme) => set({ theme })}
+							/>
+						</div>
 					</div>
-				</div>
 
-				<div class="field">
-					<span class="row-label">Board</span>
-					<div class="swatches" role="radiogroup" aria-label="Board">
-						{#each Object.entries(BOARD_THEMES) as [id, theme] (id)}
-							<button
-								type="button"
-								class="swatch"
-								role="radio"
-								aria-checked={s.board === id}
-								onclick={() => set({ board: id as BoardThemeId })}
-							>
-								<span
-									class="checker"
-									style:--light={theme.light}
-									style:--dark={theme.dark}
-									aria-hidden="true"
-								></span>
-								<span>{theme.name}</span>
-							</button>
-						{/each}
+					<div class="picker">
+						<span id="board-label">Board</span>
+						<div class="swatches" role="radiogroup" aria-labelledby="board-label">
+							{#each Object.entries(BOARD_THEMES) as [id, theme] (id)}
+								<button
+									type="button"
+									class="swatch"
+									role="radio"
+									aria-checked={s.board === id}
+									onclick={() => set({ board: id as BoardThemeId })}
+								>
+									<svg class="checker" viewBox="0 0 2 2" aria-hidden="true">
+										<rect width="2" height="2" fill={theme.light} />
+										<path d="M1 0h1v1H1zM0 1h1v1H0z" fill={theme.dark} />
+									</svg>
+									<span>{theme.name}</span>
+								</button>
+							{/each}
+						</div>
 					</div>
-				</div>
 
-				<div class="field">
-					<span class="row-label">Pieces</span>
-					<div class="swatches pieces" role="radiogroup" aria-label="Pieces">
-						{#each Object.entries(PIECE_SETS) as [id, set] (id)}
-							<button
-								type="button"
-								class="swatch"
-								role="radio"
-								aria-checked={s.pieces === id}
-								onclick={() => settings.update({ pieces: id as PieceSetId })}
-							>
-								<span class="piece-pair" aria-hidden="true">
-									<img src={pieceUrl(id as PieceSetId, 'white', 'knight')} alt="" />
-									<img src={pieceUrl(id as PieceSetId, 'black', 'queen')} alt="" />
-								</span>
-								<span>{set.name}</span>
-							</button>
-						{/each}
+					<div class="picker">
+						<span id="pieces-label">Pieces</span>
+						<div class="swatches" role="radiogroup" aria-labelledby="pieces-label">
+							{#each Object.entries(PIECE_SETS) as [id, set] (id)}
+								<button
+									type="button"
+									class="swatch"
+									role="radio"
+									aria-checked={s.pieces === id}
+									onclick={() => settings.update({ pieces: id as PieceSetId })}
+								>
+									<span class="piece-pair" aria-hidden="true">
+										<img src={pieceUrl(id as PieceSetId, 'white', 'knight')} alt="" />
+										<img src={pieceUrl(id as PieceSetId, 'black', 'queen')} alt="" />
+									</span>
+									<span>{set.name}</span>
+								</button>
+							{/each}
+						</div>
 					</div>
-				</div>
 
-				<Toggle
-					label="Coordinates"
-					checked={s.coordinates}
-					onchange={(coordinates) => set({ coordinates })}
-				/>
-			</section>
-
-			<section class="card">
-				<h2>Moves</h2>
-				<Toggle
-					label="Show legal moves"
-					checked={s.showLegalMoves}
-					onchange={(showLegalMoves) => set({ showLegalMoves })}
-				/>
-				<Toggle
-					label="Highlight last move"
-					checked={s.highlightLastMove}
-					onchange={(highlightLastMove) => set({ highlightLastMove })}
-				/>
-				<Toggle
-					label="Premoves"
-					description="Queue a move during the opponent's turn."
-					checked={s.premoves}
-					onchange={(premoves) => set({ premoves })}
-				/>
-				<Toggle
-					label="Always promote to a queen"
-					checked={s.autoQueen}
-					onchange={(autoQueen) => set({ autoQueen })}
-				/>
-				<Toggle
-					label="Confirm before resigning"
-					checked={s.confirmResign}
-					onchange={(confirmResign) => set({ confirmResign })}
-				/>
-				<div class="row">
-					<span class="row-label">Animation</span>
-					<div class="row-control">
-						<Segmented
-							label="Animation"
-							options={ANIMATION_OPTIONS}
-							value={s.animation}
-							onchange={(animation) => set({ animation })}
-						/>
-					</div>
-				</div>
-			</section>
-
-			<section class="card">
-				<h2>Sound</h2>
-				<Toggle
-					label="Sounds"
-					checked={s.sound.enabled}
-					onchange={(enabled) => set({ sound: { ...s.sound, enabled } })}
-				/>
-				<label class="row" class:muted={!s.sound.enabled}>
-					<span class="row-label">Volume</span>
-					<input
-						class="slider"
-						type="range"
-						min="0"
-						max="1"
-						step="0.05"
-						value={s.sound.volume}
-						disabled={!s.sound.enabled}
-						style:--fill="{s.sound.volume * 100}%"
-						oninput={(e) => set({ sound: { ...s.sound, volume: Number(e.currentTarget.value) } })}
-						onchange={() => playSound('move')}
-					/>
-				</label>
-			</section>
-
-			<section class="card">
-				<h2>Assists in new games</h2>
-				{#each ASSIST_KEYS as key (key)}
 					<Toggle
-						label={ASSIST_LABELS[key]}
-						checked={s.assists[key]}
-						onchange={(on) => set({ assists: { ...s.assists, [key]: on } })}
+						label="Coordinates"
+						checked={s.coordinates}
+						onchange={(coordinates) => set({ coordinates })}
 					/>
-				{/each}
+				</div>
 			</section>
 
-			<section class="card">
-				<h2>Profile</h2>
-				<label class="row">
-					<span class="row-label">Your name</span>
-					<input
-						class="text-input"
-						type="text"
-						maxlength="24"
-						autocomplete="nickname"
-						value={s.playerName}
-						onchange={(e) => set({ playerName: e.currentTarget.value.trim() || 'You' })}
+			<section aria-labelledby="moves">
+				<h2 id="moves">Moves</h2>
+				<div class="group">
+					<Toggle
+						label="Show legal moves"
+						checked={s.showLegalMoves}
+						onchange={(showLegalMoves) => set({ showLegalMoves })}
 					/>
-				</label>
+					<Toggle
+						label="Highlight last move"
+						checked={s.highlightLastMove}
+						onchange={(highlightLastMove) => set({ highlightLastMove })}
+					/>
+					<Toggle
+						label="Premoves"
+						description="Queue a move during the opponent's turn."
+						checked={s.premoves}
+						onchange={(premoves) => set({ premoves })}
+					/>
+					<Toggle
+						label="Always promote to a queen"
+						checked={s.autoQueen}
+						onchange={(autoQueen) => set({ autoQueen })}
+					/>
+					<Toggle
+						label="Confirm before resigning"
+						checked={s.confirmResign}
+						onchange={(confirmResign) => set({ confirmResign })}
+					/>
+					<div class="row">
+						<span>Animation</span>
+						<div class="control">
+							<Segmented
+								label="Animation"
+								options={ANIMATION_OPTIONS}
+								value={s.animation}
+								onchange={(animation) => set({ animation })}
+							/>
+						</div>
+					</div>
+				</div>
 			</section>
 
-			<section class="card">
-				<h2>Data</h2>
-				<p class="note">Games and settings stay on this device.</p>
+			<section aria-labelledby="sound">
+				<h2 id="sound">Sound</h2>
+				<div class="group">
+					<Toggle
+						label="Sounds"
+						checked={s.sound.enabled}
+						onchange={(enabled) => set({ sound: { ...s.sound, enabled } })}
+					/>
+					<label class="row" class:muted={!s.sound.enabled}>
+						<span>Volume</span>
+						<input
+							class="slider"
+							type="range"
+							min="0"
+							max="1"
+							step="0.05"
+							value={s.sound.volume}
+							disabled={!s.sound.enabled}
+							style:--fill="{s.sound.volume * 100}%"
+							oninput={(e) => set({ sound: { ...s.sound, volume: Number(e.currentTarget.value) } })}
+							onchange={() => playSound('move')}
+						/>
+					</label>
+				</div>
+			</section>
+
+			<section aria-labelledby="assists">
+				<h2 id="assists">Assists in new games</h2>
+				<div class="group">
+					{#each ASSIST_KEYS as key (key)}
+						<Toggle
+							label={ASSIST_LABELS[key]}
+							checked={s.assists[key]}
+							onchange={(on) => set({ assists: { ...s.assists, [key]: on } })}
+						/>
+					{/each}
+				</div>
+			</section>
+
+			<section aria-labelledby="profile">
+				<h2 id="profile">Profile</h2>
+				<div class="group">
+					<label class="row">
+						<span>Your name</span>
+						<input
+							class="text-input"
+							type="text"
+							maxlength="24"
+							autocomplete="nickname"
+							value={s.playerName}
+							onchange={(e) => set({ playerName: e.currentTarget.value.trim() || 'You' })}
+						/>
+					</label>
+				</div>
+			</section>
+
+			<section aria-labelledby="data">
+				<h2 id="data">Data</h2>
+				<div class="group">
+					<div class="row">
+						<span class="text">
+							<span>Games and settings</span>
+							<span class="description">Kept on this device only.</span>
+						</span>
+						<div class="buttons">
+							<Button size="sm" onclick={exportData} disabled={!store}>Export</Button>
+							<Button size="sm" onclick={() => fileInput.click()} disabled={!store}>Import</Button>
+							<input
+								bind:this={fileInput}
+								type="file"
+								accept="application/json,.json"
+								hidden
+								onchange={(e) => importData(e.currentTarget.files?.[0])}
+							/>
+						</div>
+					</div>
+					<div class="row">
+						<span>Erase all data</span>
+						<Button
+							size="sm"
+							variant="danger"
+							onclick={() => (confirmErase = true)}
+							disabled={!store}
+						>
+							Erase
+						</Button>
+					</div>
+				</div>
 				{#if storeChecked && !store}
 					<p class="note warn">This browser blocks storage, so nothing is saved.</p>
 				{/if}
-				<div class="actions">
-					<Button icon="download" onclick={exportData} disabled={!store}>Export</Button>
-					<Button icon="upload" onclick={() => fileInput.click()} disabled={!store}>Import</Button>
-					<input
-						bind:this={fileInput}
-						type="file"
-						accept="application/json,.json"
-						hidden
-						onchange={(e) => importData(e.currentTarget.files?.[0])}
-					/>
-				</div>
-				<div class="danger-zone">
-					<Button
-						variant="danger"
-						icon="trash"
-						onclick={() => (confirmErase = true)}
-						disabled={!store}
-					>
-						Erase all data
-					</Button>
-				</div>
-				{#if status}<p class="status" role="status">{status}</p>{/if}
+				{#if status}<p class="note" role="status">{status}</p>{/if}
 			</section>
 		</div>
 	</div>
@@ -345,14 +361,15 @@
 
 <style>
 	.layout {
-		display: grid;
-		gap: var(--space-5);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-6);
 	}
 
 	.preview {
 		display: flex;
 		flex-direction: column;
-		align-items: center;
+		align-items: flex-start;
 		gap: var(--space-2);
 	}
 
@@ -360,124 +377,158 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-2);
-		width: min(100%, 26rem);
+		width: 100%;
 	}
 
 	.preview-board.with-eval {
 		grid-template-columns: auto minmax(0, 1fr);
 	}
 
-	.sections {
+	.groups {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-4);
+		gap: var(--space-6);
 		min-width: 0;
 	}
 
 	section {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-1);
-		padding: var(--space-4) var(--space-5);
+		gap: var(--space-2);
+		min-width: 0;
 	}
 
-	section h2 {
-		margin-bottom: var(--space-2);
+	h2 {
+		padding-left: var(--space-4);
+		font-size: var(--text-sm);
+		color: var(--text-muted);
+	}
+
+	/* One panel per group, rows split by hairlines inset to the text. */
+	.group {
+		display: flex;
+		flex-direction: column;
+		padding: 0 var(--space-4);
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+		min-width: 0;
+	}
+
+	.group > :global(* + *) {
+		border-top: 1px solid var(--border);
 	}
 
 	.row {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2) var(--space-4);
-		min-height: 2.75rem;
+		gap: var(--space-4);
+		min-height: 3rem;
+		padding: var(--space-2) 0;
 	}
 
-	.row-label {
-		font-weight: 600;
-	}
-
-	.row-control {
-		flex: 1 0 15rem;
-		max-width: 22rem;
+	.control {
+		flex: 0 1 16rem;
 		min-width: 0;
+	}
+
+	.text {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	.description {
+		color: var(--text-faint);
+		font-size: var(--text-sm);
+	}
+
+	.buttons {
+		display: flex;
+		gap: var(--space-2);
 	}
 
 	.muted {
 		opacity: 0.5;
 	}
 
-	.field {
+	.picker {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
-		padding: var(--space-2) 0;
+		padding: var(--space-3) 0;
+		min-width: 0;
 	}
 
+	/* One row that scrolls sideways inside the panel, so a set never wraps into orphans. */
 	.swatches {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+		display: flex;
 		gap: var(--space-2);
+		margin: 0 calc(-1 * var(--space-4));
+		padding: 2px var(--space-4);
+		overflow-x: auto;
+		overscroll-behavior-x: contain;
+		scroll-padding-inline: var(--space-4);
+		scrollbar-width: none;
+	}
+
+	.swatches::-webkit-scrollbar {
+		display: none;
 	}
 
 	.swatch {
+		flex: none;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		gap: var(--space-1);
-		padding: var(--space-2);
+		width: 4.5rem;
+		padding: var(--space-2) 0 var(--space-1);
 		border: 0;
 		border-radius: var(--radius-md);
 		background: var(--surface-2);
-		box-shadow: inset 0 0 0 1px var(--border);
 		font-size: var(--text-xs);
 		font-weight: 600;
 		color: var(--text-muted);
 		transition:
-			box-shadow var(--dur-fast),
-			color var(--dur-fast),
-			scale var(--dur-fast) var(--ease);
+			background-color var(--dur-fast) var(--ease),
+			color var(--dur-fast) var(--ease);
 	}
 
 	.swatch:hover {
+		background: var(--surface-3);
 		color: var(--text);
 	}
 
-	.swatch:active {
-		scale: 0.96;
-	}
-
 	.swatch[aria-checked='true'] {
-		box-shadow: inset 0 0 0 2px var(--primary);
+		background: var(--surface-3);
+		box-shadow: 0 0 0 2px var(--text);
 		color: var(--text);
 	}
 
 	.checker {
-		width: 3rem;
-		height: 3rem;
+		width: 2.25rem;
+		height: 2.25rem;
 		border-radius: var(--radius-sm);
-		background: repeating-conic-gradient(var(--dark) 0 25%, var(--light) 0 50%) 0 0 / 50% 50%;
 	}
 
 	.piece-pair {
 		display: flex;
-		height: 3rem;
+		height: 2.25rem;
 		align-items: center;
 	}
 
 	.piece-pair img {
-		width: 2.25rem;
-		height: 2.25rem;
+		width: 1.875rem;
+		height: 1.875rem;
 	}
 
 	.piece-pair img + img {
-		margin-left: -0.75rem;
+		margin-left: -0.625rem;
 	}
 
 	.slider {
-		flex: 1 0 12rem;
-		max-width: 22rem;
+		flex: 0 1 16rem;
 		min-width: 0;
 		height: 1.5rem;
 		appearance: none;
@@ -487,43 +538,50 @@
 	}
 
 	.slider::-webkit-slider-runnable-track {
-		height: 6px;
-		border-radius: 3px;
-		background: linear-gradient(to right, var(--primary) var(--fill), var(--surface-3) var(--fill));
+		height: 4px;
+		border-radius: 2px;
+		background: var(--volume-track);
 	}
 
 	.slider::-webkit-slider-thumb {
 		-webkit-appearance: none;
-		width: 1.25rem;
-		height: 1.25rem;
-		margin-top: calc(3px - 0.625rem);
+		width: 1rem;
+		height: 1rem;
+		margin-top: calc(2px - 0.5rem);
 		border-radius: 50%;
-		background: #fff;
-		box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+		background: var(--thumb);
+		box-shadow: 0 0 0 1px var(--border-strong);
 	}
 
 	.slider::-moz-range-track {
-		height: 6px;
-		border-radius: 3px;
-		background: var(--surface-3);
+		height: 4px;
+		border-radius: 2px;
+		background: var(--track);
 	}
 
 	.slider::-moz-range-progress {
-		height: 6px;
-		border-radius: 3px;
+		height: 4px;
+		border-radius: 2px;
 		background: var(--primary);
 	}
 
+	.slider::-moz-range-thumb {
+		width: 1rem;
+		height: 1rem;
+		border: 0;
+		border-radius: 50%;
+		background: var(--thumb);
+		box-shadow: 0 0 0 1px var(--border-strong);
+	}
+
 	.text-input {
-		flex: 1 0 12rem;
-		max-width: 22rem;
+		flex: 0 1 16rem;
 		min-width: 0;
-		height: 2.5rem;
+		height: 2.25rem;
 		padding: 0 var(--space-3);
 		border: 0;
-		border-radius: var(--radius-md);
-		background: var(--surface-2);
-		box-shadow: inset 0 0 0 1px var(--border-strong);
+		border-radius: var(--radius-sm);
+		background: var(--surface-3);
 		font-size: var(--text-md);
 	}
 
@@ -533,7 +591,8 @@
 	}
 
 	.note {
-		color: var(--text-muted);
+		padding-left: var(--space-4);
+		color: var(--text-faint);
 		font-size: var(--text-sm);
 	}
 
@@ -541,39 +600,22 @@
 		color: var(--warning);
 	}
 
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-		margin-top: var(--space-3);
-	}
-
-	.danger-zone {
-		margin-top: var(--space-4);
-		padding-top: var(--space-4);
-		border-top: 1px solid var(--border);
-	}
-
-	.status {
-		margin-top: var(--space-3);
-		color: var(--text-muted);
-		font-size: var(--text-sm);
-	}
-
 	@media (min-width: 960px) {
 		.layout {
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-			align-items: start;
+			flex-direction: row-reverse;
+			justify-content: flex-end;
+			align-items: flex-start;
 			gap: var(--space-8);
 		}
 
-		.preview {
-			position: sticky;
-			top: var(--space-8);
+		.groups {
+			flex: 0 1 40rem;
 		}
 
-		.preview-board {
-			width: 100%;
+		.preview {
+			flex: 0 0 22rem;
+			position: sticky;
+			top: var(--space-6);
 		}
 	}
 </style>
