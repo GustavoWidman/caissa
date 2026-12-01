@@ -148,6 +148,12 @@ function shownPieces(page: Page): Promise<Record<string, string>> {
 	});
 }
 
+/** Drags a premove and waits for the board to tint `tinted` squares in all. */
+async function premove(page: Page, uci: string, tinted: number) {
+	await drag(page, uci);
+	await expect(page.locator('square.premove:visible')).toHaveCount(tinted);
+}
+
 test.describe('premoves', () => {
 	test.use({ serviceWorkers: 'block' });
 
@@ -156,9 +162,8 @@ test.describe('premoves', () => {
 		await startAgainst(page, 'Pip');
 		await drag(page, 'e2e4');
 		await expect(page.locator('.move-list button.move')).toHaveCount(1);
-		await drag(page, 'g1f3');
-		await drag(page, 'b1c3');
-		await expect(page.locator('square.premove:visible')).toHaveCount(4);
+		await premove(page, 'g1f3', 2);
+		await premove(page, 'b1c3', 4);
 		const shown = await shownPieces(page);
 		expect(shown.f3).toMatch(/white knight/);
 		expect(shown.c3).toMatch(/white knight/);
@@ -176,9 +181,8 @@ test.describe('premoves', () => {
 		await startAgainst(page, 'Pip');
 		await drag(page, 'e2e4');
 		await expect(page.locator('.move-list button.move')).toHaveCount(1);
-		await drag(page, 'd2d4');
-		await drag(page, 'b1c3');
-		await expect(page.locator('square.premove:visible')).toHaveCount(4);
+		await premove(page, 'd2d4', 2);
+		await premove(page, 'b1c3', 4);
 		const at = await point(page, 'h4');
 		await page.mouse.click(at.x, at.y, { button: 'right' });
 		await expect(page.locator('square.premove:visible')).toHaveCount(0);
