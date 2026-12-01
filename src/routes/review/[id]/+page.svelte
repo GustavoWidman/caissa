@@ -112,23 +112,30 @@
 		if (retry.kind !== 'off') {
 			const before = fens[retry.ply - 1]!;
 			const best = bestOf(retry.ply);
-			if (retry.kind === 'trying') return { fen: before, lastMove: null, shapes: [] };
+			if (retry.kind === 'trying')
+				return { fen: before, lastMove: null, moveClass: null, shapes: [] };
 			if (retry.kind === 'shown' && best)
-				return { fen: play(before, best), lastMove: squares(best), shapes: [arrow(best, 'best')] };
+				return {
+					fen: play(before, best),
+					lastMove: squares(best),
+					moveClass: null,
+					shapes: [arrow(best, 'best')]
+				};
 			const uci = retry.kind === 'shown' ? game!.moves[retry.ply - 1]! : retry.uci;
-			const shapes =
-				retry.kind === 'judged' ? [annotationShape(squares(uci)[1], retry.judgement.class)] : [];
-			return { fen: play(before, uci), lastMove: squares(uci), shapes };
+			const moveClass = retry.kind === 'judged' ? retry.judgement.class : null;
+			const shapes = moveClass ? [annotationShape(squares(uci)[1], moveClass, orientation)] : [];
+			return { fen: play(before, uci), lastMove: squares(uci), moveClass, shapes };
 		}
 		const fen = fens[ply] ?? fens[0]!;
-		if (!current) return { fen, lastMove: null, shapes: [] };
-		const shapes: DrawShape[] = [annotationShape(squares(current.uci)[1], current.judgement.class)];
+		if (!current) return { fen, lastMove: null, moveClass: null, shapes: [] };
+		const moveClass = current.judgement.class;
+		const shapes: DrawShape[] = [annotationShape(squares(current.uci)[1], moveClass, orientation)];
 		const best = current.judgement.best?.pv[0];
 		if (best && best !== current.uci && !ON_TARGET.has(current.judgement.class))
 			shapes.push(arrow(best, 'best'));
 		for (const shape of coachShapes(current.note.shapes))
 			if (!shapes.some((s) => s.orig === shape.orig && s.dest === shape.dest)) shapes.push(shape);
-		return { fen, lastMove: squares(current.uci), shapes };
+		return { fen, lastMove: squares(current.uci), moveClass, shapes };
 	});
 
 	const score = $derived(session.evals[retry.kind === 'off' ? ply : retry.ply - 1]?.score ?? null);
@@ -316,6 +323,7 @@
 						{orientation}
 						movable={retry.kind === 'trying' ? student : null}
 						lastMove={view.lastMove}
+						lastMoveClass={view.moveClass}
 						shapes={view.shapes}
 						onmove={tryMove}
 					/>

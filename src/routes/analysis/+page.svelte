@@ -224,14 +224,14 @@
 		new Set((['undefended', 'pinned', 'checkable', 'trapped'] as const).filter((k) => aids[k]))
 	);
 	const marks = $derived(findMarks(node.fen, kinds));
+	const moveClass = $derived(node.move ? (classOf(node) ?? null) : null);
 	const shapes = $derived.by((): DrawShape[] => {
 		const out = marksToShapes(marks);
 		const best = engineOn ? evaluation?.lines[0]?.pv[0] : undefined;
 		if (best)
 			out.push({ orig: best.slice(0, 2) as Key, dest: best.slice(2, 4) as Key, brush: 'best' });
-		const moveClass = classOf(node);
 		if (moveClass && node.move)
-			out.push(annotationShape(node.move.uci.slice(2, 4) as SquareName, moveClass));
+			out.push(annotationShape(node.move.uci.slice(2, 4) as SquareName, moveClass, orientation));
 		return out;
 	});
 
@@ -268,6 +268,7 @@
 				{orientation}
 				movable="both"
 				{lastMove}
+				lastMoveClass={moveClass}
 				{shapes}
 				squareClasses={marksToSquareClasses(marks)}
 				{drawMode}
