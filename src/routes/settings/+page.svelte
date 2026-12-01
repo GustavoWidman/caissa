@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import Board from '#lib/board/Board.svelte';
 	import { marksToShapes } from '#lib/board/overlays.ts';
+	import { keyName } from '#lib/board/drawing.ts';
 	import { BOARD_THEMES, PIECE_SETS, pieceUrl } from '#lib/board/themes.ts';
 	import { findMarks, type OverlayKind } from '#lib/chess/overlays.ts';
 	import { play } from '#lib/chess/position.ts';
@@ -66,6 +67,14 @@
 		{ value: 'fast', label: 'Fast' },
 		{ value: 'normal', label: 'Normal' },
 		{ value: 'slow', label: 'Slow' }
+	] as const;
+
+	const DRAW_KEY_OPTIONS = [
+		...(['alt', 'ctrl', 'shift', 'meta'] as const).map((value) => ({
+			value,
+			label: keyName(value)
+		})),
+		{ value: 'off', label: 'Off' }
 	] as const;
 
 	const THEME_OPTIONS = [
@@ -226,6 +235,21 @@
 						checked={s.confirmResign}
 						onchange={(confirmResign) => set({ confirmResign })}
 					/>
+					<div class="row stacked">
+						<span class="text">
+							<span>Draw with left click while holding</span>
+							<span class="description">
+								On a right-drag the key picks a colour instead: Shift or Ctrl red, {keyName('alt')} or
+								{keyName('meta')} blue.
+							</span>
+						</span>
+						<Segmented
+							label="Draw with left click while holding"
+							options={DRAW_KEY_OPTIONS}
+							value={s.drawKey}
+							onchange={(drawKey) => set({ drawKey })}
+						/>
+					</div>
 					<div class="row">
 						<span>Animation</span>
 						<div class="control">
@@ -417,6 +441,15 @@
 
 	.row > span {
 		white-space: nowrap;
+	}
+
+	.stacked {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	.stacked > span {
+		white-space: normal;
 	}
 
 	.control {
