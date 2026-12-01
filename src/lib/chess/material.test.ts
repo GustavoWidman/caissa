@@ -34,6 +34,16 @@ describe('static exchange evaluation', () => {
 		const b = board('8/8/8/4k3/3p4/2N5/1B6/4K3 w - - 0 1');
 		expect(see(b, { from: sq('c3'), to: sq('d4') })).toBe(1);
 	});
+
+	it('does not let a piece pinned to its king recapture', () => {
+		const b = board('4k3/8/5n2/8/1b2P3/2N5/8/4K3 b - - 0 1');
+		expect(see(b, { from: sq('f6'), to: sq('e4') })).toBe(1);
+	});
+
+	it('lets a pinned piece recapture along the line of the pin', () => {
+		const b = board('q3r1k1/8/8/8/4P3/8/4R3/4K3 b - - 0 1');
+		expect(see(b, { from: sq('a8'), to: sq('e4') })).toBe(-3);
+	});
 });
 
 describe('attackers', () => {

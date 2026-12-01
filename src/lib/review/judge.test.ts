@@ -112,6 +112,25 @@ describe('special classes', () => {
 		expect(judged.class).not.toBe('brilliant');
 	});
 
+	describe('a knight takes a pawn that a knight guards', () => {
+		const before = [
+			line(cp(-180), 'f6e4 d1f3 e6d5 c4d5 d8e7 g1e2'),
+			line(cp(-78), 'e8g8 g1f3 d7d6 f1d3')
+		];
+		const after = cp(-184);
+
+		it('is a free pawn when the guard is pinned to its king', () => {
+			const moves = 'd2d4 g8f6 c2c4 e7e6 b1c3 f8b4 d4d5 a7a5 e2e4'.split(' ') as Uci[];
+			const position = replay(START_FEN, moves).at(-1)!;
+			expect(judgeMove(judging(position, 'f6e4', before, after)).class).toBe('best');
+		});
+
+		it('is a sacrifice when the guard is free', () => {
+			const position = fen('rnbqk2r/1pppbppp/4pn2/p2P4/2P1P3/2N5/PP3PPP/R1BQKBNR b KQkq - 0 5');
+			expect(judgeMove(judging(position, 'f6e4', before, after)).class).toBe('brilliant');
+		});
+	});
+
 	describe('a queen sacrifice into smothered mate', () => {
 		const position = fen('5r1k/6pp/7N/3Q4/8/8/1qr2PPP/6K1 w - - 0 1');
 		const after = mate('white', 1);
