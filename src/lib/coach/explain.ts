@@ -1,6 +1,8 @@
 import { opposite } from 'chessops/util';
-import { hangingPieces, materialAlongPv, sacrificeOf } from '#lib/chess/motifs.ts';
+import { PIECE_VALUE } from '#lib/chess/material.ts';
+import { hangingPieces, materialAlongPv, sacrificeOf, type PieceAt } from '#lib/chess/motifs.ts';
 import { play, sanOf, turnOf } from '#lib/chess/position.ts';
+import { captureReason } from '#lib/chess/tactics.ts';
 import type { Color, EngineLine, Evaluation, Fen, Uci } from '#lib/chess/types.ts';
 import type { MoveClass, MoveJudgement } from '#lib/review/index.ts';
 import { pointsFor } from '#lib/review/points.ts';
@@ -231,9 +233,9 @@ function betterMove(move: Move, threat: Threat | undefined): string {
 function instead(move: Move, threat: Threat | undefined): string {
 	if (!move.yours || !move.better) return '';
 	const idea = ideaOf(move.fenBefore, move.better);
-	if (idea.kind !== 'quiet')
-		return `Instead, ${ideaSentence(move.fenBefore, move.better, idea, move.student)}`;
-	return betterMove(move, threat);
+	if (idea.kind === 'quiet') return betterMove(move, threat);
+	const sentence = ideaSentence(move.fenBefore, move.better, idea, move.student);
+	return `Instead, ${/^(You|The) /.test(sentence) ? sentence[0]!.toLowerCase() + sentence.slice(1) : sentence}`;
 }
 
 type Fault = (move: Move) => Explanation | undefined;
@@ -307,9 +309,46 @@ const PLAIN_WIN: ReadonlySet<Idea['kind']> = new Set(['capture', 'material']);
 const allowsWin: Fault = (move) => {
 	const reply = replyLine(move);
 	if (!reply) return undefined;
+	const first = reply.pv[0]!;
+	const idea = ideaOf(move.fenAfter, reply, { fen: move.fenBefore, uci: move.uci });
+	if (idea.kind === 'mate') return undefined;
+	if (isRecapture(move, first)) {
+		const whole = { ...reply, pv: [move.uci, ...reply.pv] };
+		const outcome = outcomeOf(move.fenBefore, whole, { side: opposite(move.mover), lead: 1 });
+		return outcome.trade || outcome.lineTrade
+			? allowsIdea(move, reply, { kind: 'material' })
+			: undefined;
+	}
+	if (idea.kind === 'quiet') {
+		const loose = hangingPieces(move.fenAfter, move.mover).find((h) => h.capture === first);
+		return loose && allowsCapture(move, reply, loose.piece);
+	}
+	return allowsIdea(move, reply, idea);
+};
+
+/** A capture that only takes back what the move took: the trade is even, the loss comes later. */
+function isRecapture(move: Move, first: Uci): boolean {
+	if (first.slice(2, 4) !== move.uci.slice(2, 4)) return false;
+	const { captures } = materialAlongPv(move.fenBefore, [move.uci, first]);
+	const value = (ply: number) => {
+		const capture = captures.find((c) => c.ply === ply);
+		return capture ? PIECE_VALUE[capture.piece.role] : 0;
+	};
+	return value(0) >= value(1);
+}
+
+/** The other side takes a piece the move left to be won, though its line wins nothing more. */
+function allowsCapture(move: Move, reply: EngineLine, target: PieceAt): Explanation {
+	const reason = captureReason(move.fenAfter, reply.pv[0]!);
+	return allowsIdea(
+		move,
+		{ ...reply, pv: reply.pv.slice(0, 1) },
+		{ kind: 'capture', target, reason }
+	);
+}
+
+function allowsIdea(move: Move, reply: EngineLine, idea: Idea): Explanation {
 	const { fenBefore, fenAfter, student } = move;
-	const idea = ideaOf(fenAfter, reply, { fen: fenBefore, uci: move.uci });
-	if (idea.kind === 'quiet' || idea.kind === 'mate') return undefined;
 	const first = reply.pv[0]!;
 	const san = sanOf(fenAfter, first);
 	const shapes = [arrow(first, answer(move))];
@@ -367,7 +406,7 @@ const allowsWin: Fault = (move) => {
 				shapes
 			};
 	}
-};
+}
 
 const missedWin: Fault = (move) => {
 	const best = move.better;
@@ -379,12 +418,16 @@ const missedWin: Fault = (move) => {
 	const san = sanOf(fen, best.pv[0]!);
 	const [sentence, why, line] = story(fen, best, idea, move.student);
 	switch (idea.kind) {
-		case 'capture':
+		case 'capture': {
+			const trade = outcomeOf(fen, best).trade;
+			const target = pieceName(idea.target, move.student);
+			const won = trade && trade !== `a ${idea.target.role}` ? trade : target;
 			return {
-				reason: `${side} could have won ${pieceName(idea.target, move.student)}.`,
-				body: [`${san} takes it.`, why, line],
+				reason: `${side} could have won ${won}.`,
+				body: [`${san} takes ${won === target ? 'it' : target}.`, why, line],
 				shapes: []
 			};
+		}
 		case 'trapped':
 			return {
 				reason: `${side} could have trapped ${pieceName(idea.piece, move.student)}.`,

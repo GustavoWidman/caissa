@@ -184,7 +184,7 @@ export function purposeSentence(fen: Fen, uci: Uci, purpose: Purpose, student: C
 		case 'takes-attacker':
 			return `${san} takes ${pieceName(purpose.attacker, student)}, which was attacking ${pieceName(purpose.piece, student)}.`;
 		case 'trade':
-			return `${san} trades off ${pieceName(purpose.attacker, student)} first.`;
+			return `${san} takes ${pieceName(purpose.attacker, student)} first.`;
 		case 'block':
 			return `${san} blocks the ${purpose.attacker.role}'s attack on ${pieceName(purpose.piece, student)}.`;
 		case 'defend':
