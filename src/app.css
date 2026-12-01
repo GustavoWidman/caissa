@@ -43,12 +43,7 @@
 	);
 	--mark-dest: radial-gradient(circle, rgb(0 0 0 / 0.15) 0 16%, transparent 17%);
 	--mark-dest-capture: radial-gradient(circle, transparent 0 80%, rgb(0 0 0 / 0.15) 81% 100%);
-	--mark-premove: radial-gradient(circle, rgb(170 40 30 / 0.26) 0 16%, transparent 17%);
-	--mark-premove-capture: radial-gradient(
-		circle,
-		transparent 0 80%,
-		rgb(170 40 30 / 0.26) 81% 100%
-	);
+	--premove: rgb(220 60 50 / 0.55);
 	--mark-hover: linear-gradient(rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.12));
 	--arrow-user: rgb(255 170 0 / 0.8);
 	--arrow-best: rgb(115 175 60 / 0.8);
