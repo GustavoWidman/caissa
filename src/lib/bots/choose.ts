@@ -1,18 +1,23 @@
 import { Chess } from 'chessops/chess';
 import { opposite } from 'chessops/util';
-import { loadOpeningBook } from '#lib/chess/openings.ts';
+import { loadOpeningBook, type Continuation } from '#lib/chess/openings.ts';
+import { fromPgn } from '#lib/chess/pgn.ts';
 import {
+	START_FEN,
+	epdOf,
 	fenOf,
 	isCheck,
 	legalMoves,
 	moveOf,
 	play,
 	positionOf,
+	replay,
 	turnOf
 } from '#lib/chess/position.ts';
 import type { Color, Fen, Score, Uci } from '#lib/chess/types.ts';
 import type { Engine } from '#lib/engine/index.ts';
 import type { BotMove, ChooseMoveArgs } from './index.ts';
+import { openingScore } from './principles.ts';
 import { styleOf, type Style } from './styles.ts';
 
 function valueFor(score: Score, side: Color): number {
@@ -40,7 +45,7 @@ export async function chooseMove(args: ChooseMoveArgs): Promise<BotMove> {
 	if (moves.length === 1) return { uci: moves[0]!, delayMs: think('forced') };
 
 	if (history.length < style.bookPlies) {
-		const book = (await loadOpeningBook()).continuations(fen).map((c) => c.uci);
+		const book = (await loadOpeningBook()).continuations(fen);
 		if (book.length) return { uci: await bookMove(args, style, book), delayMs: think('book') };
 	}
 
@@ -58,8 +63,8 @@ export async function chooseMove(args: ChooseMoveArgs): Promise<BotMove> {
 	if (mateInOne && !blind) return { uci: mateInOne, delayMs: think('think') };
 
 	if (random() < style.random) {
-		const uci = moves[Math.floor(random() * moves.length)]!;
-		return { uci, delayMs: think('think') };
+		const principled = moves.map((uci) => ({ uci, utility: principle(fen, uci, style) }));
+		return { uci: sample(principled, 1, random()), delayMs: think('think') };
 	}
 
 	const judged =
@@ -144,8 +149,13 @@ function utilities(fen: Fen, candidates: readonly Candidate[], style: Style) {
 			(capture ? style.pull.capture : 0) +
 			(check ? style.pull.check : 0) +
 			(pawn ? style.pull.pawn : 0);
-		return { uci, utility: value + pull };
+		return { uci, utility: value + pull + style.temperature * principle(fen, uci, style) };
 	});
+}
+
+/** The log-odds a move gains from opening principles, for bots that play by them. */
+function principle(fen: Fen, uci: Uci, style: Style): number {
+	return style.openingSense ? style.openingSense * openingScore(fen, uci) : 0;
 }
 
 function sample(
@@ -164,25 +174,61 @@ function sample(
 	return options.at(-1)!.uci;
 }
 
-async function bookMove(args: ChooseMoveArgs, style: Style, book: readonly Uci[]): Promise<Uci> {
-	if (book.length === 1) return book[0]!;
+/** How many times more often a bot picks a book move that stays on its repertoire. */
+const REPERTOIRE_BIAS = 10;
+/** How far below the best book move's value a repertoire move may fall and still be played. */
+const REPERTOIRE_SLACK = 0.4;
+
+/**
+ * Picks a book move by popularity among those the engine rates near the best, leaning toward
+ * the bot's repertoire.
+ */
+async function bookMove(
+	args: ChooseMoveArgs,
+	style: Style,
+	book: readonly Continuation[]
+): Promise<Uci> {
+	if (book.length === 1) return book[0]!.uci;
 	const side = turnOf(args.fen);
 	const result = await args.engine.search(
 		{
 			fen: args.fen,
 			limit: { kind: 'nodes', nodes: 20_000 },
 			multiPv: book.length,
-			searchMoves: book
+			searchMoves: book.map((c) => c.uci)
 		},
 		{ signal: args.signal }
 	);
-	const rated = result.lines.map((line) => ({
-		uci: line.pv[0]!,
-		value: valueFor(line.score, side)
-	}));
-	const best = Math.max(...rated.map((r) => r.value));
-	const repertoire = rated.filter((r) => r.value >= best - style.bookTolerance);
-	return repertoire[Math.floor(args.random() * repertoire.length)]!.uci;
+	const values = new Map(result.lines.map((line) => [line.pv[0], valueFor(line.score, side)]));
+	const best = Math.max(...values.values());
+	const repertoire = repertoireOf(style);
+	const options = book.flatMap(({ uci, weight }) => {
+		const value = values.get(uci);
+		const steered = repertoire.has(epdOf(play(args.fen, uci)));
+		if (value === undefined) return [];
+		if (value < best - style.bookTolerance - (steered ? REPERTOIRE_SLACK : 0)) return [];
+		const bias = steered ? Math.log(REPERTOIRE_BIAS) : 0;
+		return [{ uci, utility: style.bookSharpness * Math.log(weight) + bias }];
+	});
+	return sample(options, 1, args.random());
+}
+
+const repertoires = new WeakMap<Style, ReadonlySet<string>>();
+
+/** Every position along the bot's repertoire lines. */
+function repertoireOf(style: Style): ReadonlySet<string> {
+	let epds = repertoires.get(style);
+	if (!epds) {
+		epds = new Set(
+			style.repertoire.flatMap((line) => {
+				const parsed = fromPgn(line);
+				if (!parsed.ok) throw new Error(`repertoire line ${line}: ${parsed.error.kind}`);
+				return replay(START_FEN, parsed.game.moves).slice(1).map(epdOf);
+			})
+		);
+		repertoires.set(style, epds);
+	}
+	return epds;
 }
 
 type Pace = 'forced' | 'book' | 'think';
