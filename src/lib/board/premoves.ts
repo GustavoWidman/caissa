@@ -1,0 +1,142 @@
+import { attacks, between } from 'chessops/attacks';
+import type { Board } from 'chessops/board';
+import { makeBoardFen, parseFen } from 'chessops/fen';
+import { SquareSet } from 'chessops/squareSet';
+import type { Square } from 'chessops';
+import { kingCastlesTo, makeSquare, parseSquare, rookCastlesTo, squareRank } from 'chessops/util';
+import { legalMoves, play, turnOf } from '#lib/chess/position.ts';
+import type { Color, Fen, SquareName, Uci } from '#lib/chess/types.ts';
+
+export const MAX_PREMOVES = 10;
+
+/**
+ * Moves queued for the player's next turns, the first to play first. Each one is a premove in
+ * the position the ones before it leave: it follows the piece's geometry and ignores check.
+ */
+export type Premoves = readonly Uci[];
+
+/** The real position with the queued premoves played out, as far as the player's side goes. */
+interface Virtual {
+	readonly board: Board;
+	/** The player's rooks that may still castle. */
+	castling: SquareSet;
+}
+
+const lastRank = (color: Color) => (color === 'white' ? 7 : 0);
+
+function pushes(board: Board, color: Color, from: Square): SquareSet {
+	const step = color === 'white' ? 8 : -8;
+	const one = from + step;
+	if (board.has(one)) return SquareSet.empty();
+	const two = one + step;
+	const home = squareRank(from) === (color === 'white' ? 1 : 6);
+	return home && !board.has(two) ? SquareSet.fromSquare(one).with(two) : SquareSet.fromSquare(one);
+}
+
+function castles(v: Virtual, color: Color, king: Square): SquareSet {
+	let out = SquareSet.empty();
+	for (const rook of v.castling) {
+		if (!v.board.rook.intersect(v.board[color]).has(rook)) continue;
+		if (between(king, rook).intersects(v.board.occupied)) continue;
+		out = out.with(kingCastlesTo(color, rook > king ? 'h' : 'a'));
+	}
+	return out;
+}
+
+/**
+ * Where the piece on `from` may premove: any square its moves reach, sliders stopping at the
+ * first piece, short of the player's own pieces. Pawns add their pushes and may take on an
+ * empty square, expecting a piece to arrive there.
+ */
+function destsFrom(v: Virtual, color: Color, from: Square): SquareSet {
+	const piece = v.board.get(from);
+	if (!piece || piece.color !== color) return SquareSet.empty();
+	const reach = attacks(piece, from, v.board.occupied).diff(v.board[color]);
+	if (piece.role === 'pawn') return reach.union(pushes(v.board, color, from));
+	if (piece.role === 'king') return reach.union(castles(v, color, from));
+	return reach;
+}
+
+/** The premove for these squares in `v`, promoting to a queen, or undefined when it is none. */
+function premoveOf(v: Virtual, color: Color, uci: string): Uci | undefined {
+	const from = parseSquare(uci.slice(0, 2));
+	const to = parseSquare(uci.slice(2, 4));
+	if (from === undefined || to === undefined || !destsFrom(v, color, from).has(to)) return;
+	const promotes = v.board.pawn.has(from) && squareRank(to) === lastRank(color);
+	return `${uci.slice(0, 4)}${promotes ? 'q' : ''}` as Uci;
+}
+
+function apply(v: Virtual, color: Color, uci: Uci): void {
+	const from = parseSquare(uci.slice(0, 2))!;
+	const to = parseSquare(uci.slice(2, 4))!;
+	const piece = v.board.take(from)!;
+	if (piece.role === 'king') {
+		const rook = [...v.castling].find((r) => kingCastlesTo(color, r > from ? 'h' : 'a') === to);
+		if (rook !== undefined && Math.abs(to - from) === 2) {
+			v.board.set(rookCastlesTo(color, rook > from ? 'h' : 'a'), v.board.take(rook)!);
+		}
+		v.castling = SquareSet.empty();
+	}
+	v.castling = v.castling.without(from);
+	v.board.set(to, uci.length > 4 ? { role: 'queen', color } : piece);
+}
+
+function replay(fen: Fen, color: Color, queue: Premoves): Virtual {
+	const setup = parseFen(fen).unwrap();
+	const v: Virtual = {
+		board: setup.board,
+		castling: setup.castlingRights.intersect(SquareSet.backrank(color))
+	};
+	for (const uci of queue) apply(v, color, uci);
+	return v;
+}
+
+/** The pieces as the board shows them once every premove of `color` plays, as a FEN's first field. */
+export function virtualPlacement(fen: Fen, color: Color, queue: Premoves): string {
+	return makeBoardFen(replay(fen, color, queue).board);
+}
+
+/** Where each piece of `color` may premove once the queue plays, in the shape chessground takes. */
+export function premoveDests(
+	fen: Fen,
+	color: Color,
+	queue: Premoves
+): Map<SquareName, SquareName[]> {
+	const v = replay(fen, color, queue);
+	const out = new Map<SquareName, SquareName[]>();
+	for (const from of v.board[color]) {
+		const dests = [...destsFrom(v, color, from)].map(makeSquare);
+		if (dests.length) out.set(makeSquare(from), dests);
+	}
+	return out;
+}
+
+/**
+ * The queue with the move between the squares of `uci` added, a pawn reaching the last rank
+ * becoming a queen. The same queue when it is full or the move is no premove.
+ */
+export function enqueue(fen: Fen, color: Color, queue: Premoves, uci: string): Premoves {
+	if (queue.length >= MAX_PREMOVES) return queue;
+	const premove = premoveOf(replay(fen, color, queue), color, uci);
+	return premove ? [...queue, premove] : queue;
+}
+
+/**
+ * What the queue does once the opponent's move lands and the player is to move in `fen`: the
+ * first premove plays, and the rest wait for the next turns, up to the first that no longer
+ * fits the position. Null when there is nothing to play or the first premove is illegal now,
+ * which drops the whole queue.
+ */
+export function takeTurn(fen: Fen, queue: Premoves): { uci: Uci; rest: Premoves } | null {
+	const [first, ...later] = queue;
+	if (!first || !legalMoves(fen).includes(first)) return null;
+	const color = turnOf(fen);
+	const after = play(fen, first);
+	let rest: Premoves = [];
+	for (const uci of later) {
+		const next = enqueue(after, color, rest, uci);
+		if (next === rest) break;
+		rest = next;
+	}
+	return { uci: first, rest };
+}
