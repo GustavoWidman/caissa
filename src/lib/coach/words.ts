@@ -48,11 +48,11 @@ export function arrow(uci: Uci, brush: CoachBrush): CoachShape {
 	return { kind: 'arrow', from, to, brush };
 }
 
-/** How a position looks from one side, as the end of "X keeps ...". */
-export function outlook(points: number): string {
+/** How a position looks from one side, as the end of "X keeps ...", or nothing when worse. */
+export function outlook(points: number): string | undefined {
 	if (points >= 0.9) return 'a winning position';
 	if (points >= 0.7) return 'a clear advantage';
 	if (points >= 0.55) return 'a small edge';
 	if (points >= 0.45) return 'the balance';
-	return 'the most resistance';
+	return undefined;
 }

@@ -119,6 +119,7 @@ function standing(move: Move, line: EngineLine): string {
 	if (points >= 0.7) return `${side} ${keep} a clear advantage.`;
 	if (points >= 0.55) return `${side} ${keep} a small edge.`;
 	if (points >= 0.45) return 'The game stays level.';
+	if (points >= 0.3) return `${side} ${is} a little worse.`;
 	return 'This puts up the most resistance.';
 }
 
@@ -162,9 +163,18 @@ function explainAlmost(move: Move, precise: string): Explanation {
 	if (!move.better) return { reason: '', body: [pointOf(move)], shapes: [] };
 	return {
 		reason: '',
-		body: [`${sanOf(move.fenBefore, move.better.pv[0]!)} was ${precise}.`, betterPoint(move, '')],
+		body: [
+			`${sanOf(move.fenBefore, move.better.pv[0]!)} was ${precise}.`,
+			sameIdea(move) ? '' : betterPoint(move, '')
+		],
 		shapes: [arrow(move.better.pv[0]!, 'best')]
 	};
+}
+
+function sameIdea(move: Move): boolean {
+	return (
+		ideaOf(move.fenBefore, playedLine(move)).kind === ideaOf(move.fenBefore, move.better!).kind
+	);
 }
 
 /** What the better move does, as a sentence, or nothing when it is a quiet move. */
@@ -192,7 +202,8 @@ function explainError(move: Move, faults: readonly Fault[]): Explanation {
 function betterMove(move: Move): string {
 	if (!move.better) return '';
 	const san = sanOf(move.fenBefore, move.better.pv[0]!);
-	return `${san} was better and keeps ${outlook(pointsFor(move.better.score, move.mover))}.`;
+	const keeps = outlook(pointsFor(move.better.score, move.mover));
+	return keeps ? `${san} was better and keeps ${keeps}.` : `${san} held out better.`;
 }
 
 /** What the student should have played instead, when the move was the student's. */

@@ -1,5 +1,5 @@
 import { parseSquare } from 'chessops/util';
-import { PIECE_VALUE } from '#lib/chess/material.ts';
+import { PIECE_VALUE, materialBalance } from '#lib/chess/material.ts';
 import {
 	discoveriesBy,
 	exchangeOf,
@@ -24,6 +24,9 @@ export type Idea =
 	| { readonly kind: 'material'; readonly gain: number; readonly target: PieceAt | undefined }
 	| { readonly kind: 'quiet' };
 
+/** The plies in which the mover must take something: the move, a reply and one more each. */
+const HORIZON = 4;
+
 /** The idea behind the first move of `line`, played by the side to move at `fen`. */
 export function ideaOf(fen: Fen, line: EngineLine): Idea {
 	const mover = turnOf(fen);
@@ -31,27 +34,32 @@ export function ideaOf(fen: Fen, line: EngineLine): Idea {
 	if (!uci || !legalMoves(fen).includes(uci)) return { kind: 'quiet' };
 	if (line.score.kind === 'mate' && line.score.winner === mover)
 		return { kind: 'mate', moves: line.score.moves };
+	const position = positionOf(fen);
 	const material = materialAlongPv(fen, line.pv);
-	const wins = material.gain >= 1;
+	const early = material.captures.filter((c) => c.ply < HORIZON && c.by === mover);
+	// The mover must take something early in the line, and a recapture that only restores the
+	// balance wins nothing.
+	const wins =
+		material.gain >= 1 &&
+		materialBalance(position.board, mover) + material.gain >= 1 &&
+		early.length > 0;
+	if (!wins) return uci.length === 5 ? { kind: 'promotion' } : { kind: 'quiet' };
 	const fork = forkBy(fen, uci);
-	if (fork && wins) return { kind: 'fork', targets: fork.targets };
+	if (fork) return { kind: 'fork', targets: fork.targets };
 	const tactic = lineTacticsBy(fen, uci)[0];
-	if (tactic && wins) return { kind: tactic.kind, front: tactic.front, back: tactic.back };
+	if (tactic) return { kind: tactic.kind, front: tactic.front, back: tactic.back };
 	const discovery = discoveriesBy(fen, uci)[0];
-	if (discovery && wins) return { kind: 'discovered', target: discovery.target };
+	if (discovery) return { kind: 'discovered', target: discovery.target };
 	const square = uci.slice(2, 4) as SquareName;
-	const target = positionOf(fen).board.get(parseSquare(square));
+	const target = position.board.get(parseSquare(square));
 	if (target && target.color !== mover && exchangeOf(fen, uci) > 0)
 		return { kind: 'capture', target: { square, role: target.role, color: target.color } };
 	if (uci.length === 5) return { kind: 'promotion' };
-	if (wins) {
-		const taken = material.captures
-			.filter((capture) => capture.by === mover)
-			.map((capture) => capture.piece)
-			.sort((a, b) => PIECE_VALUE[b.role] - PIECE_VALUE[a.role]);
-		return { kind: 'material', gain: material.gain, target: taken[0] };
-	}
-	return { kind: 'quiet' };
+	const taken = early
+		.map((capture) => capture.piece)
+		.filter((piece) => PIECE_VALUE[piece.role] <= material.gain + 1)
+		.sort((a, b) => PIECE_VALUE[b.role] - PIECE_VALUE[a.role]);
+	return { kind: 'material', gain: material.gain, target: taken[0] };
 }
 
 /** A sentence saying what the move achieves, with the move in SAN as its subject. */
