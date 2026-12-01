@@ -1,0 +1,10 @@
+node_modules
+/build
+/.svelte-kit
+/test-results
+/playwright-report
+/static/engine
+/result
+/result-*
+.direnv
+.DS_Store
