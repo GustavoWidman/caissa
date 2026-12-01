@@ -317,7 +317,9 @@
 					fen={view.fen}
 				/>
 				<div class="board-row">
-					<EvalBar {score} {orientation} />
+					<div class="eval">
+						<EvalBar {score} {orientation} direction={phone.current ? 'horizontal' : 'vertical'} />
+					</div>
 					<Board
 						fen={view.fen}
 						{orientation}
@@ -492,9 +494,7 @@
 	}
 
 	.board-row {
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
-		gap: var(--space-1);
+		position: relative;
 	}
 
 	.panel {
@@ -584,6 +584,10 @@
 			display: contents;
 		}
 
+		.eval {
+			padding-bottom: var(--space-2);
+		}
+
 		/* On a phone the coach strip and controls come straight after the board. */
 		.coach {
 			order: -2;
@@ -600,7 +604,13 @@
 			justify-content: center;
 			align-items: start;
 			gap: var(--space-5);
-			padding: var(--space-5);
+			/* The eval bar hangs in the left gutter, beside the board. */
+			padding: var(--space-5) calc(var(--space-5) + 20px + var(--space-2));
+		}
+
+		.eval {
+			position: absolute;
+			inset: 0 calc(100% + var(--space-2)) 0 auto;
 		}
 
 		.panel {
