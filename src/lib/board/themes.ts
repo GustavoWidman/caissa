@@ -1,4 +1,3 @@
-import type { DrawBrushes } from '@lichess-org/chessground/draw';
 import { asset } from '$app/paths';
 import type { Color, Role } from '#lib/chess/types.ts';
 import type { BoardThemeId, PieceSetId } from '#lib/store/index.ts';
@@ -17,13 +16,6 @@ export const BOARD_THEMES: Readonly<Record<BoardThemeId, BoardTheme>> = {
 	walnut: { name: 'Walnut', light: '#e2c49a', dark: '#875a3c' }
 };
 
-const brush = (key: string, color: string, opacity = 1, lineWidth = 10) => ({
-	key,
-	color,
-	opacity,
-	lineWidth
-});
-
 /** The disc colours of the analysis badges. */
 export const MARK_COLORS = {
 	undefended: '#e9a227',
@@ -32,18 +24,6 @@ export const MARK_COLORS = {
 	pinned: '#4f86d9',
 	trapped: '#9a68d4'
 } as const;
-
-/** Arrow and circle colours. Right-drag draws green, with shift red, with alt blue, with both yellow. */
-export const BRUSHES: DrawBrushes = {
-	green: brush('g', '#f0a52a', 0.85),
-	red: brush('r', '#e0483c', 0.85),
-	blue: brush('b', '#4a8fd8', 0.85),
-	yellow: brush('y', '#86c045', 0.85),
-	best: brush('best', '#6fae3f', 0.85),
-	played: brush('played', '#e9a23b', 0.75),
-	threat: brush('threat', '#e0483c', 0.8),
-	idea: brush('idea', '#4a8fd8', 0.75)
-};
 
 export const PIECE_SETS: Readonly<Record<PieceSetId, { readonly name: string }>> = {
 	staunty: { name: 'Staunty' },
