@@ -1,7 +1,260 @@
 <script lang="ts">
 	import '../app.css';
+	import { onMount } from 'svelte';
+	import { page } from '$app/state';
+	import { resolve } from '$app/paths';
+	import { unlockAudioOnGesture } from '#lib/sound/index.ts';
+	import { settings } from '#lib/store/settings.svelte.ts';
+	import Icon from '#lib/ui/Icon.svelte';
+	import Logo from '#lib/ui/Logo.svelte';
+	import type { IconName } from '#lib/ui/icons.ts';
 
 	let { children } = $props();
+
+	const NAV: readonly {
+		href: string;
+		/** Route ids that light this item up. */
+		routes: readonly string[];
+		label: string;
+		icon: IconName;
+		rail: boolean;
+	}[] = [
+		{ href: resolve('/'), routes: ['/'], label: 'Home', icon: 'home', rail: false },
+		{ href: resolve('/play'), routes: ['/play'], label: 'Play', icon: 'pawn', rail: true },
+		{
+			href: resolve('/analysis'),
+			routes: ['/analysis'],
+			label: 'Analysis',
+			icon: 'analysis',
+			rail: true
+		},
+		{
+			href: resolve('/games'),
+			routes: ['/games', '/review'],
+			label: 'Games',
+			icon: 'games',
+			rail: true
+		},
+		{
+			href: resolve('/settings'),
+			routes: ['/settings'],
+			label: 'Settings',
+			icon: 'settings',
+			rail: true
+		}
+	];
+
+	const home = resolve('/');
+	const isCurrent = (routes: readonly string[]) => {
+		const id = page.route.id ?? '';
+		return routes.some((r) => id === r || (r !== '/' && id.startsWith(`${r}/`)));
+	};
+
+	$effect(() => {
+		const { theme } = settings.current;
+		const root = document.documentElement;
+		if (theme === 'system') delete root.dataset.theme;
+		else root.dataset.theme = theme;
+		const meta = document.querySelector('meta[name="theme-color"]');
+		meta?.setAttribute('content', getComputedStyle(document.body).backgroundColor);
+	});
+
+	onMount(unlockAudioOnGesture);
 </script>
 
-{@render children()}
+<div class="shell">
+	<nav class="rail" aria-label="Main">
+		<a class="brand" href={home} aria-label="caissa home"><Logo size={30} /></a>
+		<ul>
+			{#each NAV.filter((n) => n.rail) as item (item.href)}
+				<li>
+					<a
+						href={item.href}
+						class="rail-link"
+						aria-current={isCurrent(item.routes) ? 'page' : undefined}
+						title={item.label}
+					>
+						<Icon name={item.icon} size={22} />
+						<span class="rail-label">{item.label}</span>
+					</a>
+				</li>
+			{/each}
+		</ul>
+	</nav>
+
+	<main class="content">
+		{@render children()}
+	</main>
+
+	<nav class="tabbar" aria-label="Main">
+		{#each NAV as item (item.href)}
+			<a href={item.href} class="tab" aria-current={isCurrent(item.routes) ? 'page' : undefined}>
+				<Icon name={item.icon} size={22} />
+				<span>{item.label}</span>
+			</a>
+		{/each}
+	</nav>
+</div>
+
+<style>
+	.shell {
+		min-height: 100dvh;
+	}
+
+	.content {
+		min-width: 0;
+		padding-bottom: calc(var(--tabbar-height) + var(--safe-bottom));
+	}
+
+	.rail {
+		display: none;
+	}
+
+	.tabbar {
+		position: fixed;
+		inset: auto 0 0 0;
+		z-index: 50;
+		display: grid;
+		grid-template-columns: repeat(5, 1fr);
+		height: calc(var(--tabbar-height) + var(--safe-bottom));
+		padding-bottom: var(--safe-bottom);
+		background: color-mix(in srgb, var(--surface) 92%, transparent);
+		backdrop-filter: blur(16px) saturate(1.4);
+		-webkit-backdrop-filter: blur(16px) saturate(1.4);
+		border-top: 1px solid var(--border);
+	}
+
+	.tab {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 3px;
+		min-width: 0;
+		color: var(--text-faint);
+		text-decoration: none;
+		font-size: 0.6875rem;
+		font-weight: 600;
+		transition: color var(--dur-fast);
+	}
+
+	.tab :global(.icon) {
+		transition: scale var(--dur) var(--ease-spring);
+	}
+
+	.tab:active :global(.icon) {
+		scale: 0.88;
+	}
+
+	.tab[aria-current='page'] {
+		color: var(--text);
+	}
+
+	.tab[aria-current='page'] :global(.icon) {
+		color: var(--primary);
+	}
+
+	@media (min-width: 760px) {
+		.shell {
+			display: grid;
+			grid-template-columns: 76px minmax(0, 1fr);
+		}
+
+		.content {
+			padding-bottom: 0;
+		}
+
+		.tabbar {
+			display: none;
+		}
+
+		.rail {
+			position: sticky;
+			top: 0;
+			height: 100dvh;
+			display: flex;
+			flex-direction: column;
+			gap: var(--space-4);
+			padding: var(--space-4) var(--space-3);
+			background: var(--surface);
+			border-right: 1px solid var(--border);
+		}
+
+		.brand {
+			display: flex;
+			justify-content: center;
+			padding: var(--space-2) 0 var(--space-3);
+			text-decoration: none;
+		}
+
+		.brand :global(.wordmark) {
+			display: none;
+		}
+
+		ul {
+			display: flex;
+			flex-direction: column;
+			gap: var(--space-1);
+			margin: 0;
+			padding: 0;
+			list-style: none;
+		}
+
+		.rail-link {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: var(--space-3);
+			height: 2.75rem;
+			padding: 0 var(--space-3);
+			border-radius: var(--radius-md);
+			color: var(--text-muted);
+			text-decoration: none;
+			font-weight: 650;
+			transition:
+				background-color var(--dur-fast),
+				color var(--dur-fast);
+		}
+
+		.rail-link:hover {
+			background: var(--surface-2);
+			color: var(--text);
+		}
+
+		.rail-link[aria-current='page'] {
+			background: var(--surface-3);
+			color: var(--text);
+		}
+
+		.rail-link[aria-current='page'] :global(.icon) {
+			color: var(--primary);
+		}
+
+		.rail-label {
+			display: none;
+		}
+	}
+
+	@media (min-width: 1100px) {
+		.shell {
+			grid-template-columns: var(--rail-width) minmax(0, 1fr);
+		}
+
+		.brand {
+			justify-content: flex-start;
+			padding-left: var(--space-3);
+		}
+
+		.brand :global(.wordmark) {
+			display: inline;
+		}
+
+		.rail-link {
+			justify-content: flex-start;
+		}
+
+		.rail-label {
+			display: inline;
+		}
+	}
+</style>
