@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Fen } from '#lib/chess/types.ts';
-import { annotationShape } from './classes.ts';
+import { MOVE_CLASSES, annotationShape } from './classes.ts';
 import { formatClock, formatScore, whiteShare } from './format.ts';
 import { materialOf } from './material.ts';
 
@@ -53,9 +53,34 @@ describe('materialOf', () => {
 });
 
 describe('annotationShape', () => {
+	/** The badge's bounds in hundredths of the square, from its placement and scale. */
+	function bounds(html: string) {
+		const [, x, y, scale] = /translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)/.exec(html)!;
+		const r = 10 * Number(scale);
+		return { left: Number(x) - r, right: Number(x) + r, top: Number(y) - r };
+	}
+
 	it('draws the class badge on the square', () => {
 		const shape = annotationShape('e4', 'blunder');
 		expect(shape.orig).toBe('e4');
-		expect(shape.customSvg?.html).toContain('??');
+		expect(shape.customSvg?.html).toContain(MOVE_CLASSES.blunder.color);
+	});
+
+	it('overhangs the top-right corner of an inner square', () => {
+		const b = bounds(annotationShape('e4', 'best').customSvg!.html);
+		expect(b.right).toBeGreaterThan(100);
+		expect(b.top).toBeLessThan(0);
+	});
+
+	it('stays on the board at the top-right edge as the viewer sees it', () => {
+		const white = bounds(annotationShape('h8', 'best', 'white').customSvg!.html);
+		expect(white.right).toBeLessThanOrEqual(100);
+		expect(white.top).toBeGreaterThanOrEqual(0);
+		const black = bounds(annotationShape('a1', 'best', 'black').customSvg!.html);
+		expect(black.right).toBeLessThanOrEqual(100);
+		expect(black.top).toBeGreaterThanOrEqual(0);
+		expect(bounds(annotationShape('h8', 'best', 'black').customSvg!.html).right).toBeGreaterThan(
+			100
+		);
 	});
 });
