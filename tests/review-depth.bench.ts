@@ -49,15 +49,11 @@ for (const depth of depths) {
 				const { createPool } = (await load('/src/lib/engine/index.ts')) as Engines;
 				const parsed = fromPgn(pgn);
 				if (!parsed.ok) throw new Error(parsed.error.kind);
-				let size = 0;
+				const pool = await createPool();
 				const started = performance.now();
 				let summaryAt = 0;
 				await analyseGame({
-					openPool: async () => {
-						const pool = await createPool();
-						size = pool.size;
-						return pool;
-					},
+					pool,
 					startFen: parsed.game.startFen,
 					moves: parsed.game.moves,
 					depth,
@@ -66,7 +62,8 @@ for (const depth of depths) {
 					}
 				});
 				const total = performance.now() - started;
-				return { plies: parsed.game.moves.length, size, summaryAt, total };
+				pool.dispose();
+				return { plies: parsed.game.moves.length, size: pool.size, summaryAt, total };
 			},
 			{ pgn: PGN, depth }
 		);
