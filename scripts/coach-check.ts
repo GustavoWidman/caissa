@@ -10,15 +10,16 @@
  * Analysis runs on a real Stockfish through the session's own analysis loop, in real time, so
  * the coach's wait and the bot's think time interact as on screen. `--think` is how long the
  * human takes over each move. Prints each human move's live verdict, whether the coach paused,
- * the reference verdict, the evaluations behind any disagreement, every search the analysis
- * loop ran that stopped short of its depth, and a table of live classes against reference
- * classes. Exits 1 when the coach paused on a move the reference does not call a mistake,
+ * the reference verdict, the coach's note from the live evaluations and from the reference ones,
+ * the evaluations behind any disagreement, every search the analysis loop ran that stopped short
+ * of its depth, and a table of live classes against reference classes. Exits 1 when the coach paused on a move the reference does not call a mistake,
  * blunder or miss, or called a move brilliant that the reference does not.
  */
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { compileModule } from 'svelte/compiler';
 import type { BotId } from '#lib/bots/roster.ts';
+import { explainMove, type CoachNote } from '#lib/coach/index.ts';
 import { loadOpeningBook } from '#lib/chess/openings.ts';
 import { START_FEN, legalMoves, replay, sanOf } from '#lib/chess/position.ts';
 import type { Color, EngineLine, Evaluation, Fen, Score, Uci } from '#lib/chess/types.ts';
@@ -327,6 +328,20 @@ for (const name of names) {
 				differ ? ' *' : ''
 			].join('')
 		);
+		const note = (judgement: MoveJudgement, before: Evaluation, after: Evaluation): CoachNote =>
+			explainMove({
+				fenBefore: fens[i]!,
+				uci: moves[i]!,
+				before,
+				after,
+				judgement,
+				student: game.human
+			});
+		const noteText = (n: CoachNote) => (n.body ? `${n.headline} ${n.body}` : n.headline);
+		const reviewNote = noteText(note(v.reference, referenceBefore, referenceAfter));
+		const liveNote = v.live && v.before && v.after && noteText(note(v.live, v.before, v.after));
+		if (liveNote) console.log(`    coach      ${liveNote}`);
+		if (reviewNote !== liveNote) console.log(`    review     ${reviewNote}`);
 		if (args.verbose || v.paused || differ) {
 			console.log(`    before     ${evalText(v.before)}`);
 			console.log(`    after      ${evalText(v.after)}`);
