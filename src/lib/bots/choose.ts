@@ -21,7 +21,7 @@ import { styleOf, type Style } from './styles.ts';
  * way it does in expected points, so a bot that is winning still converts. A forced mate beats
  * any material, a short one more than a long one.
  */
-export function valueFor(score: Score, side: Color): number {
+function valueFor(score: Score, side: Color): number {
 	if (score.kind === 'mate') return (score.winner === side ? 1 : -1) * (5 - 0.02 * score.moves);
 	const pawns = (side === 'white' ? score.cp : -score.cp) / 100;
 	return Math.sign(pawns) * Math.log1p(Math.abs(pawns));

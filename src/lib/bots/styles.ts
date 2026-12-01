@@ -1,8 +1,9 @@
 import type { BotId } from './roster.ts';
 
 /**
- * How a bot picks moves. Move quality is measured in expected points for the bot (1 a win,
- * 0 a loss), so a pawn means more in a level position than when a rook ahead.
+ * How a bot picks moves. Moves are rated on the scale of `valueFor` in choose.ts: about one
+ * unit per pawn near equality, ln(1 + pawns) beyond, so a knight dropped in a level game costs
+ * 1.4 and a won game still rewards winning more material.
  */
 export interface Style {
 	/** The search that rates the candidate moves. `full` is the engine's best move, untouched. */
@@ -10,21 +11,21 @@ export interface Style {
 	/** How many candidate moves the search rates; weak bots consider every move. */
 	readonly candidates: number;
 	/**
-	 * Softmax temperature over each move's loss in expected points. Near 0 the bot plays the
-	 * engine's choice; at 0.1 a move losing 0.1 points is played e^-1 as often as the best.
+	 * Softmax temperature over the candidates' values. Near 0 the bot plays the engine's choice;
+	 * at 0.5 a move half a unit worse is played e^-1 as often as the best.
 	 */
 	readonly temperature: number;
 	/** Chance per move of hope chess: rating its own moves as if the opponent had no reply. */
 	readonly hope: number;
 	/** Chance per move of a random legal move: the piece it simply forgot was there. */
 	readonly random: number;
-	/** Chance of not noticing a forced mate it could deliver. */
+	/** Chance of not noticing a mate it could deliver, mate in one included. */
 	readonly missMate: number;
-	/** Expected points added to moves of a kind: the pull of captures, checks and pawn pushes. */
+	/** Value added to moves of a kind: the pull of captures, checks and pawn pushes. */
 	readonly pull: { readonly capture: number; readonly check: number; readonly pawn: number };
 	/** Plies from the start in which the bot follows the opening book. */
 	readonly bookPlies: number;
-	/** Book moves within this many expected points of the best book move are all in its repertoire. */
+	/** Book moves within this much value of the best book move are all in its repertoire. */
 	readonly bookTolerance: number;
 	/** Typical think time, in milliseconds, for a move that needs thought. */
 	readonly paceMs: number;
