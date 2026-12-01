@@ -2,8 +2,8 @@
  * Estimates the bots' strength from headless games and writes docs/calibration.md.
  *
  * Adjacent bots on the ladder play each other from varied book openings, each opening once
- * with each colour. Bots rated 1320 to 3190 also play Stockfish limited with `UCI_Elo` at their
- * listed rating, which pins the ladder to Stockfish's Elo scale. A maximum-likelihood fit over
+ * with each colour. Bots rated 1000 and up also play Stockfish limited with `UCI_Elo` at their
+ * listed rating, kept within Stockfish's 1320 to 3190, which pins the ladder to its Elo scale. A maximum-likelihood fit over
  * all games gives each bot an estimate.
  *
  *   bun scripts/calibrate.ts [--games 20] [--jobs 6] [--minutes 45] [--pairs pip-juniper,...]
@@ -28,6 +28,8 @@ const ROOT = resolve(import.meta.dirname, '..');
 const MAX_PLIES = 300;
 /** Stockfish's `UCI_Elo` range. */
 const ANCHOR_RANGE = [1320, 3190] as const;
+/** Weaker bots would lose nearly every game to the weakest Stockfish, which says little. */
+const MIN_ANCHORED = 1000;
 
 /** A bot id, or `sf:<elo>` for Stockfish limited to that Elo. */
 type Player = string;
@@ -165,9 +167,13 @@ function schedule(games: number, opening: readonly Uci[][]): Job[] {
 		: BOTS.slice(1).map((bot, i) => [BOTS[i]!.id, bot.id]);
 	if (!args['no-anchors'] && !args.pairs) {
 		for (const bot of BOTS) {
-			const elo = Math.min(ANCHOR_RANGE[1], bot.rating);
-			if (elo >= ANCHOR_RANGE[0]) pairs.push([bot.id, `sf:${elo}`]);
+			const elo = Math.min(ANCHOR_RANGE[1], Math.max(ANCHOR_RANGE[0], bot.rating));
+			if (bot.rating >= MIN_ANCHORED) pairs.push([bot.id, `sf:${elo}`]);
 		}
+		// Neighbouring anchors, to show how even Stockfish's scale is. The top one is left out:
+		// its deep search makes those games the slowest of all.
+		const anchors = [...new Set(pairs.map(([, b]) => b).filter((b) => b.startsWith('sf:')))];
+		for (const [i, anchor] of anchors.slice(1, -1).entries()) pairs.push([anchors[i]!, anchor]);
 	}
 	// Round by round, so a run cut short by the time budget leaves every pair with games.
 	const jobs: Job[] = [];
@@ -328,13 +334,14 @@ function reportOf(results: readonly Game[], minutes: number, held: boolean): str
 		'',
 		'- Adjacent bots play each other from book openings of four to eight plies, each opening once',
 		'  with each colour. Games end by the rules or as a draw after 300 plies.',
-		'- Bots from 1320 to 3190 also play Stockfish 19 lite with `UCI_LimitStrength` and `UCI_Elo`',
-		"  set to the bot's rating. Stockfish fits that scale to engine rating lists with its full",
-		'  network; the lite network is somewhat weaker at the same setting, which flatters the bots.',
+		'- Bots rated 1000 and up also play Stockfish 19 lite with `UCI_LimitStrength` and `UCI_Elo`',
+		"  set to the bot's rating, within Stockfish's 1320 to 3190. Stockfish fits that scale to",
+		'  engine rating lists with its full network, and the lite network may sit off it. The',
+		'  Stockfish-against-Stockfish matches show how even its steps are here.',
 		'- The estimates maximise the likelihood of all results with the Stockfish players fixed at',
 		'  their Elo, plus one virtual draw per bot against its listed rating.',
-		'- Bots below Stockfish’s range are tied to the scale only through their neighbours, so their',
-		'  estimates carry the most error.',
+		'- Bots below 1000 are tied to the scale only through their neighbours, so their estimates',
+		'  carry the most error.',
 		''
 	];
 	return lines.join('\n');
