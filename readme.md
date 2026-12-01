@@ -28,8 +28,9 @@ moves are close. caissa itself is the engine at full strength.
 
 the ratings are estimates. `bun scripts/calibrate.ts --write` plays the bots against each other
 and against stockfish's own strength limit, then writes the ladder to
-[`docs/calibration.md`](docs/calibration.md). the latest run put every bot within 130 points of
-its listed rating.
+[`docs/calibration.md`](docs/calibration.md). the latest run put every bot's estimate within 130
+points of its listed rating, from 30-game matches whose intervals often span 300 points, so the
+ladder is in the right order and the numbers are rough.
 
 ## aids
 
@@ -79,7 +80,7 @@ own rules in the same file.
 opening a finished game in review analyses every position on a pool of engines: four on a
 desktop, two on a phone, one thread each. a depth-10 pass fills the summary in about half a
 second, then a depth-18 pass replaces it move by move. a 44-move game takes about 20 s on a
-desktop. the result is cached, so opening the same review again starts no engine at all.
+desktop, and longer on a phone, which runs two engines instead of four. the result is cached, so opening the same review again starts no engine at all.
 
 the review shows accuracy for both sides, every move's badge, an eval graph and the coach's
 note on each move. retry puts you back before any of your mistakes and judges your second
