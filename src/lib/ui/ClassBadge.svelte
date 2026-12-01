@@ -14,7 +14,7 @@
 	class="badge"
 	width={size}
 	height={size}
-	viewBox="-11.5 -11 23 23"
+	viewBox="-11 -10.6 22 22"
 	role="img"
 	aria-label={MOVE_CLASSES[moveClass].label}
 >
