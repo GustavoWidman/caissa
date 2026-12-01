@@ -87,10 +87,10 @@
 .board-frame square.check {
 	background: radial-gradient(
 		circle,
-		rgb(255 60 44) 0%,
-		rgb(236 38 30 / 0.85) 26%,
-		rgb(200 20 20 / 0.35) 55%,
-		transparent 74%
+		rgb(255 52 40) 0%,
+		rgb(240 40 30 / 0.9) 30%,
+		rgb(210 20 20 / 0.45) 60%,
+		transparent 80%
 	);
 }
 
