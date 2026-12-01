@@ -421,15 +421,21 @@
 	.row {
 		display: flex;
 		align-items: center;
+		flex-wrap: wrap;
 		justify-content: space-between;
-		gap: var(--space-4);
+		gap: var(--space-2) var(--space-3);
 		min-height: 3rem;
 		padding: var(--space-2) 0;
 	}
 
+	.row > span {
+		white-space: nowrap;
+	}
+
+	/* A control too wide to share the row moves under its label instead of squeezing. */
 	.control {
-		flex: 0 1 16rem;
-		min-width: 0;
+		flex: none;
+		margin-left: auto;
 	}
 
 	.text {
@@ -528,7 +534,8 @@
 	}
 
 	.slider {
-		flex: 0 1 16rem;
+		flex: 1 1 8rem;
+		max-width: 16rem;
 		min-width: 0;
 		height: 1.5rem;
 		appearance: none;
@@ -540,7 +547,6 @@
 	.slider::-webkit-slider-runnable-track {
 		height: 4px;
 		border-radius: 2px;
-		background: var(--volume-track);
 	}
 
 	.slider::-webkit-slider-thumb {
@@ -575,7 +581,8 @@
 	}
 
 	.text-input {
-		flex: 0 1 16rem;
+		flex: 1 1 8rem;
+		max-width: 16rem;
 		min-width: 0;
 		height: 2.25rem;
 		padding: 0 var(--space-3);
