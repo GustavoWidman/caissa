@@ -229,7 +229,7 @@ export class GameSession {
 	}
 
 	#elapsed(at = Date.now()): number {
-		return (this.turn.stoppedAt ?? at) - this.turn.startedAt;
+		return Math.max(0, (this.turn.stoppedAt ?? at) - this.turn.startedAt);
 	}
 
 	#stopClock() {
