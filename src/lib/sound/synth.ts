@@ -1,9 +1,3 @@
-/**
- * Every sound is built from two voices: a knock (a filtered noise tick over a short, falling
- * sine, like a piece set down on wood) and a chime (a soft mallet tone with a marimba-like
- * overtone). Each recipe renders once into an AudioBuffer.
- */
-
 export type SoundKind =
 	| 'move'
 	| 'capture'
@@ -21,9 +15,7 @@ type Ctx = BaseAudioContext;
 
 interface Knock {
 	readonly at: number;
-	/** Body pitch in Hz. Lower sounds heavier. */
 	readonly pitch: number;
-	/** Centre of the noise click in Hz. Higher sounds harder. */
 	readonly click: number;
 	readonly gain: number;
 }
@@ -40,7 +32,6 @@ function envelope(ctx: Ctx, out: AudioNode, at: number, peak: number, decay: num
 function noise(ctx: Ctx, seconds: number): AudioBuffer {
 	const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * seconds), ctx.sampleRate);
 	const data = buffer.getChannelData(0);
-	// A fixed LCG keeps every render identical.
 	let seed = 12345;
 	for (let i = 0; i < data.length; i++) {
 		seed = (seed * 1103515245 + 12345) & 0x7fffffff;
@@ -187,7 +178,6 @@ const SAMPLE_RATE = 44100;
 export async function renderSound(kind: SoundKind): Promise<AudioBuffer> {
 	const { seconds, peak = 0.55, draw } = RECIPES[kind];
 	const ctx = new OfflineAudioContext(1, Math.ceil(SAMPLE_RATE * seconds), SAMPLE_RATE);
-	// A gentle low-pass and compressor keep every sound soft and the same loudness.
 	const soften = ctx.createBiquadFilter();
 	soften.type = 'lowpass';
 	soften.frequency.value = 6000;
@@ -196,7 +186,6 @@ export async function renderSound(kind: SoundKind): Promise<AudioBuffer> {
 	soften.connect(limit).connect(ctx.destination);
 	draw(ctx, soften);
 	const buffer = await ctx.startRendering();
-	// Recipes differ in raw loudness; scale each to its peak so they sit together.
 	const data = buffer.getChannelData(0);
 	let max = 0;
 	for (const x of data) max = Math.max(max, Math.abs(x));

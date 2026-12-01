@@ -42,7 +42,6 @@ export function hintFor(args: {
 	};
 }
 
-/** What the other side threatens, for when the best move is a quiet one. */
 function danger(fen: Fen, student: Color): string | undefined {
 	const opponent = opposite(student);
 	if (mateThreat(fen, opponent)) return `${capitalize(opponent)} threatens mate.`;
