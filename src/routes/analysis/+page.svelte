@@ -80,9 +80,7 @@
 	let loadError = $state('');
 	let book = $state.raw<OpeningBook | null>(null);
 
-	/** The deepest evaluation seen of each position. */
 	const evals = new SvelteMap<Fen, Evaluation>();
-	/** The running search's latest result for the selected position. */
 	let live = $state.raw<Evaluation | null>(null);
 	let engine: Promise<Engine> | undefined;
 
@@ -207,7 +205,6 @@
 		if (file) load(await file.text());
 	}
 
-	/** The judgement of a move, when both its positions have been evaluated. */
 	function classOf(at: TreeNode): MoveClass | null {
 		if (!aids.annotations || !at.move || !book) return null;
 		const parent = nodeOf(tree, at.move.parent);
@@ -267,7 +264,6 @@
 	<section class="stage" aria-label="Board">
 		<div class="board-row">
 			{#if engineOn}
-				<!-- On a phone the bar takes a row above the board, so it slides in rather than jumping. -->
 				<div
 					class="eval"
 					transition:slide={{ duration: phone.current && !prefersReducedMotion.current ? 200 : 0 }}
@@ -604,7 +600,6 @@
 			justify-content: center;
 			align-items: start;
 			gap: var(--space-5);
-			/* The eval bar hangs in the left gutter, so turning the engine on moves nothing. */
 			padding: var(--space-5) calc(var(--space-5) + 20px + var(--space-2));
 		}
 

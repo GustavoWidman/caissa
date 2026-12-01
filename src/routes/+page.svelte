@@ -35,7 +35,6 @@
 		};
 	});
 
-	/** One bot from each part of the ladder. */
 	const featured = BOTS.filter((_, i) => i % 3 === 0);
 	const play = resolve('/play');
 </script>

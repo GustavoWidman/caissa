@@ -3,10 +3,6 @@ import { resolve } from '$app/paths';
 import type { GameRecord } from '#lib/store/index.ts';
 import { getStore } from '../store.ts';
 
-/**
- * A game just created, handed to the game screen in memory. Without storage, as in a private
- * window, this is the only way the new game reaches it.
- */
 let handed: GameRecord | undefined;
 
 /** Saves a new game and opens it. */
@@ -44,7 +40,5 @@ export function lastChoice(): Partial<SetupChoice> {
 export function rememberChoice(choice: SetupChoice): void {
 	try {
 		localStorage.setItem(KEY, JSON.stringify(choice));
-	} catch {
-		// Only a convenience.
-	}
+	} catch {}
 }

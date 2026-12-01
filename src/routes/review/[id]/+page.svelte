@@ -32,7 +32,6 @@
 	import { MOVE_CLASSES, annotationShape } from '#lib/ui/classes.ts';
 	import { getStore } from '../../store.ts';
 
-	/** A second try at the move that led to position `ply`. */
 	type Retry =
 		| { readonly kind: 'off' }
 		| { readonly kind: 'trying'; readonly ply: number }
@@ -46,7 +45,6 @@
 		  }
 		| { readonly kind: 'shown'; readonly ply: number };
 
-	/** Classes that need no arrow to the best move. */
 	const ON_TARGET: ReadonlySet<MoveClass> = new Set([
 		'brilliant',
 		'great',
@@ -107,7 +105,6 @@
 	});
 	const bestOf = (at: number) => review?.plies[at - 1]?.judgement.best?.pv[0];
 
-	/** The position, last move and arrows on the board. */
 	const view = $derived.by(() => {
 		if (retry.kind !== 'off') {
 			const before = fens[retry.ply - 1]!;
@@ -147,7 +144,6 @@
 		shapes: []
 	});
 
-	/** The note for the move on the board, or for the retry in progress. */
 	const note = $derived.by((): { note: CoachNote; moveClass: MoveClass | null } => {
 		const bestSan = (at: number) => {
 			const best = bestOf(at);
@@ -197,7 +193,6 @@
 		})) ?? []
 	);
 
-	/** Positions after the student's mistakes and the game's biggest swings. */
 	const moments = $derived(
 		review
 			? [
@@ -244,7 +239,6 @@
 		window.scrollTo({ top: 0 });
 	}
 
-	/** Starts or restarts a retry of the move on the board, or shows its best move. */
 	function setRetry(kind: 'trying' | 'shown') {
 		retry = { kind, ply: retry.kind === 'off' ? ply : retry.ply };
 	}
@@ -588,7 +582,6 @@
 			padding-bottom: var(--space-2);
 		}
 
-		/* On a phone the coach strip and controls come straight after the board. */
 		.coach {
 			order: -2;
 		}
@@ -604,7 +597,6 @@
 			justify-content: center;
 			align-items: start;
 			gap: var(--space-5);
-			/* The eval bar hangs in the left gutter, beside the board. */
 			padding: var(--space-5) calc(var(--space-5) + 20px + var(--space-2));
 		}
 
