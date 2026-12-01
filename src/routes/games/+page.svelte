@@ -1,21 +1,36 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import type { GameRecord } from '#lib/store/index.ts';
+	import { accuracyOf } from '#lib/analysis/accuracy.ts';
+	import { downloadPgn } from '#lib/analysis/files.ts';
+	import { REVIEW_DEPTH, covers } from '#lib/analysis/runner.ts';
+	import { studentOf } from '#lib/analysis/session.svelte.ts';
+	import type { GameId, GameRecord } from '#lib/store/index.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import GameRow from '#lib/ui/GameRow.svelte';
+	import IconButton from '#lib/ui/IconButton.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import Result from '#lib/ui/Result.svelte';
 	import { summarize } from '#lib/ui/games.ts';
 	import { getStore } from '../store.ts';
 
 	let games = $state<GameRecord[] | null>(null);
+	/** Your accuracy in each reviewed game. */
+	let accuracy = $state<Record<GameId, number>>({});
 
 	onMount(async () => {
 		const store = await getStore();
 		games = (await store?.games.list()) ?? [];
+		for (const game of games) {
+			const analysis = await store?.analyses.get(game.id);
+			if (!covers(analysis, game, REVIEW_DEPTH)) continue;
+			accuracy[game.id] = accuracyOf(game.startFen, game.moves, analysis.evals)[studentOf(game)];
+		}
 	});
+
+	const analyse = (game: GameRecord) =>
+		`${resolve('/analysis')}?game=${game.id}&ply=${game.moves.length}`;
 
 	const rows = $derived((games ?? []).map((game) => ({ game, ...summarize(game) })));
 </script>
@@ -33,6 +48,7 @@
 					<th scope="col">Opponent</th>
 					<th scope="col">Result</th>
 					<th scope="col" class="number">Moves</th>
+					<th scope="col" class="number">Accuracy</th>
 					<th scope="col">Date</th>
 					<th scope="col"><span class="visually-hidden">Actions</span></th>
 				</tr>
@@ -51,13 +67,23 @@
 						</td>
 						<td><Result outcome={row.outcome} /></td>
 						<td class="number tabular">{row.moves}</td>
+						<td class="number tabular accuracy">{accuracy[row.game.id]?.toFixed(1) ?? ''}</td>
 						<td class="date">{row.date}</td>
 						<td class="action">
-							{#if row.outcome === 'unfinished'}
-								<Button size="sm" href={row.href}>Continue</Button>
-							{:else}
-								<Button size="sm" variant="ghost" href={row.href}>Review</Button>
-							{/if}
+							<span class="actions">
+								{#if row.outcome === 'unfinished'}
+									<Button size="sm" href={row.href}>Continue</Button>
+								{:else}
+									<Button size="sm" variant="ghost" href={row.href}>Review</Button>
+								{/if}
+								<Button size="sm" variant="ghost" href={analyse(row.game)}>Analyse</Button>
+								<IconButton
+									icon="download"
+									label="Download PGN"
+									size="sm"
+									onclick={() => downloadPgn(row.game)}
+								/>
+							</span>
 						</td>
 					</tr>
 				{/each}
@@ -66,7 +92,22 @@
 
 		<ul class="panel list">
 			{#each games as game (game.id)}
-				<li><GameRow {game} /></li>
+				<li>
+					<GameRow {game} />
+					<span class="extras">
+						{#if accuracy[game.id] !== undefined}
+							<span class="accuracy tabular" title="Your accuracy">
+								{accuracy[game.id]!.toFixed(1)}
+							</span>
+						{/if}
+						<IconButton
+							icon="download"
+							label="Download PGN"
+							size="sm"
+							onclick={() => downloadPgn(game)}
+						/>
+					</span>
+				</li>
 			{/each}
 		</ul>
 	{/if}
@@ -91,8 +132,31 @@
 		list-style: none;
 	}
 
+	.list li {
+		display: flex;
+		align-items: center;
+		padding-right: var(--space-3);
+	}
+
+	.list li > :global(.game) {
+		flex: 1;
+		min-width: 0;
+	}
+
 	.list li + li {
 		border-top: 1px solid var(--border);
+	}
+
+	.extras,
+	.actions {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+	}
+
+	.accuracy {
+		font-weight: 600;
+		color: var(--text-muted);
 	}
 
 	table {
