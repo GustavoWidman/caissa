@@ -73,13 +73,15 @@ export interface Outcome {
 	readonly plies: number | undefined;
 	/** "a knight for a pawn": what the shown plies win, when they settle it. */
 	readonly trade: string | undefined;
-	/** The same over the whole line, settled or not. */
+	/** The same over the whole line, when the engine's score bears it out. */
 	readonly lineTrade: string | undefined;
 }
 
 const HORIZON = 5;
 const SHOWN = 5;
 const SHOWN_MATE = 3;
+/** How far, in pawns, the engine's score may fall short of an unsettled line's material. */
+const UNSETTLED_SLACK = 1.5;
 
 /** The move before the line, when the line answers it: an in-between move needs it. */
 export interface Previous {
@@ -163,7 +165,8 @@ export function ideaOf(fen: Fen, line: EngineLine, previous?: Previous): Idea {
 			};
 	}
 	if (run) return { kind: 'promotion', from: run.from, promotesOn: run.promotesOn };
-	return outcomeOf(fen, line).plies ? { kind: 'material' } : { kind: 'quiet' };
+	const outcome = outcomeOf(fen, line);
+	return outcome.plies || outcome.lineTrade ? { kind: 'material' } : { kind: 'quiet' };
 }
 
 function wonIn(captures: readonly Capture[], piece: PieceAt): boolean {
@@ -219,7 +222,10 @@ export function outcomeOf(fen: Fen, line: EngineLine, view: View = {}): Outcome 
 			captures.filter((c) => c.ply < plies),
 			mover
 		);
-	const lineTrade = trade(materialAlongPv(fen, line.pv).captures, mover) || undefined;
+	const score = line.score.cp * (mover === 'white' ? 1 : -1);
+	const believable = gain >= 1 && score >= (gain - UNSETTLED_SLACK) * 100;
+	const lineTrade =
+		(believable && trade(materialAlongPv(fen, line.pv).captures, mover)) || undefined;
 	return { gain, prize, plies, trade: settledTrade || undefined, lineTrade };
 }
 
@@ -262,8 +268,12 @@ export function ideaSentence(fen: Fen, line: EngineLine, idea: Idea, student: Co
 			const first = `${side} ${idea.san} first and ${yours ? 'take' : 'takes'} on ${idea.square} only after that.`;
 			return idea.after ? `After ${idea.after}, ${first}` : capitalize(first);
 		}
-		case 'capture':
-			return `${san} wins ${pieceName(idea.target, student)}.`;
+		case 'capture': {
+			const whole =
+				WHOLE.has(idea.reason?.kind) ||
+				exchangeOf(fen, line.pv[0]!) >= PIECE_VALUE[idea.target.role];
+			return `${san} ${whole ? 'wins' : 'takes'} ${pieceName(idea.target, student)}.`;
+		}
 		case 'promotion':
 			return idea.promotesOn === line.pv[0]!.slice(2, 4)
 				? `${san} promotes the pawn.`
@@ -274,6 +284,13 @@ export function ideaSentence(fen: Fen, line: EngineLine, idea: Idea, student: Co
 			return '';
 	}
 }
+
+/** Reasons a capture wins the whole piece, though the exchange on the square says otherwise. */
+const WHOLE: ReadonlySet<string | undefined> = new Set([
+	'undefended',
+	'pinned-defender',
+	'mate-guard'
+]);
 
 const DECOY_FOLLOW = {
 	fork: 'forks it',
@@ -310,11 +327,8 @@ function captureSentence(
 			const what = reason.backRank ? 'a back-rank mate' : 'mate';
 			return `${capitalize(pieceRef(reason.defender, student))} can't take back, because ${mate} would be ${what}.`;
 		}
-		case 'cheaper': {
-			const taker = opposite(target.color);
-			const has = taker === student ? 'you have' : `${capitalize(taker)} has`;
-			return `Even after the recapture, ${has} won a ${target.role} for a ${reason.by.role}.`;
-		}
+		case 'cheaper':
+			return `It is worth more than the ${reason.by.role} that takes it.`;
 		case 'outnumbered':
 			return `It has ${COUNT[reason.attackers] ?? reason.attackers} attackers and only ${COUNT[reason.defenders] ?? reason.defenders} ${reason.defenders === 1 ? 'defender' : 'defenders'}.`;
 		case undefined:
@@ -351,18 +365,25 @@ function trade(captures: readonly Capture[], side: Color): string {
 	cancel((a, b) => a === b);
 	cancel((a, b) => PIECE_VALUE[a] === PIECE_VALUE[b]);
 	const list = (roles: Role[]) =>
-		roles
+		[...new Set(roles)]
 			.sort((a, b) => PIECE_VALUE[b] - PIECE_VALUE[a])
-			.map((role) => `a ${role}`)
+			.map((role) => {
+				const n = roles.filter((r) => r === role).length;
+				return n === 1 ? `a ${role}` : `${COUNT[n] ?? n} ${role}s`;
+			})
 			.join(' and ');
 	if (!won.length) return '';
 	return lost.length ? `${list(won)} for ${list(lost)}` : list(won);
 }
 
-/** "The line runs 12...Qxd1 13.Nxf6+ gxf6.", up to where the material is settled, or ''. */
+/**
+ * "The line runs 12...Qxd1 13.Nxf6+ gxf6.", up to where the material is settled, or its first
+ * moves when they don't settle it.
+ */
 export function lineRun(fen: Fen, line: EngineLine, view: View = {}): string {
-	const { plies } = outcomeOf(fen, line, view);
-	if (!plies || plies - (view.lead ?? 0) < 2) return '';
+	const lead = view.lead ?? 0;
+	const plies = outcomeOf(fen, line, view).plies ?? Math.min(line.pv.length, SHOWN + lead);
+	if (plies - lead < 2) return '';
 	return `The line runs ${numberedLine(fen, line.pv, plies)}.`;
 }
 
