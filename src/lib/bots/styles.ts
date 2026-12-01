@@ -119,7 +119,7 @@ export const STYLES: Readonly<Record<string, Style>> = {
 		bookSharpness: 1.5,
 		bookTolerance: 0.4,
 		repertoire: [],
-		openingSense: 0.75,
+		openingSense: 0,
 		paceMs: 1_900
 	},
 	noor: {
@@ -134,7 +134,7 @@ export const STYLES: Readonly<Record<string, Style>> = {
 		bookSharpness: 1.4,
 		bookTolerance: 0.35,
 		repertoire: [],
-		openingSense: 0.5,
+		openingSense: 0,
 		paceMs: 2_100
 	},
 	felix: {
