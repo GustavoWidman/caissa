@@ -73,6 +73,23 @@
 		</section>
 
 		<div class="side">
+			<section class="panel stats" aria-label="Your rating">
+				{#if rating}
+					<div class="stats-text">
+						<span class="eyebrow">Rating</span>
+						<span class="meta">
+							{#if rating.games === 0}
+								No rated games yet
+							{:else}
+								<span class="tabular">{rating.games}</span>
+								{rating.games === 1 ? 'rated game' : 'rated games'}
+							{/if}
+						</span>
+					</div>
+					<span class="rating-value tabular">{Math.round(rating.rating)}</span>
+				{/if}
+			</section>
+
 			{#if ongoingView && ongoing}
 				<a class="panel continue" href={ongoingView.href}>
 					<div class="mini-board" aria-hidden="true">
@@ -100,21 +117,6 @@
 					<span class="continue-action">Continue</span>
 				</a>
 			{/if}
-
-			<section class="panel stats" aria-label="Your rating">
-				<span class="eyebrow">Rating</span>
-				{#if rating}
-					<span class="rating-value tabular">{Math.round(rating.rating)}</span>
-					<span class="meta">
-						{#if rating.games === 0}
-							No rated games yet
-						{:else}
-							<span class="tabular">{rating.games}</span>
-							{rating.games === 1 ? 'rated game' : 'rated games'}
-						{/if}
-					</span>
-				{/if}
-			</section>
 
 			<section class="panel recent" aria-labelledby="recent-title">
 				<header>
@@ -290,9 +292,17 @@
 
 	.stats {
 		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-4);
+		min-height: 4.5rem;
+		padding: var(--space-3) var(--space-4);
+	}
+
+	.stats-text {
+		display: flex;
 		flex-direction: column;
 		gap: 2px;
-		padding: var(--space-4);
 	}
 
 	.rating-value {
