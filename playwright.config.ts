@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4173;
+// A fresh build per run by default: a reused server may be another checkout's build.
+const PORT = Number(process.env.PORT ?? 4173);
 
 export default defineConfig({
 	testDir: 'tests',
@@ -10,7 +11,7 @@ export default defineConfig({
 	webServer: {
 		command: `bun run build && bunx vite preview --port ${PORT} --strictPort`,
 		port: PORT,
-		reuseExistingServer: !process.env.CI,
+		reuseExistingServer: process.env.E2E_REUSE === '1',
 		timeout: 180_000
 	},
 	use: { baseURL: `http://localhost:${PORT}` },
