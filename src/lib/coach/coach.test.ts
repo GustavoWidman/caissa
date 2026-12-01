@@ -77,7 +77,9 @@ describe('explaining a move', () => {
 			'white'
 		);
 		expect(note.headline).toBe('Blunder. Black just left the knight on e5 loose.');
-		expect(note.body).toBe('Can you punish it? dxe5 wins it.');
+		expect(note.body).toBe(
+			'Can you punish it? dxe5 wins it. After 3...Ne5 4.dxe5 Nxe4, you have won a knight for a pawn.'
+		);
 		expect(note.shapes).toContainEqual({ kind: 'arrow', from: 'd4', to: 'e5', brush: 'best' });
 	});
 
@@ -108,7 +110,7 @@ describe('explaining a move', () => {
 		expect(judgement.class).toBe('brilliant');
 		expect(note.tone).toBe('praise');
 		expect(note.headline).toBe('Brilliant. You offer the queen.');
-		expect(note.body).toBe('It forces mate: Qg8+ Rxg8 Nf7#.');
+		expect(note.body).toBe('It forces mate: 1.Qg8+ Rxg8 2.Nf7#.');
 	});
 
 	it('keeps a neutral tone for a good move and names the better one', () => {
