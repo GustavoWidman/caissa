@@ -221,7 +221,7 @@
 					/>
 					<Toggle
 						label="Premoves"
-						description="Queue a move during the opponent's turn."
+						description="Queue moves during the opponent's turn."
 						checked={s.premoves}
 						onchange={(premoves) => set({ premoves })}
 					/>
