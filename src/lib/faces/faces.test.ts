@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BOTS } from '#lib/bots/roster.ts';
 import { FACES, faceOf, pieceForRating } from '#lib/bots/faces.ts';
+import { ownFaceSpec, playerFace } from './own.ts';
 import {
 	FACE_PIECES,
 	FACE_PROPS,
@@ -87,5 +88,22 @@ describe('bot faces', () => {
 			seen.add(JSON.stringify(face));
 		}
 		expect(seen.size).toBe(49);
+	});
+});
+
+describe('player faces', () => {
+	const own = { piece: 'pawn', hue: 10, prop: null } as const;
+	const picked = { piece: 'rook', hue: 200, prop: 'scarf' } as const;
+
+	it('draws a friend on another device with the face they picked', () => {
+		expect(playerFace({ kind: 'friend', name: 'Bo', face: picked }, own)).toEqual(
+			ownFaceSpec(picked)
+		);
+	});
+
+	it('draws a friend without a face as an initial, never as the player', () => {
+		expect(playerFace({ kind: 'friend', name: 'Bo' }, own)).toBeNull();
+		expect(playerFace({ kind: 'human', name: 'Friend' }, own)).toBeNull();
+		expect(playerFace({ kind: 'human', name: 'Ana' }, own)).toEqual(ownFaceSpec(own));
 	});
 });

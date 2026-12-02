@@ -149,7 +149,10 @@ function player(value: unknown, path: string): Player {
 	const v = object(value, path);
 	const name = string(v.name, `${path}.name`);
 	if (v.kind === 'human') return { kind: 'human', name };
-	if (v.kind === 'friend') return { kind: 'friend', name };
+	if (v.kind === 'friend')
+		return v.face === undefined
+			? { kind: 'friend', name }
+			: { kind: 'friend', name, face: ownFace(v.face, `${path}.face`) };
 	if (v.kind === 'bot') {
 		return {
 			kind: 'bot',
