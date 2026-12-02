@@ -81,11 +81,13 @@ export const appliesOn = (shortcut: Shortcut, screen: Screen | null): boolean =>
 
 /**
  * The combos a shortcut answers to. While typed moves are on, a letter types a move, so
- * every letter shortcut also needs Alt.
+ * every letter shortcut without Ctrl or Cmd also needs Alt.
  */
 export function combosOf(shortcut: Shortcut, typing: boolean): readonly Combo[] {
 	return typing
-		? shortcut.combos.map((combo) => (isLetter(combo) ? { ...combo, alt: true } : combo))
+		? shortcut.combos.map((combo) =>
+				isLetter(combo) && !combo.mod ? { ...combo, alt: true } : combo
+			)
 		: shortcut.combos;
 }
 
