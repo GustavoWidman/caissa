@@ -15,7 +15,11 @@
 	let dialog: HTMLDialogElement;
 
 	$effect(() => {
-		if (open && !dialog.open) dialog.showModal();
+		if (open && !dialog.open) {
+			dialog.showModal();
+			// The sheet takes focus itself, so its close button shows no focus ring on open.
+			dialog.focus();
+		}
 		if (!open && dialog.open) dialog.close();
 	});
 </script>
@@ -23,6 +27,7 @@
 <dialog
 	bind:this={dialog}
 	class="sheet"
+	tabindex="-1"
 	aria-label={title}
 	onclose={() => {
 		// The close event arrives a task after closing, by which time a key may have reopened it.
@@ -46,6 +51,10 @@
 </dialog>
 
 <style>
+	.sheet:focus {
+		outline: none;
+	}
+
 	.sheet {
 		position: fixed;
 		inset: auto 0 0 0;
