@@ -60,15 +60,33 @@
 		window.scrollTo({ top: 0, behavior: prefersReducedMotion.current ? 'instant' : 'smooth' });
 	}
 
+	let recolourings = 0;
+
+	/**
+	 * Applies the theme, and follows the system's while the setting is `system`. The whole page
+	 * changes colour in one frame: controls that fade their colour on hover or selection would
+	 * otherwise fade into the new theme while the rest of the page, the board's surroundings
+	 * and the browser's bar switched at once.
+	 */
 	$effect(() => {
 		const { theme } = settings.current;
+		void dark;
 		const root = document.documentElement;
+		const recolouring = ++recolourings;
+		root.dataset.recolouring = '';
 		if (theme === 'system') delete root.dataset.theme;
 		else root.dataset.theme = theme;
 		// For the first frame of the next launch, which src/app.html paints before settings load.
 		writeLocal('caissa.theme', theme === 'system' ? null : theme);
+		// Reading a style applies the new colours now, while nothing transitions.
 		const meta = document.querySelector('meta[name="theme-color"]');
 		meta?.setAttribute('content', getComputedStyle(document.body).backgroundColor);
+		// Transitions come back once a frame has rendered in the new colours.
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => {
+				if (recolouring === recolourings) delete root.dataset.recolouring;
+			})
+		);
 	});
 
 	/**
