@@ -9,6 +9,12 @@ const USAGE = `usage: caissa-relay [options]
                          repeat for more, or pass * to allow any
   --max-rooms <n>        rooms open at once (default ${DEFAULTS.maxRooms})
   --max-frame-bytes <n>  the largest frame a client may send (default ${DEFAULTS.maxFrameBytes})
+  --max-sockets-per-client <n>
+                         sockets one client address may hold (default ${DEFAULTS.maxSocketsPerClient})
+  --client-ip-header <name>
+                         the header a proxy in front writes the client's address into, such
+                         as X-Real-IP; trust it only when nothing but that proxy reaches the
+                         relay. Without it, the client is the socket's peer address
 `;
 
 const { values } = parseArgs({
@@ -18,6 +24,8 @@ const { values } = parseArgs({
 		origin: { type: 'string', multiple: true, default: [] },
 		'max-rooms': { type: 'string' },
 		'max-frame-bytes': { type: 'string' },
+		'max-sockets-per-client': { type: 'string' },
+		'client-ip-header': { type: 'string' },
 		help: { type: 'boolean', short: 'h' }
 	}
 });
@@ -47,7 +55,9 @@ const relay = startRelay({
 	hostname: values.host,
 	allowedOrigins: values.origin,
 	maxRooms: whole('max-rooms', values['max-rooms']),
-	maxFrameBytes: whole('max-frame-bytes', values['max-frame-bytes'])
+	maxFrameBytes: whole('max-frame-bytes', values['max-frame-bytes']),
+	maxSocketsPerClient: whole('max-sockets-per-client', values['max-sockets-per-client']),
+	clientIpHeader: values['client-ip-header']
 });
 
 console.log(`caissa relay listening on ${relay.url.origin}`);

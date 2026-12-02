@@ -57,6 +57,13 @@
             description = ''
               The port the relay listens on, on 127.0.0.1 only. Browsers reach it through the
               virtual host at `/relay/<room>`.
+
+              The relay caps the sockets each client address holds. It reads the address from
+              the `X-Real-IP` header that the virtual host's proxy step writes, overwriting any
+              the client sent, and trusts it only because nothing but that proxy can reach a
+              port on 127.0.0.1. Behind a CDN such as Cloudflare, set
+              `services.upstreamer.trustedProxies` so that upstreamer's `{remote_host}` is the
+              visitor rather than the CDN; otherwise every visitor shares one address.
             '';
           };
 
@@ -98,6 +105,10 @@
                   "127.0.0.1"
                   "--port"
                   (toString cfg.relay.port)
+                  # Only the virtual host's proxy reaches the relay on 127.0.0.1, and it writes
+                  # this header itself, so the relay may take it as the client's address.
+                  "--client-ip-header"
+                  "X-Real-IP"
                 ]
                 ++ lib.concatMap (origin: [
                   "--origin"
@@ -181,7 +192,11 @@
                     # Before every file route: the relay's sockets and its health check.
                     name = "relay";
                     when.path = "/relay/*";
-                    proxy = "http://127.0.0.1:${toString cfg.relay.port}";
+                    proxy = {
+                      to = "http://127.0.0.1:${toString cfg.relay.port}";
+                      # Replaces whatever the client sent: the relay caps sockets per address.
+                      headers.X-Real-IP = "{remote_host}";
+                    };
                   }
                   ++ [
                     {
