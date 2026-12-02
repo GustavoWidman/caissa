@@ -210,7 +210,9 @@
 		padding: var(--space-2) 0;
 		border-radius: var(--radius-md);
 		text-decoration: none;
-		transition: background-color var(--dur-fast) var(--ease);
+		transition:
+			background-color var(--dur-fast) var(--ease),
+			opacity var(--dur) var(--ease);
 	}
 
 	@media (hover: hover) {
@@ -240,7 +242,9 @@
 		gap: var(--space-3);
 		padding: var(--space-3);
 		text-decoration: none;
-		transition: background-color var(--dur-fast) var(--ease);
+		transition:
+			background-color var(--dur-fast) var(--ease),
+			opacity var(--dur) var(--ease);
 	}
 
 	@media (hover: hover) {

@@ -614,7 +614,8 @@
 		transition:
 			background-color var(--dur-fast),
 			color var(--dur-fast),
-			scale var(--dur-fast);
+			scale var(--dur-fast),
+			opacity var(--dur) var(--ease);
 	}
 
 	@media (hover: hover) {
