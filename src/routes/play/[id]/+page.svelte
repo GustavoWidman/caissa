@@ -5,6 +5,7 @@
 	import { GameSession } from '#lib/game/session.svelte.ts';
 	import type { GameId } from '#lib/store/index.ts';
 	import Button from '#lib/ui/Button.svelte';
+	import NavBar from '#lib/ui/NavBar.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import { getStore } from '../../store.ts';
 	import { takeHandOff } from '../handoff.ts';
@@ -42,20 +43,30 @@
 	});
 </script>
 
+<NavBar title={session?.bot ? `vs ${session.bot.name}` : 'Game'} parent={resolve('/play')} />
+
 {#if session}
 	{#key session}
 		<Game {session} />
 	{/key}
 {:else if missing}
-	<Page title="Game">
-		<div class="missing">
-			<p>This game is not on this device.</p>
-			<Button variant="primary" href={resolve('/play')} icon="pawn">New game</Button>
-		</div>
-	</Page>
+	<div class="under-nav">
+		<Page title="Game">
+			<div class="missing">
+				<p>This game is not on this device.</p>
+				<Button variant="primary" href={resolve('/play')} icon="pawn">New game</Button>
+			</div>
+		</Page>
+	</div>
 {/if}
 
 <style>
+	@media (max-width: 759px) {
+		.under-nav {
+			padding-top: var(--navbar-height);
+		}
+	}
+
 	.missing {
 		display: flex;
 		flex-direction: column;

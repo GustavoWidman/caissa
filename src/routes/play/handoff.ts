@@ -6,11 +6,14 @@ import { getStore } from '../store.ts';
 
 let handed: GameRecord | undefined;
 
-/** Saves a new game and opens it. */
-export async function launch(game: GameRecord): Promise<void> {
+/**
+ * Saves a new game and opens it. A game that replaces the one on screen, as a rematch does,
+ * takes its place in the history, so Back leaves both.
+ */
+export async function launch(game: GameRecord, { replace = false } = {}): Promise<void> {
 	handed = game;
 	await (await getStore())?.games.put(game).catch(() => undefined);
-	await goto(resolve('/play/[id]', { id: game.id }));
+	await goto(resolve('/play/[id]', { id: game.id }), { replaceState: replace });
 }
 
 export function takeHandOff(id: string): GameRecord | undefined {
