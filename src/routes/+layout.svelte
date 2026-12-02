@@ -9,6 +9,7 @@
 	import { resolve } from '$app/paths';
 	import ShortcutsSheet from '#lib/keys/ShortcutsSheet.svelte';
 	import { unlockAudioOnGesture } from '#lib/sound/index.ts';
+	import { writeLocal } from '#lib/local.ts';
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import Icon from '#lib/ui/Icon.svelte';
 	import Logo from '#lib/ui/Logo.svelte';
@@ -73,6 +74,8 @@
 		const root = document.documentElement;
 		if (theme === 'system') delete root.dataset.theme;
 		else root.dataset.theme = theme;
+		// For the first frame of the next launch, which src/app.html paints before settings load.
+		writeLocal('caissa.theme', theme === 'system' ? null : theme);
 		const meta = document.querySelector('meta[name="theme-color"]');
 		meta?.setAttribute('content', getComputedStyle(document.body).backgroundColor);
 	});
