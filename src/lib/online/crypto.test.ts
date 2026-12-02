@@ -6,6 +6,7 @@ import {
 	inviteUrl,
 	newInvite,
 	parseInvite,
+	relayToken,
 	relayUrl,
 	type Invite
 } from './crypto.ts';
@@ -60,13 +61,22 @@ describe('invites', () => {
 		expect(parseInvite('not a link')).toBeUndefined();
 	});
 
-	it('points the relay socket at the same host', () => {
-		expect(relayUrl('https://caissa.example.com/p/x', 'abcdefgh')).toBe(
-			'wss://caissa.example.com/relay/abcdefgh'
+	it('points the relay socket at the same host, with the room’s token', () => {
+		expect(relayUrl('https://caissa.example.com/p/x', 'abcdefgh', 'tok')).toBe(
+			'wss://caissa.example.com/relay/abcdefgh?t=tok'
 		);
-		expect(relayUrl('http://localhost:5173', 'abcdefgh')).toBe(
-			'ws://localhost:5173/relay/abcdefgh'
+		expect(relayUrl('http://localhost:5173', 'abcdefgh', 'tok')).toBe(
+			'ws://localhost:5173/relay/abcdefgh?t=tok'
 		);
+	});
+
+	it('derives the same relay token from the same invite, and another from any other', async () => {
+		const invite = newInvite();
+		const token = await relayToken(invite);
+		expect(token).toMatch(/^[A-Za-z0-9_-]{22}$/);
+		expect(await relayToken({ ...invite })).toBe(token);
+		expect(await relayToken({ ...invite, key: newInvite().key })).not.toBe(token);
+		expect(await relayToken({ ...invite, room: newInvite().room })).not.toBe(token);
 	});
 });
 

@@ -7,7 +7,7 @@ import type { Uci } from '#lib/chess/types.ts';
 import type { LiveState } from '#lib/game/session.svelte.ts';
 import { mulberry32 } from '#lib/random.ts';
 import type { GameRecord } from '#lib/store/index.ts';
-import { createCipher, newInvite, relayUrl, type Invite, type Role } from './crypto.ts';
+import { createCipher, newInvite, relayToken, relayUrl, type Invite, type Role } from './crypto.ts';
 import { Link } from './link.ts';
 import { OnlineMatch } from './match.svelte.ts';
 import { RelaySocket, type SocketLike } from './path.ts';
@@ -51,7 +51,10 @@ const NO_BOOK: OpeningBook = {
 async function player(invite: Invite, role: Role) {
 	const link = new Link({
 		cipher: await createCipher({ invite, role }),
-		relay: new RelaySocket({ url: relayUrl(base, invite.room), connect })
+		relay: new RelaySocket({
+			url: relayUrl(base, invite.room, await relayToken(invite)),
+			connect
+		})
 	});
 	const saved: GameRecord[] = [];
 	const live = new Map<string, LiveState>();

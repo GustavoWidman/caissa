@@ -11,9 +11,14 @@ import type { Server, ServerWebSocket } from 'bun';
  * - `{"t":"ping"}` every `pingMs`, which the client answers with any text frame.
  *
  * A socket closes with one of the `CLOSE` codes when it breaks a limit. A room holds two
- * sockets, but a socket that has missed a ping gives its place to a newcomer, as when a phone
+ * sockets, but a socket that has missed two pings gives its place to a newcomer, as when a phone
  * switches networks and its old socket has not yet timed out. A room counts as active only
  * while it forwards frames between two sockets, and a room with one socket lasts minutes.
+ *
+ * Each socket names an admission token in its URL, `/relay/<room>?t=<token>`, which the clients
+ * derive from the key in the invite link. A room holds to the first token it sees: a socket with
+ * another one is refused, so someone who learns a room's name but not its key can neither join
+ * it nor take the place of a socket gone silent. The room forgets its token once it is empty.
  *
  * Each client may hold a few sockets at once. Behind a proxy the client is whatever address
  * the proxy writes into `clientIpHeader`, which is to be trusted only because the relay
@@ -31,6 +36,8 @@ export const CLOSE = {
 	idle: 4408,
 	/** No frame forwarded in the room for `idleRoomMs`, or no other socket for `loneRoomMs`. */
 	expired: 4410,
+	/** The socket's admission token is not the room's. */
+	forbidden: 4403,
 	/** The relay is shutting down. */
 	goingAway: 1001
 } as const;
@@ -48,7 +55,7 @@ export interface RelayOptions {
 	readonly rateBurst?: number;
 	readonly pingMs?: number;
 	readonly idleSocketMs?: number;
-	/** A socket silent this long gives its place in a full room to a newcomer. */
+	/** A socket silent this long gives its place in a full room to a newcomer; at least two pings. */
 	readonly staleSocketMs?: number;
 	readonly idleRoomMs?: number;
 	/** How long a room lasts with one socket in it. */
@@ -69,8 +76,9 @@ export const DEFAULTS = {
 	// Cloudflare cuts a WebSocket that carries nothing for 100 s.
 	pingMs: 25_000,
 	idleSocketMs: 70_000,
-	// A live client answers every ping within a few seconds.
-	staleSocketMs: 30_000,
+	// A live client answers every ping within a few seconds; one missed ping is no proof of a
+	// dead socket, since a ping and its answer can each wait out a busy network.
+	staleSocketMs: 50_000,
 	idleRoomMs: 2 * 60 * 60 * 1000,
 	loneRoomMs: 10 * 60 * 1000,
 	backpressureBytes: 128 * 1024,
@@ -78,9 +86,11 @@ export const DEFAULTS = {
 } as const;
 
 const ROOM = /^\/relay\/([A-Za-z0-9_-]{8,64})$/;
+const TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
 
 interface Peer {
 	readonly room: string;
+	readonly token: string;
 	readonly client: string;
 	tokens: number;
 	refilledAt: number;
@@ -89,6 +99,8 @@ interface Peer {
 
 interface Room {
 	readonly sockets: Set<ServerWebSocket<Peer>>;
+	/** The admission token of the room's first socket, which every other must match. */
+	readonly token: string;
 	/** When a frame was last forwarded. */
 	activeAt: number;
 	/** Since when the room has held one socket, or null while it holds two. */
@@ -107,6 +119,7 @@ const control = (frame: Record<string, unknown>) => JSON.stringify(frame);
 export function startRelay(options: RelayOptions): Relay {
 	const given = Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined));
 	const o = { ...DEFAULTS, ...(given as RelayOptions) };
+	const staleSocketMs = Math.max(o.staleSocketMs, 2 * o.pingMs);
 	const anyOrigin = o.allowedOrigins.includes('*');
 	const origins = new Set(o.allowedOrigins);
 	const rooms = new Map<string, Room>();
@@ -160,13 +173,25 @@ export function startRelay(options: RelayOptions): Relay {
 			if (!allowed(request.headers.get('origin')))
 				return new Response('origin not allowed', { status: 403 });
 			const room = match[1]!;
-			if (!rooms.has(room) && rooms.size >= o.maxRooms)
+			const token = url.searchParams.get('t') ?? '';
+			if (!TOKEN.test(token)) return new Response('no admission token', { status: 403 });
+			const existing = rooms.get(room);
+			if (existing && existing.token !== token)
+				return new Response('wrong admission token', { status: 403 });
+			if (!existing && rooms.size >= o.maxRooms)
 				return new Response('too many rooms', { status: 503 });
 			const client = clientOf(request, server);
 			if ((perClient.get(client) ?? 0) >= o.maxSocketsPerClient)
 				return new Response('too many sockets', { status: 429 });
 			const now = Date.now();
-			const data: Peer = { room, client, tokens: o.rateBurst, refilledAt: now, seenAt: now };
+			const data: Peer = {
+				room,
+				token,
+				client,
+				tokens: o.rateBurst,
+				refilledAt: now,
+				seenAt: now
+			};
 			if (server.upgrade(request, { data })) return undefined;
 			return new Response('expected a websocket', { status: 426 });
 		},
@@ -179,17 +204,19 @@ export function startRelay(options: RelayOptions): Relay {
 			idleTimeout: 0,
 			sendPings: false,
 			open(ws) {
-				const { room: name, client } = ws.data;
+				const { room: name, client, token } = ws.data;
 				const now = Date.now();
 				let room = rooms.get(name);
 				if (!room) {
 					if (rooms.size >= o.maxRooms) return ws.close(CLOSE.busy, 'too many rooms');
-					room = { sockets: new Set(), activeAt: now, aloneSince: now };
+					room = { sockets: new Set(), token, activeAt: now, aloneSince: now };
 					rooms.set(name, room);
 				}
+				// Another socket may have opened the room between this one's request and now.
+				if (room.token !== token) return ws.close(CLOSE.forbidden, 'wrong admission token');
 				if (room.sockets.size >= 2)
 					for (const s of room.sockets)
-						if (now - s.data.seenAt > o.staleSocketMs && leave(room, s))
+						if (now - s.data.seenAt > staleSocketMs && leave(room, s))
 							s.close(CLOSE.idle, 'replaced');
 				if (room.sockets.size >= 2) return ws.close(CLOSE.roomFull, 'room full');
 				room.sockets.add(ws);

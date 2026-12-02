@@ -3,6 +3,7 @@ import { CLOSE, startRelay, type Relay, type RelayOptions } from './server.ts';
 
 const ORIGIN = 'https://caissa.test';
 const ROOM = 'room-abcdefgh';
+const TOKEN = 'token-of-the-room-key';
 
 let relays: Relay[] = [];
 let sockets: WebSocket[] = [];
@@ -35,10 +36,12 @@ function connect(
 	r: Relay,
 	room = ROOM,
 	origin: string | null = ORIGIN,
-	headers: Record<string, string> = {}
+	headers: Record<string, string> = {},
+	token: string | null = TOKEN
 ): Promise<Client> {
 	const url = new URL(`/relay/${room}`, r.url);
 	url.protocol = 'ws:';
+	if (token !== null) url.searchParams.set('t', token);
 	const ws = new (WebSocket as unknown as WithHeaders)(url, {
 		headers: { ...(origin ? { Origin: origin } : {}), ...headers }
 	});
@@ -151,7 +154,7 @@ describe('relay', () => {
 		const r = relay();
 		await expect(connect(r, ROOM, 'https://elsewhere.test')).rejects.toThrow();
 		await expect(connect(r, ROOM, null)).rejects.toThrow();
-		const res = await fetch(new URL(`/relay/${ROOM}`, r.url), {
+		const res = await fetch(new URL(`/relay/${ROOM}?t=${TOKEN}`, r.url), {
 			headers: { Origin: 'https://elsewhere.test', Upgrade: 'websocket' }
 		});
 		expect(res.status).toBe(403);
@@ -251,6 +254,46 @@ describe('relay', () => {
 		}
 	});
 
+	it('refuses a socket without the room’s admission token', async () => {
+		const r = relay();
+		await expect(connect(r, ROOM, ORIGIN, {}, null)).rejects.toThrow();
+		await expect(connect(r, ROOM, ORIGIN, {}, 'short')).rejects.toThrow();
+		const a = await connect(r);
+		await expect(connect(r, ROOM, ORIGIN, {}, 'another-token-entirely')).rejects.toThrow();
+		const b = await connect(r);
+		expect(await b.next(controlOf('peers'))).toEqual({ t: 'peers', n: 2 });
+		await a.next(controlOf('peers'));
+		expect(r.stats()).toEqual({ rooms: 1, sockets: 2 });
+	});
+
+	it('never gives the place of a silent socket to a newcomer without the room’s token', async () => {
+		const r = relay({ pingMs: 30, idleSocketMs: 60_000, staleSocketMs: 100 });
+		const old = await connect(r);
+		const peer = await connect(r);
+		const answer = setInterval(() => peer.ws.send('{"t":"pong"}'), 20);
+		try {
+			await Bun.sleep(150);
+			// Someone who knows the room's name, but not the key the token comes from.
+			await expect(connect(r, ROOM, ORIGIN, {}, 'guessed-token-for-room')).rejects.toThrow();
+			expect(old.ws.readyState).toBe(WebSocket.OPEN);
+			expect(r.stats()).toEqual({ rooms: 1, sockets: 2 });
+			const fresh = await connect(r);
+			expect(await fresh.next(controlOf('peers'))).toEqual({ t: 'peers', n: 2 });
+			expect((await old.closed).code).toBe(CLOSE.idle);
+		} finally {
+			clearInterval(answer);
+		}
+	});
+
+	it('waits two pings before it counts a socket as gone silent', async () => {
+		const r = relay({ pingMs: 100, staleSocketMs: 10 });
+		await connect(r);
+		await connect(r);
+		await Bun.sleep(120);
+		const c = await connect(r);
+		expect((await c.closed).code).toBe(CLOSE.roomFull);
+	});
+
 	it('keeps a live pair against a third socket', async () => {
 		const r = relay({ pingMs: 30, staleSocketMs: 1_000 });
 		await connect(r);
@@ -317,7 +360,7 @@ describe('relay', () => {
 		const slow = tcp(r.port, '127.0.0.1');
 		await new Promise((resolve) => slow.once('connect', resolve));
 		slow.write(
-			`GET /relay/${ROOM} HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: ${ORIGIN}\r\n` +
+			`GET /relay/${ROOM}?t=${TOKEN} HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: ${ORIGIN}\r\n` +
 				'Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n' +
 				'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n'
 		);
