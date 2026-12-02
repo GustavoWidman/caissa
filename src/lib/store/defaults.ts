@@ -15,6 +15,7 @@ export const DEFAULT_ASSISTS: Assists = {
 export const DEFAULT_SETTINGS: Settings = {
 	updatedAt: 0,
 	playerName: 'You',
+	face: { piece: 'bishop', hue: 200, prop: null },
 	theme: 'system',
 	board: 'green',
 	pieces: 'staunty',

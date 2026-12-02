@@ -177,6 +177,25 @@ describe('settings', () => {
 		expect(() => parseExport(file('hyper'))).toThrow(ImportError);
 	});
 
+	it('round-trips your face through an export and refuses an unknown prop', () => {
+		const file = (face: unknown) =>
+			JSON.stringify({
+				format: 'caissa',
+				version: 1,
+				exportedAt: 9,
+				games: [],
+				settings: { ...DEFAULT_SETTINGS, face }
+			});
+		const face = { piece: 'knight', hue: 30, prop: 'beret' };
+		expect(parseExport(file(face)).settings.face).toEqual(face);
+		expect(parseExport(file({ piece: 'rook', hue: -20 })).settings.face).toEqual({
+			piece: 'rook',
+			hue: 340,
+			prop: null
+		});
+		expect(() => parseExport(file({ ...face, prop: 'jetpack' }))).toThrow(ImportError);
+	});
+
 	it('swaps a piece set the app no longer ships for the default', async () => {
 		const { store } = await device();
 		const db = await openDB('caissa');

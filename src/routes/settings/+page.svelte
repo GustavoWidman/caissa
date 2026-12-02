@@ -5,6 +5,9 @@
 	import { keyName } from '#lib/board/drawing.ts';
 	import { BOARD_THEMES, PIECE_SETS, pieceUrl } from '#lib/board/themes.ts';
 	import { findMarks, type OverlayKind } from '#lib/chess/overlays.ts';
+	import Face from '#lib/faces/Face.svelte';
+	import { ownFaceSpec } from '#lib/faces/own.ts';
+	import { FACE_PIECES, FACE_PROPS, propFits, type FaceProp } from '#lib/faces/render.ts';
 	import { play } from '#lib/chess/position.ts';
 	import type { Fen, SquareName, Uci } from '#lib/chess/types.ts';
 	import { playSound, soundForMove } from '#lib/sound/index.ts';
@@ -76,6 +79,27 @@
 		})),
 		{ value: 'off', label: 'Off' }
 	] as const;
+
+	const FACE_HUES = [0, 30, 60, 95, 140, 175, 200, 230, 260, 290, 320, 345] as const;
+	const PROP_NAMES: Readonly<Record<FaceProp, string>> = {
+		roundGlasses: 'Round glasses',
+		squareGlasses: 'Square glasses',
+		monocle: 'Monocle',
+		mustache: 'Mustache',
+		beard: 'Beard',
+		freckles: 'Freckles',
+		beret: 'Beret',
+		cap: 'Cap',
+		headband: 'Headband',
+		scarf: 'Scarf',
+		bowTie: 'Bow tie',
+		headphones: 'Headphones',
+		earring: 'Earring',
+		flower: 'Flower',
+		laurel: 'Laurel'
+	};
+	const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+	const props = $derived(FACE_PROPS.filter((p) => propFits(p, s.face.piece)));
 
 	const THEME_OPTIONS = [
 		{ value: 'system', label: 'System' },
@@ -323,6 +347,76 @@
 							onchange={(e) => set({ playerName: e.currentTarget.value.trim() || 'You' })}
 						/>
 					</label>
+					<div class="picker face-picker">
+						<div class="face-head">
+							<Face spec={ownFaceSpec(s.face)} size={56} />
+							<span class="text">
+								<span>Your face</span>
+								<span class="description">Shown beside your name in games.</span>
+							</span>
+						</div>
+						<span id="face-piece-label" class="sub">Piece</span>
+						<div class="swatches" role="radiogroup" aria-labelledby="face-piece-label">
+							{#each FACE_PIECES as piece (piece)}
+								<button
+									type="button"
+									class="swatch"
+									role="radio"
+									aria-checked={s.face.piece === piece}
+									onclick={() =>
+										set({
+											face: {
+												...s.face,
+												piece,
+												prop: s.face.prop && propFits(s.face.prop, piece) ? s.face.prop : null
+											}
+										})}
+								>
+									<Face spec={ownFaceSpec({ ...s.face, piece })} size={36} />
+									<span>{capital(piece)}</span>
+								</button>
+							{/each}
+						</div>
+						<span id="face-hue-label" class="sub">Colour</span>
+						<div class="swatches hues" role="radiogroup" aria-labelledby="face-hue-label">
+							{#each FACE_HUES as hue (hue)}
+								<button
+									type="button"
+									class="hue"
+									role="radio"
+									aria-checked={s.face.hue === hue}
+									aria-label="Hue {hue}"
+									style:--hue={hue}
+									onclick={() => set({ face: { ...s.face, hue } })}
+								></button>
+							{/each}
+						</div>
+						<span id="face-prop-label" class="sub">Extra</span>
+						<div class="swatches" role="radiogroup" aria-labelledby="face-prop-label">
+							<button
+								type="button"
+								class="swatch"
+								role="radio"
+								aria-checked={s.face.prop === null}
+								onclick={() => set({ face: { ...s.face, prop: null } })}
+							>
+								<Face spec={ownFaceSpec({ ...s.face, prop: null })} size={36} />
+								<span>None</span>
+							</button>
+							{#each props as prop (prop)}
+								<button
+									type="button"
+									class="swatch"
+									role="radio"
+									aria-checked={s.face.prop === prop}
+									onclick={() => set({ face: { ...s.face, prop } })}
+								>
+									<Face spec={ownFaceSpec({ ...s.face, prop })} size={36} />
+									<span>{PROP_NAMES[prop]}</span>
+								</button>
+							{/each}
+						</div>
+					</div>
 				</div>
 			</section>
 
@@ -557,6 +651,49 @@
 
 	.piece-pair img + img {
 		margin-left: -0.625rem;
+	}
+
+	.face-head {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+	}
+
+	.sub {
+		margin-top: var(--space-1);
+		color: var(--text-muted);
+		font-size: var(--text-sm);
+	}
+
+	.face-picker .swatch {
+		width: 5rem;
+	}
+
+	.face-picker .swatch span {
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.hue {
+		flex: none;
+		width: 2rem;
+		height: 2rem;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: light-dark(oklch(0.56 0.075 var(--hue)), oklch(0.52 0.075 var(--hue)));
+	}
+
+	.hue[aria-checked='true'] {
+		box-shadow:
+			0 0 0 2px var(--surface),
+			0 0 0 4px var(--text);
+	}
+
+	.hues {
+		padding-block: 4px;
 	}
 
 	.slider {
