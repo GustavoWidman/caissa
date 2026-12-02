@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import ShortcutsSheet from '#lib/keys/ShortcutsSheet.svelte';
 	import { unlockAudioOnGesture } from '#lib/sound/index.ts';
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -95,6 +96,8 @@
 		{/each}
 	</nav>
 </div>
+
+<ShortcutsSheet />
 
 <style>
 	.shell {

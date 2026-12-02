@@ -12,7 +12,9 @@
 	import type { Color, GameResult, Score, SquareName } from '#lib/chess/types.ts';
 	import type { GameSession } from '#lib/game/session.svelte.ts';
 	import { ASSIST_LABELS, newGame } from '#lib/game/setup.ts';
-	import { ASSIST_KEYS } from '#lib/store/index.ts';
+	import TypedMove from '#lib/keys/TypedMove.svelte';
+	import { MoveTyping, useShortcuts, type Action } from '#lib/keys/shortcuts.svelte.ts';
+	import { ASSIST_KEYS, type AssistKey } from '#lib/store/index.ts';
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Clock from '#lib/ui/Clock.svelte';
@@ -53,6 +55,7 @@
 	let aidsOpen = $state(false);
 	let menuOpen = $state(false);
 	let confirmResign = $state(false);
+	let confirmDraw = $state(false);
 	let now = $state(Date.now());
 
 	const record = $derived(session.record);
@@ -175,27 +178,46 @@
 		);
 	}
 
-	function onkeydown(event: KeyboardEvent) {
-		const target = event.target as HTMLElement | null;
-		if (target?.closest('input, textarea, select, dialog') || event.metaKey || event.ctrlKey)
-			return;
-		const last = record.moves.length;
-		const actions: Record<string, () => void> = {
-			ArrowLeft: () => session.view(session.ply - 1),
-			ArrowRight: () => session.view(session.ply + 1),
-			ArrowUp: () => session.view(0),
-			Home: () => session.view(0),
-			ArrowDown: () => session.view(last),
-			End: () => session.view(last),
-			f: () => (orientation = other(orientation)),
-			F: () => (orientation = other(orientation)),
-			...(session.premoves.length ? { Escape: () => session.cancelPremoves() } : {})
-		};
-		const action = actions[event.key];
-		if (!action) return;
-		event.preventDefault();
-		action();
-	}
+	const typing = new MoveTyping(
+		() => (session.isLive && session.phase.kind === 'human' ? session.liveFen : null),
+		(uci) => session.move(uci)
+	);
+	const toggle = (key: AssistKey): Action => ({
+		run: () => session.setAssist(key, !session.active[key])
+	});
+	const playing = () => session.phase.kind === 'human' || session.phase.kind === 'bot';
+
+	useShortcuts({
+		screen: () => (over ? 'over' : 'game'),
+		typing,
+		actions: {
+			back: { run: () => session.view(session.ply - 1) },
+			forward: { run: () => session.view(session.ply + 1) },
+			start: { run: () => session.view(0) },
+			end: { run: () => session.view(record.moves.length) },
+			flip: { run: () => (orientation = other(orientation)) },
+			hint: {
+				run: () => void session.requestHint(),
+				when: () => session.canHint && !session.hintPending
+			},
+			takeback: { run: () => session.takeback(), when: () => session.takebackSize > 0 },
+			cancel: { run: () => session.cancelPremoves(), when: () => session.premoves.length > 0 },
+			aids: { run: () => (aidsOpen = true) },
+			evalBar: toggle('evalBar'),
+			undefended: toggle('undefended'),
+			pinned: toggle('pinned'),
+			checkable: toggle('checkable'),
+			trapped: toggle('trapped'),
+			draw: { run: () => (confirmDraw = true), when: playing },
+			resign: { run: () => (confirmResign = true), when: () => !over },
+			review: {
+				run: () => goto(resolve('/review/[id]', { id: record.id })),
+				when: () => over?.termination !== 'aborted'
+			},
+			rematch: { run: rematch },
+			newGame: { run: () => goto(resolve('/play')) }
+		}
+	});
 
 	const tools = $derived<
 		{
@@ -228,7 +250,6 @@
 	]);
 </script>
 
-<svelte:window {onkeydown} />
 <svelte:head>
 	<title>{record.white.name} vs {record.black.name} · caissa</title>
 </svelte:head>
@@ -281,6 +302,7 @@
 			oncancelpremoves={() => session.cancelPremoves()}
 			onmove={(uci) => session.move(uci)}
 		/>
+		<TypedMove {typing} />
 		{#if !session.isLive}
 			<button class="live-chip" type="button" onclick={() => session.view(record.moves.length)}>
 				<Icon name="last" size={16} />
@@ -474,6 +496,13 @@
 	confirmLabel="Resign"
 	danger
 	onconfirm={() => session.resign()}
+/>
+
+<Dialog
+	bind:open={confirmDraw}
+	title="Offer a draw?"
+	confirmLabel="Offer draw"
+	onconfirm={offerDraw}
 />
 
 {#if over && !endedBefore}

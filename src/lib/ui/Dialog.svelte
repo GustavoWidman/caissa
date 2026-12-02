@@ -34,14 +34,21 @@
 		if (open && !dialog.open) {
 			confirmed = false;
 			dialog.showModal();
+			dialog.focus();
 		}
 		if (!open && dialog.open) dialog.close();
 	});
+
+	function confirm() {
+		confirmed = true;
+		dialog.close();
+	}
 </script>
 
 <dialog
 	bind:this={dialog}
 	class="dialog"
+	tabindex="-1"
 	aria-labelledby="{uid}-title"
 	onclose={() => {
 		open = false;
@@ -49,19 +56,19 @@
 		else oncancel?.();
 	}}
 	onclick={(e) => e.target === dialog && dialog.close()}
+	onkeydown={(e) => {
+		if (e.key === 'Enter' && e.target === dialog) {
+			e.preventDefault();
+			confirm();
+		}
+	}}
 >
 	<div class="panel">
 		<h2 id="{uid}-title">{title}</h2>
 		{#if children}<div class="body">{@render children()}</div>{/if}
 		<div class="actions">
 			<Button variant="ghost" onclick={() => dialog.close()}>{cancelLabel}</Button>
-			<Button
-				variant={danger ? 'danger-solid' : 'primary'}
-				onclick={() => {
-					confirmed = true;
-					dialog.close();
-				}}
-			>
+			<Button variant={danger ? 'danger-solid' : 'primary'} onclick={confirm}>
 				{confirmLabel}
 			</Button>
 		</div>
@@ -77,6 +84,10 @@
 		background: var(--surface);
 		color: var(--text);
 		box-shadow: var(--shadow-3);
+	}
+
+	.dialog:focus {
+		outline: none;
 	}
 
 	.dialog[open] {

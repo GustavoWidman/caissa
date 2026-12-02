@@ -32,6 +32,8 @@
 	import { START_FEN, parseFenText } from '#lib/chess/position.ts';
 	import type { Color, Evaluation, Fen, SquareName, Uci } from '#lib/chess/types.ts';
 	import { createEngine, type Engine } from '#lib/engine/index.ts';
+	import TypedMove from '#lib/keys/TypedMove.svelte';
+	import { MoveTyping, useShortcuts } from '#lib/keys/shortcuts.svelte.ts';
 	import { judgeMove, type MoveClass } from '#lib/review/index.ts';
 	import type { GameId } from '#lib/store/index.ts';
 	import { settings } from '#lib/store/settings.svelte.ts';
@@ -246,20 +248,21 @@
 		);
 	}
 
-	function onkeydown(event: KeyboardEvent) {
-		const target = event.target as HTMLElement;
-		if (target.closest('input, textarea, dialog')) return;
-		if (event.key === 'ArrowLeft') step(-1);
-		else if (event.key === 'ArrowRight') step(1);
-		else if (event.key === 'Home') selected = ROOT;
-		else if (event.key === 'End') selected = lineEnd;
-		else return;
-		event.preventDefault();
-	}
+	const typing = new MoveTyping(() => node.fen, playMove);
+	useShortcuts({
+		screen: () => 'analysis',
+		typing,
+		actions: {
+			back: { run: () => step(-1) },
+			forward: { run: () => step(1) },
+			start: { run: () => (selected = ROOT) },
+			end: { run: () => (selected = lineEnd) },
+			flip: { run: () => (orientation = other(orientation)) }
+		}
+	});
 </script>
 
 <svelte:head><title>Analysis · caissa</title></svelte:head>
-<svelte:window {onkeydown} />
 
 <div class="analysis">
 	<section class="stage" aria-label="Board">
@@ -286,6 +289,7 @@
 				{drawMode}
 				onmove={playMove}
 			/>
+			<TypedMove {typing} />
 		</div>
 		<div class="controls">
 			<IconButton
