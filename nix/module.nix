@@ -58,7 +58,8 @@
               The port the relay listens on, on 127.0.0.1 only. Browsers reach it through the
               virtual host at `/relay/<room>`.
 
-              The relay caps the sockets each client holds, an IPv6 client counted by its /64.
+              The relay caps the sockets and rooms each client holds, an IPv6 client counted by
+              its /56.
               It reads the client's address from the `X-Real-IP` header that the virtual host's
               proxy step writes from upstreamer's `{remote_host}`, overwriting any the client
               sent, and trusts it only because nothing but that proxy can reach a port on
@@ -122,8 +123,10 @@
               Restart = "on-failure";
               RestartSec = "5s";
 
-              # Each socket's queue is capped at 128 KB: 2000 full rooms queue at most 512 MB.
-              MemoryMax = "1G";
+              # Each socket's queue is capped at 128 KB, and 3000 full rooms hold 6000 sockets:
+              # 768 MB of queues at most, plus an 8 KB incoming frame per socket and the runtime
+              # itself, which leaves a gigabyte too tight.
+              MemoryMax = "1536M";
               TasksMax = 256;
               LimitNOFILE = 8192;
 
