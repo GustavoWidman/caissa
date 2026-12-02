@@ -11,6 +11,8 @@ const USAGE = `usage: caissa-relay [options]
   --max-frame-bytes <n>  the largest frame a client may send (default ${DEFAULTS.maxFrameBytes})
   --max-sockets-per-client <n>
                          sockets one client address may hold (default ${DEFAULTS.maxSocketsPerClient})
+  --max-rooms-per-client <n>
+                         rooms one client address may open (default ${DEFAULTS.maxRoomsPerClient})
   --client-ip-header <name>
                          the header a proxy in front writes the client's address into, such
                          as X-Real-IP; trust it only when nothing but that proxy reaches the
@@ -25,6 +27,7 @@ const { values } = parseArgs({
 		'max-rooms': { type: 'string' },
 		'max-frame-bytes': { type: 'string' },
 		'max-sockets-per-client': { type: 'string' },
+		'max-rooms-per-client': { type: 'string' },
 		'client-ip-header': { type: 'string' },
 		help: { type: 'boolean', short: 'h' }
 	}
@@ -57,6 +60,7 @@ const relay = startRelay({
 	maxRooms: whole('max-rooms', values['max-rooms']),
 	maxFrameBytes: whole('max-frame-bytes', values['max-frame-bytes']),
 	maxSocketsPerClient: whole('max-sockets-per-client', values['max-sockets-per-client']),
+	maxRoomsPerClient: whole('max-rooms-per-client', values['max-rooms-per-client']),
 	clientIpHeader: values['client-ip-header']
 });
 
