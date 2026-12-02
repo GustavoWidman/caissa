@@ -254,4 +254,28 @@ describe('relay', () => {
 		const c = await connect(r);
 		expect((await c.closed).code).toBe(CLOSE.roomFull);
 	});
+
+	it('closes a socket that stops reading before its queue grows large', async () => {
+		const r = relay({ ratePerSecond: 100_000, rateBurst: 100_000, backpressureBytes: 64 * 1024 });
+		const { connect: tcp } = await import('node:net');
+		const slow = tcp(r.port, '127.0.0.1');
+		await new Promise((resolve) => slow.once('connect', resolve));
+		slow.write(
+			`GET /relay/${ROOM} HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: ${ORIGIN}\r\n` +
+				'Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n' +
+				'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n'
+		);
+		await new Promise((resolve) => slow.once('data', resolve));
+		slow.pause();
+		const fast = await connect(r);
+		const frame = new Uint8Array(8 * 1024);
+		for (let i = 0; i < 2_000 && r.stats().sockets === 2; i++) {
+			fast.ws.send(frame);
+			if (i % 50 === 49) await Bun.sleep(1);
+		}
+		const deadline = Date.now() + 10_000;
+		while (r.stats().sockets === 2 && Date.now() < deadline) await Bun.sleep(10);
+		expect(r.stats().sockets).toBe(1);
+		slow.destroy();
+	}, 15_000);
 });

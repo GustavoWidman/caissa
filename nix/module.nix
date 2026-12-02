@@ -107,6 +107,11 @@
               Restart = "on-failure";
               RestartSec = "5s";
 
+              # Each socket's queue is capped at 128 KB: 2000 full rooms queue at most 512 MB.
+              MemoryMax = "1G";
+              TasksMax = 256;
+              LimitNOFILE = 8192;
+
               DynamicUser = true;
               UMask = "0077";
 
