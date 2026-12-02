@@ -81,10 +81,11 @@
 			});
 			if (gone) return wire.close();
 			let current: RoomRecord = saved;
-			const keep = (next: Partial<RoomRecord>) => {
+			// Settles once the store has committed the room, or failed to.
+			const keep = async (next: Partial<RoomRecord>) => {
 				current = { ...current, ...next, updatedAt: Date.now() };
 				room = current;
-				void store?.rooms.put($state.snapshot(current) as RoomRecord).catch(() => undefined);
+				await store?.rooms.put($state.snapshot(current) as RoomRecord).catch(() => undefined);
 			};
 			const { face, playerName } = untrack(() => settings.current);
 			opened = new OnlineMatch({
@@ -102,16 +103,15 @@
 						.put(dressFriend(game, faceFrom(opened?.lobby.peer?.face)))
 						.catch(() => undefined)
 				),
-				resume: kept
-					? { lobby: kept.lobby, game: kept.game, record, pending: kept.pending }
-					: undefined,
+				resume: kept ? { ...kept, record } : undefined,
+				// The match sends nothing until what it kept before is in the store.
 				keep: (next: Kept) => keep({ kept: next })
 			});
 			room = current;
 			match = opened;
 			// For the host's next room, the terms it last opened one with.
 			keepTerms = (terms) => {
-				keep({ terms });
+				void keep({ terms });
 				rememberTerms(terms);
 			};
 		})();
