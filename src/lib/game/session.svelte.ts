@@ -3,6 +3,8 @@ import { SvelteMap } from 'svelte/reactivity';
 import type { FlourishTiming } from '#lib/board/flourishes/index.ts';
 import { enqueue, takeTurn, type Premoves } from '#lib/board/premoves.ts';
 import { botById, chooseMove, speechFor, type Bot } from '#lib/bots/index.ts';
+import { styleOf } from '#lib/bots/styles.ts';
+import type { Maia } from '#lib/maia/index.ts';
 import type { OpeningBook } from '#lib/chess/openings.ts';
 import { legalMoves, outcomeOf, positionOf, replay, turnOf } from '#lib/chess/position.ts';
 import type { Color, Evaluation, Fen, GameResult, Uci } from '#lib/chess/types.ts';
@@ -87,6 +89,8 @@ export interface SessionDeps {
 	/** Receives a plain copy of the record after every change. */
 	readonly save: (game: GameRecord) => unknown;
 	readonly startEngine: () => Promise<Engine>;
+	/** Starts Maia, for a bot that plays with it. Without it such a bot plays from the engine. */
+	readonly startMaia?: () => Promise<Maia>;
 	readonly book: () => Promise<OpeningBook>;
 	/** Uniform in [0, 1), for the bot's choices. */
 	readonly random: () => number;
@@ -167,6 +171,7 @@ export class GameSession {
 
 	readonly #deps: SessionDeps;
 	#botEngine: Promise<Engine> | undefined;
+	#maia: Promise<Maia> | undefined;
 	#analysisEngine: Promise<Engine> | undefined;
 	#analyser: Promise<Analyser> | undefined;
 	#book: OpeningBook | undefined;
@@ -234,6 +239,7 @@ export class GameSession {
 		this.#botRun?.abort();
 		clearTimeout(this.#timer);
 		void this.#botEngine?.then((e) => e.dispose());
+		void this.#maia?.then((m) => m.dispose()).catch(() => undefined);
 		void this.#analyser?.then((a) => a.dispose());
 		void this.#analysisEngine?.then((e) => e.dispose());
 		for (const w of this.#waiters) w.resolve();
@@ -444,6 +450,7 @@ export class GameSession {
 				await engine.newGame();
 				return engine;
 			});
+			if (styleOf(bot.id).maia && this.#deps.startMaia) this.#maia ??= this.#deps.startMaia();
 			let uci: Uci;
 			let delayMs = 0;
 			try {
@@ -451,6 +458,11 @@ export class GameSession {
 					bot,
 					fen,
 					history: this.record.moves,
+					positions: this.fens,
+					maia: await this.#maia?.catch((error) => {
+						console.error(error);
+						return undefined;
+					}),
 					engine: await this.#botEngine,
 					random: this.#deps.random,
 					clockMs: this.clockMs(this.botColor!),

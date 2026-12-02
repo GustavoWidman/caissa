@@ -27,6 +27,8 @@ export function browserDeps(save: (game: GameRecord) => unknown): SessionDeps {
 	return {
 		save,
 		startEngine: () => createEngine(),
+		// Loaded on demand: the runtime and the model come only with a game against a Maia bot.
+		startMaia: async () => (await import('#lib/maia/browser.ts')).createMaia(),
 		book: loadOpeningBook,
 		random: Math.random,
 		sound: (kind) => void playSound(kind),
