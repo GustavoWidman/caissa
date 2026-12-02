@@ -3,7 +3,7 @@
 	import Board from '#lib/board/Board.svelte';
 	import { marksToShapes } from '#lib/board/overlays.ts';
 	import { keyName } from '#lib/board/drawing.ts';
-	import { BOARD_THEMES, PIECE_SETS, pieceUrl } from '#lib/board/themes.ts';
+	import { BOARD_THEMES, PIECE_SETS, loadPieceSet, pieceUrl } from '#lib/board/themes.ts';
 	import { findMarks, type OverlayKind } from '#lib/chess/overlays.ts';
 	import Face from '#lib/faces/Face.svelte';
 	import { ownFaceSpec } from '#lib/faces/own.ts';
@@ -26,6 +26,17 @@
 
 	const s = $derived(settings.current);
 	const set = (patch: Partial<Omit<Settings, 'updatedAt'>>) => settings.update(patch);
+
+	/** A piece set picked while its images load. The setting, and every board, follow once ready. */
+	let pickedPieces = $state<PieceSetId | null>(null);
+
+	async function pickPieces(pieces: PieceSetId) {
+		pickedPieces = pieces;
+		await loadPieceSet(pieces);
+		if (pickedPieces !== pieces) return;
+		set({ pieces });
+		pickedPieces = null;
+	}
 
 	const SAMPLE = 'r2q1rk1/ppp2ppp/2np1n2/2b1p1B1/2B1P3/1PNP1N2/b1P2PPP/R2Q1RK1 b - - 0 10' as Fen;
 
@@ -209,8 +220,8 @@
 									type="button"
 									class="swatch"
 									role="radio"
-									aria-checked={s.pieces === id}
-									onclick={() => settings.update({ pieces: id as PieceSetId })}
+									aria-checked={(pickedPieces ?? s.pieces) === id}
+									onclick={() => pickPieces(id as PieceSetId)}
 								>
 									<span class="piece-pair" aria-hidden="true">
 										<img src={pieceUrl(id as PieceSetId, 'white', 'knight')} alt="" />

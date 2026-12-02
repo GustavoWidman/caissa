@@ -59,6 +59,34 @@ function boardImage({ light, dark }: BoardTheme): string {
 
 const ROLES: readonly Role[] = ['king', 'queen', 'rook', 'bishop', 'knight', 'pawn'];
 
+/** The piece sets loaded so far, holding their images so they stay in the image cache. */
+const loaded = new Map<PieceSetId, Promise<readonly HTMLImageElement[]>>();
+
+/**
+ * Fetches and decodes every image of a piece set, once. A board switched to the set after this
+ * resolves draws its new pieces in the next frame, where one switched before would draw empty
+ * squares until each image arrived. An image that fails to load does not hold the others up.
+ */
+export async function loadPieceSet(set: PieceSetId): Promise<void> {
+	let images = loaded.get(set);
+	if (!images) {
+		images = Promise.all(
+			(['white', 'black'] as const).flatMap((color) =>
+				ROLES.map((role) => {
+					const image = new Image();
+					image.src = pieceUrl(set, color, role);
+					return image.decode().then(
+						() => image,
+						() => image
+					);
+				})
+			)
+		);
+		loaded.set(set, images);
+	}
+	await images;
+}
+
 /**
  * Custom properties that dress a board: the square colours and image, and one
  * `--piece-<color>-<role>` image per piece, read by board.css.

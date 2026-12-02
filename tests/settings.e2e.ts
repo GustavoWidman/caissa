@@ -29,3 +29,29 @@ test('a board theme picked in settings survives a reload', async ({ page }) => {
 	await expect(page.getByRole('radio', { name: 'Brown' })).toHaveAttribute('aria-checked', 'true');
 	await expect(page.getByRole('radio', { name: 'Green' })).toHaveAttribute('aria-checked', 'false');
 });
+
+test.describe('a piece set picked in settings', () => {
+	test.use({ serviceWorkers: 'block' });
+
+	test('reaches the board only once its images have loaded', async ({ page }) => {
+		await page.goto('/settings');
+		const board = page.locator('.board-frame');
+		await expect(board).toHaveAttribute('style', /\/pieces\/staunty\//);
+		let arrive!: () => void;
+		const arrived = new Promise<void>((done) => (arrive = done));
+		await page.route('**/pieces/tatiana/**', async (route) => {
+			await arrived;
+			await route.continue();
+		});
+
+		const tatiana = page.getByRole('radio', { name: 'Tatiana' });
+		await tatiana.click();
+		await expect(tatiana).toHaveAttribute('aria-checked', 'true');
+		await page.waitForTimeout(300);
+		await expect(board).toHaveAttribute('style', /\/pieces\/staunty\//);
+
+		arrive();
+		await expect(board).toHaveAttribute('style', /\/pieces\/tatiana\//);
+		await expect(tatiana).toHaveAttribute('aria-checked', 'true');
+	});
+});
