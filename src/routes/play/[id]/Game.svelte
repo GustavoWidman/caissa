@@ -763,13 +763,13 @@
 		--eval-row: 0px;
 		--size: min(
 			100cqw,
-			var(--app-height) - var(--tabbar-height) - var(--safe-bottom) - var(--safe-top) - 2 *
+			var(--app-height) - var(--tabbar-height) - var(--safe-bottom) - var(--status-bar) - 2 *
 				var(--bar) - var(--eval-row) - 8rem
 		);
 		display: flex;
 		flex-direction: column;
 		min-height: calc(var(--app-height) - var(--tabbar-height) - var(--safe-bottom));
-		padding-top: var(--safe-top);
+		padding-top: var(--status-bar);
 	}
 
 	.phone.with-eval {
