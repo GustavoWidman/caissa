@@ -13,7 +13,8 @@ describe('protocol', () => {
 				v: PROTOCOL_VERSION,
 				app: '0.21.0',
 				profile: { name: 'Ana', face: { hue: 210, eyes: [1, 2] } },
-				agreed: { rev: 3, terms: openingTerms() }
+				agreed: { rev: 3, terms: openingTerms() },
+				ready: { rev: 3, hash: 'a'.repeat(64), commit: 'b'.repeat(64) }
 			},
 			{
 				type: 'propose',

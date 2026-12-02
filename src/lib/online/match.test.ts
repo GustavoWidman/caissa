@@ -7,8 +7,8 @@ import type { LiveState, SessionDeps } from '#lib/game/session.svelte.ts';
 import { mulberry32 } from '#lib/random.ts';
 import type { GameRecord } from '#lib/store/index.ts';
 import { createCipher, newInvite, type Invite, type Role } from './crypto.ts';
-import { Link, newInstance } from './link.ts';
-import { OnlineMatch, type MatchOptions } from './match.svelte.ts';
+import { Link } from './link.ts';
+import { OnlineMatch, type Kept, type MatchOptions } from './match.svelte.ts';
 import type { Message } from './protocol.ts';
 import { MemoryDirect, MemoryRelay, type Faults } from './testing.ts';
 import { NO_AIDS, openingTerms, type Terms } from './terms.ts';
@@ -101,13 +101,14 @@ async function player(
 async function setup({
 	terms = openingTerms(),
 	seed = 1,
-	direct = false
-}: { terms?: Terms; seed?: number; direct?: boolean } = {}) {
+	direct = false,
+	keep
+}: { terms?: Terms; seed?: number; direct?: boolean; keep?: MatchOptions['keep'] } = {}) {
 	const invite = newInvite();
 	const random = mulberry32(seed);
 	const relay = new MemoryRelay(random);
 	const dc = direct ? new MemoryDirect(random) : undefined;
-	const host = await player(invite, 'host', relay, dc, { terms });
+	const host = await player(invite, 'host', relay, dc, { terms, keep });
 	const guest = await player(invite, 'guest', relay, dc);
 	relay.connect();
 	await until(() => guest.match.lobby.agreed !== null && host.match.lobby.peer !== null);
@@ -371,9 +372,11 @@ describe('an online match under faults', () => {
 	});
 
 	it('catches up after a reload that lost a move on the way', async () => {
+		const kept: Kept[] = [];
 		const { invite, relay, host, guest } = await setup({
 			seed: 12,
-			terms: { ...openingTerms(), hostColor: 'white' }
+			terms: { ...openingTerms(), hostColor: 'white' },
+			keep: (k) => void kept.push(k)
 		});
 		await start(host, guest);
 		await play(host, guest, ['e2e4', 'e7e5']);
@@ -383,19 +386,14 @@ describe('an online match under faults', () => {
 		expect(guest.match.session!.record.moves).toHaveLength(2);
 
 		// The host's page reloads with the move saved but never delivered.
-		const lock = host.match.lobby.lock!;
+		const { lobby, game } = kept.at(-1)!;
 		const record = host.saved.at(-1)!;
 		host.match.close();
 		relay.replace('host');
 		relay.faults = { drop: 0, duplicate: 0, jitterMs: 0 };
-		const again = await player(
-			invite,
-			'host',
-			relay,
-			undefined,
-			{ resume: { lock, game: 0, record } },
-			newInstance(Date.now() + 1000)
-		);
+		const again = await player(invite, 'host', relay, undefined, {
+			resume: { lobby, game, record }
+		});
 		relay.reconnect('host');
 		await until(() => guest.match.session!.record.moves.length === 3);
 		expect(guest.match.session!.record.moves).toEqual(['e2e4', 'e7e5', 'g1f3']);
