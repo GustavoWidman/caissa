@@ -502,8 +502,10 @@
 		font-size: var(--text-sm);
 	}
 
-	.line:hover {
-		background: var(--surface-2);
+	@media (hover: hover) {
+		.line:hover {
+			background: var(--surface-2);
+		}
 	}
 
 	.score {

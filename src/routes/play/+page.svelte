@@ -452,9 +452,11 @@
 		font-weight: 600;
 	}
 
-	.back:hover {
-		background: var(--surface-2);
-		color: var(--text);
+	@media (hover: hover) {
+		.back:hover {
+			background: var(--surface-2);
+			color: var(--text);
+		}
 	}
 
 	.back :global(.icon) {

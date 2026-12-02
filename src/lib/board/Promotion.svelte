@@ -92,9 +92,14 @@
 		transition: background var(--dur-fast);
 	}
 
-	.choice:hover,
 	.choice:focus-visible {
 		background: var(--promotion-hover);
+	}
+
+	@media (hover: hover) {
+		.choice:hover {
+			background: var(--promotion-hover);
+		}
 	}
 
 	.choice img {

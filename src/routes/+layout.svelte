@@ -211,9 +211,11 @@
 				color var(--dur-fast) var(--ease);
 		}
 
-		.rail-link:hover {
-			background: var(--surface-2);
-			color: var(--text);
+		@media (hover: hover) {
+			.rail-link:hover {
+				background: var(--surface-2);
+				color: var(--text);
+			}
 		}
 
 		.rail-link[aria-current='page'] {

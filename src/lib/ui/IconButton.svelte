@@ -53,9 +53,11 @@
 		height: 2.75rem;
 	}
 
-	.icon-button:hover:not(:disabled) {
-		background: var(--surface-2);
-		color: var(--text);
+	@media (hover: hover) {
+		.icon-button:hover:not(:disabled) {
+			background: var(--surface-2);
+			color: var(--text);
+		}
 	}
 
 	.icon-button:active:not(:disabled) {
@@ -67,9 +69,15 @@
 		cursor: not-allowed;
 	}
 
-	.active,
-	.active:hover:not(:disabled) {
+	.active {
 		color: var(--text);
 		background: var(--surface-3);
+	}
+
+	@media (hover: hover) {
+		.active:hover:not(:disabled) {
+			color: var(--text);
+			background: var(--surface-3);
+		}
 	}
 </style>

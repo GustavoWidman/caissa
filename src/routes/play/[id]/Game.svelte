@@ -611,9 +611,11 @@
 			scale var(--dur-fast);
 	}
 
-	.tool:hover:not(:disabled) {
-		background: var(--surface-2);
-		color: var(--text);
+	@media (hover: hover) {
+		.tool:hover:not(:disabled) {
+			background: var(--surface-2);
+			color: var(--text);
+		}
 	}
 
 	.tool:active:not(:disabled) {

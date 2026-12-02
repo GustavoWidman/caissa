@@ -213,8 +213,10 @@
 		transition: background-color var(--dur-fast) var(--ease);
 	}
 
-	.bots a:hover {
-		background: var(--surface-2);
+	@media (hover: hover) {
+		.bots a:hover {
+			background: var(--surface-2);
+		}
 	}
 
 	.bot-name {
@@ -241,8 +243,10 @@
 		transition: background-color var(--dur-fast) var(--ease);
 	}
 
-	.continue:hover {
-		background: var(--surface-2);
+	@media (hover: hover) {
+		.continue:hover {
+			background: var(--surface-2);
+		}
 	}
 
 	.mini-board {
@@ -324,8 +328,10 @@
 		text-decoration: none;
 	}
 
-	.recent header a:hover {
-		color: var(--text);
+	@media (hover: hover) {
+		.recent header a:hover {
+			color: var(--text);
+		}
 	}
 
 	.recent ul {
