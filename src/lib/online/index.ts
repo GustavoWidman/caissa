@@ -1,4 +1,4 @@
-import { createCipher, relayUrl, type Invite, type Role } from './crypto.ts';
+import { createCipher, relayToken, relayUrl, type Invite, type Role } from './crypto.ts';
 import { Link } from './link.ts';
 import { RelaySocket } from './path.ts';
 import { webrtcDirect } from './webrtc.ts';
@@ -15,9 +15,10 @@ export async function openLink(options: {
 	readonly iceServers?: readonly RTCIceServer[];
 }): Promise<Link> {
 	const { invite, role } = options;
+	const origin = options.origin ?? location.origin;
 	return new Link({
 		cipher: await createCipher({ invite, role }),
-		relay: new RelaySocket({ url: relayUrl(options.origin ?? location.origin, invite.room) }),
+		relay: new RelaySocket({ url: relayUrl(origin, invite.room, await relayToken(invite)) }),
 		direct: webrtcDirect({ role, iceServers: options.iceServers })
 	});
 }

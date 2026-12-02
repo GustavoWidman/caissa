@@ -43,11 +43,40 @@ export function parseInvite(link: string | URL): Invite | undefined {
 	return { room, key };
 }
 
-/** The relay socket for a room, on the same host as the page by default. */
-export function relayUrl(origin: string, room: string): string {
+/**
+ * The relay socket for a room, on the same host as the page by default, with the room's
+ * admission token.
+ */
+export function relayUrl(origin: string, room: string, token: string): string {
 	const url = new URL(`/relay/${room}`, origin);
 	url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+	url.searchParams.set('t', token);
 	return url.href;
+}
+
+const TOKEN_BYTES = 16;
+
+/**
+ * The token that admits a socket to the invite's room on the relay: HKDF-SHA-256 of the link's
+ * key with the info "relay". The relay holds a room to the first token it sees, so someone who
+ * knows the room but not the key cannot take a place in it. The token reveals nothing of the
+ * keys that seal the frames, which come from the same key under other infos.
+ */
+export async function relayToken(invite: Invite): Promise<string> {
+	const raw = fromBase64Url(invite.key);
+	if (raw?.length !== KEY_BYTES) throw new Error('the link key must be 32 bytes');
+	const master = await crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveBits']);
+	const bits = await crypto.subtle.deriveBits(
+		{
+			name: 'HKDF',
+			hash: 'SHA-256',
+			salt: utf8.encode(`caissa room ${invite.room}`),
+			info: utf8.encode('relay')
+		},
+		master,
+		TOKEN_BYTES * 8
+	);
+	return toBase64Url(new Uint8Array(bits));
 }
 
 /**

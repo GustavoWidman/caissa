@@ -2,10 +2,13 @@
 // checks that a page from another origin is refused. Usage: bun relay-check.ts <ws-base> <origin>
 const [base, origin] = process.argv.slice(2) as [string, string];
 
+// Any well-formed token opens a fresh room; the relay holds the room to it from then on.
+const TOKEN = 'vm-check-admission-token';
+
 type WithHeaders = new (url: string, options?: { headers: Record<string, string> }) => WebSocket;
 
 function open(from: string): Promise<WebSocket> {
-	const ws = new (WebSocket as unknown as WithHeaders)(`${base}/relay/vm-check-room`, {
+	const ws = new (WebSocket as unknown as WithHeaders)(`${base}/relay/vm-check-room?t=${TOKEN}`, {
 		headers: { Origin: from }
 	});
 	ws.binaryType = 'arraybuffer';
