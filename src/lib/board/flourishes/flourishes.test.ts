@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { Fen, SquareName } from '#lib/chess/types.ts';
 import { DEFAULT_SETTINGS } from '#lib/store/defaults.ts';
 import type { Settings } from '#lib/store/index.ts';
+import { ANIMATION_MS } from '../motion.ts';
 import { FlourishCue, type Showing } from './cue.ts';
-import { flourishFor } from './index.ts';
+import { flourishFor, flourishTiming } from './index.ts';
 
 const settings = (patch: Partial<Settings> = {}): Settings => ({ ...DEFAULT_SETTINGS, ...patch });
 
@@ -22,6 +23,19 @@ describe('flourishFor', () => {
 		expect(flourishFor('brilliant', settings({ celebrateBrilliant: false }), false)).toBeNull();
 		expect(flourishFor('brilliant', settings({ animation: 'off' }), false)).toBeNull();
 		expect(flourishFor('brilliant', settings(), true)).toBeNull();
+	});
+});
+
+describe('flourishTiming', () => {
+	it('starts after the piece slide of the animation setting', () => {
+		const timing = flourishTiming('brilliant', settings({ animation: 'slow' }), false);
+		expect(timing?.slideMs).toBe(ANIMATION_MS.slow);
+		expect(timing?.durationMs).toBeGreaterThan(0);
+		expect(timing?.durationMs).toBeLessThan(1_000);
+	});
+
+	it('is null when no flourish plays', () => {
+		expect(flourishTiming('brilliant', settings({ animation: 'off' }), false)).toBeNull();
 	});
 });
 

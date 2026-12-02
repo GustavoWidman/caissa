@@ -1,8 +1,11 @@
+import { prefersReducedMotion } from 'svelte/motion';
+import { flourishTiming } from '#lib/board/flourishes/index.ts';
 import { loadOpeningBook } from '#lib/chess/openings.ts';
 import { createEngine } from '#lib/engine/index.ts';
 import { writeLocal } from '#lib/local.ts';
 import { playSound } from '#lib/sound/index.ts';
 import type { GameRecord } from '#lib/store/index.ts';
+import { settings } from '#lib/store/settings.svelte.ts';
 import type { LiveState, LiveStore, SessionDeps } from './session.svelte.ts';
 
 const key = (id: string) => `caissa.live.${id}`;
@@ -27,6 +30,8 @@ export function browserDeps(save: (game: GameRecord) => unknown): SessionDeps {
 		book: loadOpeningBook,
 		random: Math.random,
 		sound: (kind) => void playSound(kind),
-		live: localLive
+		live: localLive,
+		flourish: (moveClass) =>
+			flourishTiming(moveClass, settings.current, prefersReducedMotion.current)
 	};
 }
