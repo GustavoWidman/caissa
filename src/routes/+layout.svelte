@@ -263,6 +263,34 @@
 		display: none;
 	}
 
+	/*
+	 * The sidebar's column again, on a box fixed to the screen that runs a screen's height past
+	 * its top and bottom edges. A scroll pulled past either end of the page, as a trackpad or a
+	 * finger rubber-bands it, moves the page and the sticky sidebar away from that edge, and
+	 * the strip it uncovers lies outside the document, where only the page colour is painted.
+	 * Whether the browser moves fixed boxes with the page while it bounces or holds them in
+	 * place, this one keeps the column's colour and edge under the sidebar the whole way. It
+	 * comes before the sidebar in the document, so the sidebar paints over it.
+	 */
+	.side::before {
+		content: '';
+		position: fixed;
+		top: -100lvh;
+		bottom: -100lvh;
+		left: 0;
+		width: var(--column);
+		background: var(--surface);
+		border-right: 1px solid var(--border);
+	}
+
+	.side-full {
+		--column: var(--sidebar-width);
+	}
+
+	.side-rail {
+		--column: var(--rail-width);
+	}
+
 	.tabbar {
 		position: fixed;
 		inset: auto 0 0 0;
