@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Fen } from '#lib/chess/types.ts';
-import { MOVE_CLASSES, annotationShape } from './classes.ts';
+import { MOVE_CLASSES, annotationShape, badgeOnBoard } from './classes.ts';
 import { formatClock, formatScore } from './format.ts';
 import { materialOf } from './material.ts';
 
@@ -74,5 +74,20 @@ describe('annotationShape', () => {
 		expect(bounds(annotationShape('h8', 'best', 'black').customSvg!.html).right).toBeGreaterThan(
 			100
 		);
+	});
+});
+
+describe('badgeOnBoard', () => {
+	it('puts the badge where annotationShape draws it, in squares from the top-left', () => {
+		const badge = badgeOnBoard('e4', 'white');
+		expect(badge.x).toBeCloseTo(4.89);
+		expect(badge.y).toBeCloseTo(4.11);
+		expect(badge.radius).toBeCloseTo(0.21);
+	});
+
+	it('follows the orientation, edges included', () => {
+		const flipped = badgeOnBoard('a1', 'black');
+		expect(flipped.x).toBeCloseTo(7.78);
+		expect(flipped.y).toBeCloseTo(0.22);
 	});
 });
