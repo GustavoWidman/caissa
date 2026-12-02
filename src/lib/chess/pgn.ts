@@ -70,7 +70,7 @@ export function fromPgn(text: string): PgnParse {
 }
 
 const RESULT = (result: GameResult | null): string =>
-	!result || result.termination === 'aborted'
+	!result || result.termination === 'aborted' || result.termination === 'error'
 		? '*'
 		: result.winner === null
 			? '1/2-1/2'
@@ -90,13 +90,15 @@ const DRAWN_BY: Partial<Record<GameResult['termination'], string>> = {
 const WON_BY: Partial<Record<GameResult['termination'], string>> = {
 	checkmate: 'by checkmate',
 	resignation: 'by resignation',
-	timeout: 'on time'
+	timeout: 'on time',
+	abandoned: 'as the opponent left'
 };
 
 function termination(game: GameRecord): string {
 	const { result } = game;
 	if (!result) return 'Unterminated';
 	if (result.termination === 'aborted') return 'Game aborted';
+	if (result.termination === 'error') return 'Game ended by a connection error';
 	if (result.winner === null) return `Game drawn by ${DRAWN_BY[result.termination] ?? 'agreement'}`;
 	const winner = result.winner === 'white' ? game.white : game.black;
 	return `${winner.name} won ${WON_BY[result.termination] ?? 'by resignation'}`;

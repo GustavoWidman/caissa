@@ -163,7 +163,9 @@
 		threefold: 'by repetition',
 		'fifty-move': 'by the fifty-move rule',
 		agreement: 'by agreement',
-		aborted: ''
+		aborted: '',
+		abandoned: 'as the opponent left',
+		error: 'by a connection error'
 	};
 
 	const resultTitle = $derived.by(() => {

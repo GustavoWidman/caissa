@@ -1,12 +1,14 @@
 import type { BotId } from '#lib/bots/roster.ts';
-import type { Evaluation, Fen, GameResult, Uci } from '#lib/chess/types.ts';
+import type { ByColor, Evaluation, Fen, GameResult, Uci } from '#lib/chess/types.ts';
 import type { FacePiece, FaceProp } from '#lib/faces/render.ts';
 
 export type GameId = string & { readonly __brand: 'GameId' };
 
 export type Player =
 	| { readonly kind: 'human'; readonly name: string }
-	| { readonly kind: 'bot'; readonly botId: BotId; readonly name: string; readonly rating: number };
+	| { readonly kind: 'bot'; readonly botId: BotId; readonly name: string; readonly rating: number }
+	/** A friend playing from their own device, over the network. */
+	| { readonly kind: 'friend'; readonly name: string };
 
 /** The help a game allows. Every key is a switch on the game screen. */
 export const ASSIST_KEYS = [
@@ -44,6 +46,11 @@ export interface GameRecord {
 	readonly timeControl: TimeControl | null;
 	/** Every assist that was on at any point in the game. A game counts toward the rating only when all stayed off. */
 	readonly assists: Assists;
+	/**
+	 * Each side's aids in a game against a friend over the network, as both agreed before the
+	 * first move. `assists` holds this device's player's.
+	 */
+	readonly aids?: ByColor<Assists>;
 	/** Takebacks and hints used. A game with either counts as assisted and leaves the rating alone. */
 	readonly takebacks: number;
 	readonly hints: number;

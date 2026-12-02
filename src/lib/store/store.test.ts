@@ -222,3 +222,43 @@ describe('settings', () => {
 		expect(second.settings.current.board).toBe('walnut');
 	});
 });
+
+describe('friend games', () => {
+	const friendly = game({
+		id: 'friend',
+		white: { kind: 'friend', name: 'Bo' },
+		black: { kind: 'human', name: 'You' },
+		assists: { ...DEFAULT_SETTINGS.assists, coach: false, hints: false, takebacks: false },
+		aids: {
+			white: { ...DEFAULT_SETTINGS.assists, evalBar: true },
+			black: { ...DEFAULT_SETTINGS.assists, coach: false, hints: false, takebacks: false }
+		},
+		result: { winner: 'black', termination: 'abandoned' }
+	});
+
+	it('round-trips the opponent and each side aids through an export', async () => {
+		const a = await device();
+		await a.store.games.put(friendly);
+		const b = await device();
+		await b.store.importAll(await a.store.exportAll());
+		expect(await b.store.games.get('friend' as GameId)).toEqual(friendly);
+	});
+
+	it('reads a game saved before aids were recorded per side', () => {
+		const { aids: _, ...older } = friendly;
+		const file = {
+			format: 'caissa',
+			version: 1,
+			exportedAt: 1,
+			games: [older],
+			settings: DEFAULT_SETTINGS
+		};
+		expect(parseExport(JSON.stringify(file)).games[0]).not.toHaveProperty('aids');
+	});
+
+	it('leaves the rating alone', async () => {
+		const { playerRating } = await import('./rating.ts');
+		const unaided = { ...friendly, assists: { ...friendly.assists }, aids: undefined };
+		expect(playerRating([unaided]).games).toBe(0);
+	});
+});
