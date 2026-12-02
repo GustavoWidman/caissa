@@ -1,5 +1,6 @@
 import type { BotId } from '#lib/bots/roster.ts';
 import type { Evaluation, Fen, GameResult, Uci } from '#lib/chess/types.ts';
+import type { FacePiece, FaceProp } from '#lib/faces/render.ts';
 
 export type GameId = string & { readonly __brand: 'GameId' };
 
@@ -55,9 +56,18 @@ export type PieceSetId = 'staunty' | 'tatiana' | 'gioco' | 'cardinal' | 'maestro
 /** The key that makes a left-button drag draw, the way a right-button drag does. */
 export type DrawKeyId = 'alt' | 'ctrl' | 'shift' | 'meta' | 'off';
 
+/** The face the player picked for themselves. */
+export interface OwnFace {
+	readonly piece: FacePiece;
+	/** The tile's OKLCH hue, 0 to 360. */
+	readonly hue: number;
+	readonly prop: FaceProp | null;
+}
+
 export interface Settings {
 	readonly updatedAt: number;
 	readonly playerName: string;
+	readonly face: OwnFace;
 	readonly theme: 'system' | 'dark' | 'light';
 	readonly board: BoardThemeId;
 	readonly pieces: PieceSetId;

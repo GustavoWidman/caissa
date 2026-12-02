@@ -1,6 +1,7 @@
 import type { BotId } from '#lib/bots/roster.ts';
 import { isUci, parseFenText } from '#lib/chess/position.ts';
 import type { GameResult, Termination } from '#lib/chess/types.ts';
+import { FACE_PIECES, FACE_PROPS } from '#lib/faces/render.ts';
 import { DEFAULT_SETTINGS } from './defaults.ts';
 import {
 	ASSIST_KEYS,
@@ -9,6 +10,7 @@ import {
 	type DrawKeyId,
 	type GameId,
 	type GameRecord,
+	type OwnFace,
 	type PieceSetId,
 	type Player,
 	type Settings,
@@ -120,6 +122,22 @@ const DRAW_KEYS: Record<DrawKeyId, true> = {
 	off: true
 };
 
+const FACE_PIECE_SET: Record<string, true> = Object.fromEntries(FACE_PIECES.map((p) => [p, true]));
+const FACE_PROP_SET: Record<string, true> = Object.fromEntries(FACE_PROPS.map((p) => [p, true]));
+
+function ownFace(value: unknown, path: string): OwnFace {
+	const v = object(value, path);
+	const hue = number(v.hue, `${path}.hue`);
+	return {
+		piece: oneOf(v.piece, `${path}.piece`, FACE_PIECE_SET) as OwnFace['piece'],
+		hue: ((hue % 360) + 360) % 360,
+		prop:
+			v.prop === null || v.prop === undefined
+				? null
+				: (oneOf(v.prop, `${path}.prop`, FACE_PROP_SET) as OwnFace['prop'])
+	};
+}
+
 function pieceSet(value: unknown, path: string): PieceSetId {
 	const name = string(value, path);
 	return Object.hasOwn(PIECES, name) ? (name as PieceSetId) : DEFAULT_SETTINGS.pieces;
@@ -210,6 +228,7 @@ export function parseSettings(value: unknown, path: string): Settings {
 	return {
 		updatedAt: field('updatedAt', number, d.updatedAt),
 		playerName: field('playerName', string, d.playerName),
+		face: field('face', ownFace, d.face),
 		theme: field(
 			'theme',
 			(x, p) => oneOf(x, p, { system: true, dark: true, light: true }),
