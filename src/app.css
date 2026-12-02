@@ -96,8 +96,11 @@
 	--tabbar-height: 56px;
 	--safe-bottom: env(safe-area-inset-bottom, 0px);
 	--safe-top: env(safe-area-inset-top, 0px);
+	--navbar-height: 2.75rem;
 	/** The height of the app's screen, for layouts that fill it. */
 	--app-height: 100dvh;
+	/** The band over the status bar that every screen keeps clear and covers. */
+	--status-bar: var(--safe-top);
 
 	font-family: var(--font);
 	font-size: 16px;
@@ -155,6 +158,8 @@ body {
 @media (display-mode: standalone) {
 	:root {
 		--app-height: min(100lvh, calc(100dvh + env(safe-area-inset-top, 0px)));
+		/* At least 11px, the smallest box WebKit samples to tint the status bar (see the layout). */
+		--status-bar: max(var(--safe-top), 11px);
 	}
 
 	html {

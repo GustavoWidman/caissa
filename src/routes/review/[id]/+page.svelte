@@ -489,7 +489,7 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-3);
-		padding: calc(var(--space-2) + var(--safe-top)) var(--space-2) var(--space-4);
+		padding: calc(var(--space-2) + var(--status-bar)) var(--space-2) var(--space-4);
 	}
 
 	.stage {

@@ -29,7 +29,7 @@
 	.page {
 		width: 100%;
 		max-width: calc(880px + 2 * var(--gutter));
-		padding: calc(var(--space-4) + var(--safe-top)) var(--space-4) var(--space-8);
+		padding: calc(var(--space-4) + var(--status-bar)) var(--space-4) var(--space-8);
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);

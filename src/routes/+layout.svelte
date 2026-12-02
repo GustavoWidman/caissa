@@ -64,6 +64,13 @@
 </script>
 
 <div class="shell">
+	<!--
+		iOS 26 blurs the top of a home screen app's screen, under the status bar and about 40pt
+		below it, unless a fixed box with a plain background spans the top edge. It then tints
+		the status bar with that colour instead.
+	-->
+	<div class="status-band" aria-hidden="true"></div>
+
 	<nav class="rail" aria-label="Main">
 		<a class="brand" href={home} aria-label="caissa home"><Logo size={28} /></a>
 		<ul>
@@ -107,6 +114,14 @@
 	.content {
 		min-width: 0;
 		padding-bottom: calc(var(--tabbar-height) + var(--safe-bottom));
+	}
+
+	.status-band {
+		position: fixed;
+		inset: 0 0 auto 0;
+		z-index: 50;
+		height: var(--status-bar);
+		background-color: var(--bg);
 	}
 
 	.rail {
