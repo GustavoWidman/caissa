@@ -9,6 +9,7 @@
 	interface Side {
 		readonly name: string;
 		readonly hue?: number;
+		readonly rating?: number;
 	}
 
 	interface Props {
@@ -48,7 +49,12 @@
 	<div class="players">
 		{#each SIDES as color (color)}
 			<div class="player {color}">
-				<Avatar name={players[color].name} hue={players[color].hue} size={40} />
+				<Avatar
+					name={players[color].name}
+					hue={players[color].hue}
+					rating={players[color].rating}
+					size={40}
+				/>
 				<span class="name">{players[color].name}</span>
 				<span class="accuracy tabular" aria-label="{players[color].name} accuracy">
 					{review ? review.accuracy[color].toFixed(1) : '–'}
