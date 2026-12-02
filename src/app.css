@@ -232,6 +232,45 @@ a {
 	}
 }
 
+/* The screen transitions the layout starts on a phone, about 250ms with the app's easing. */
+:root[data-navigation]::view-transition-group(*),
+:root[data-navigation]::view-transition-old(*),
+:root[data-navigation]::view-transition-new(*) {
+	animation-duration: 250ms;
+	animation-timing-function: var(--ease);
+}
+
+:root[data-navigation='forward']::view-transition-old(root) {
+	animation-name: screen-behind;
+}
+
+:root[data-navigation='forward']::view-transition-new(root) {
+	animation-name: screen-in;
+}
+
+:root[data-navigation='back']::view-transition-old(root) {
+	z-index: 1;
+	animation-name: screen-in;
+	animation-direction: reverse;
+}
+
+:root[data-navigation='back']::view-transition-new(root) {
+	animation-name: screen-behind;
+	animation-direction: reverse;
+}
+
+@keyframes screen-in {
+	from {
+		translate: 100% 0;
+	}
+}
+
+@keyframes screen-behind {
+	to {
+		translate: -30% 0;
+	}
+}
+
 h1,
 h2,
 h3,

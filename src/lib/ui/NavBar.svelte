@@ -46,6 +46,7 @@
 			max(var(--space-1), env(safe-area-inset-left, 0px));
 		background-color: var(--surface);
 		border-bottom: 1px solid var(--border);
+		view-transition-name: navbar;
 	}
 
 	.back {
