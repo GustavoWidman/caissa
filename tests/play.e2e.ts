@@ -196,6 +196,34 @@ test.describe('premoves', () => {
 		await botReplies(page, 1);
 		await expect(page.locator('.move-list button.move')).toHaveCount(2);
 	});
+
+	test('a tap off the pieces drops every premove; a tap on one starts another', async ({
+		page,
+		isMobile
+	}) => {
+		const tap = async (square: string) => {
+			const at = await point(page, square);
+			if (isMobile) await page.touchscreen.tap(at.x, at.y);
+			else await page.mouse.click(at.x, at.y);
+		};
+		const release = await holdBot(page);
+		await startAgainst(page, 'Pip');
+		await drag(page, 'e2e4');
+		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+		await premove(page, 'd2d4', 2);
+		await tap('g1');
+		await tap('f3');
+		await expect(page.locator('square.premove:visible')).toHaveCount(4);
+		await tap('h5');
+		await expect(page.locator('square.premove:visible')).toHaveCount(0);
+		const shown = await shownPieces(page);
+		expect(shown.d2).toMatch(/white pawn/);
+		expect(shown.g1).toMatch(/white knight/);
+		release();
+		await botReplies(page, 1);
+		await page.waitForTimeout(1_000);
+		await expect(page.locator('.move-list button.move')).toHaveCount(2);
+	});
 });
 
 test('the undefended overlay turns on from the aids sheet', async ({ page }) => {
