@@ -5,6 +5,7 @@ import { newInvite, openingTerms, type Terms } from '#lib/online/index.ts';
 import { parseTerms } from '#lib/online/terms.ts';
 import type { Assists, GameId, RoomRecord, Store } from '#lib/store/index.ts';
 import { getStore } from '../store.ts';
+import { lockRoom } from './locks.ts';
 
 /** How long a room no game is left to finish in stays on this device. */
 const STALE_MS = 2 * 86_400_000;
@@ -33,6 +34,8 @@ export async function hostRoom(terms: Terms): Promise<void> {
 		updatedAt: Date.now()
 	};
 	handed = room;
+	// No other tab knows the room yet; this one holds it before the store lists it.
+	await lockRoom(invite.room);
 	const store = await getStore();
 	if (store) {
 		await prune(store).catch(() => undefined);
