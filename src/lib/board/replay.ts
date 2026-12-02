@@ -82,9 +82,11 @@ export interface ReplayStep {
  * shorter than this reads as a jump; once moves come faster, a step plays several at once.
  */
 export const MIN_STEP_MS = 80;
-/** The time a replay takes at most, as a number of normal move animations... */
+/**
+ * The time a replay takes at most, as a number of normal move animations, held within bounds so
+ * a fast setting still shows the moves and a slow one stays brief.
+ */
 const SPAN_MOVES = 3.6;
-/** ...held within these bounds, so a fast setting still shows the moves and a slow one stays brief. */
 const SPAN_MS = { min: 600, max: 900 } as const;
 
 /** The longest a replay takes when a move animates over `stepMs`. */
@@ -106,7 +108,7 @@ export function replaySchedule(plies: number, stepMs: number): ReplayStep[] {
 	const span = replaySpan(stepMs);
 	const total = span * Math.tanh((plies * stepMs) / span);
 	const growth = paceGrowth((plies * stepMs) / total);
-	/** When the `i`-th move ends: the integral of a pace growing by `1 + growth` over the replay. */
+	/** When the `i`-th move ends, as the pace grows until the last plays `1 + growth` times faster. */
 	const end = (i: number) =>
 		growth === 0
 			? (total * i) / plies
