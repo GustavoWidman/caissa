@@ -671,13 +671,39 @@ export class OnlineMatch {
 			if (verdict.request !== null) this.#takebacksAsked.delete(verdict.request);
 			return this.#tick();
 		}
-		if (sameEnding(s.record, theirs)) return;
-		if (verdict === null || verdict === 'wait')
-			return this.#dispute('the two sides ended the game differently');
-		const fewer = theirs.moves.length - s.record.moves.length;
-		const theirsWins = fewer < 0 || (fewer === 0 && this.role === 'guest');
-		if (theirsWins && !s.rewrite(theirs, verdict.moves))
-			this.#dispute('the other side’s game is not a legal one');
+		if (!sameEnding(s.record, theirs)) {
+			if (verdict === null || verdict === 'wait')
+				return this.#dispute('the two sides ended the game differently');
+			const fewer = theirs.moves.length - s.record.moves.length;
+			const theirsWins = fewer < 0 || (fewer === 0 && this.role === 'guest');
+			if (theirsWins && !s.rewrite(theirs, verdict.moves))
+				return this.#dispute('the other side’s game is not a legal one');
+		}
+		this.#settleClocks(theirs);
+	}
+
+	/**
+	 * Lowers the saved clocks to the lower of the two finished copies' wherever both copies
+	 * share the moves up to that point. Each side bounds the other's reported time by what it
+	 * saw pass, so the two copies' clocks may differ; both sides apply the same rule to the same
+	 * two copies, so both keep the same clocks.
+	 */
+	#settleClocks(theirs: GameCopy) {
+		const s = this.session!;
+		const mine = this.#final ?? s.record;
+		const { moves, clocks } = s.record;
+		let shared = 0;
+		while (
+			shared < moves.length &&
+			mine.moves[shared] === moves[shared] &&
+			theirs.moves[shared] === moves[shared]
+		)
+			shared++;
+		s.lowerClocks(
+			clocks.map((ms, i) =>
+				i < shared ? Math.min(mine.clocks[i] ?? ms, theirs.clocks[i] ?? ms) : ms
+			)
+		);
 	}
 
 	/**
