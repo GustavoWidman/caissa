@@ -330,7 +330,16 @@
 	</div>
 {/snippet}
 
-{#snippet coach()}
+{#snippet coachActions(size: 'sm' | 'md')}
+	<Button variant="primary" {size} icon="undo" onclick={() => session.retry()}>Try again</Button>
+	<Button {size} onclick={() => session.continue()}>Continue</Button>
+{/snippet}
+
+{#snippet bubbleActions()}
+	{@render coachActions('sm')}
+{/snippet}
+
+{#snippet coach(withActions: boolean)}
 	{#if phase.kind === 'coach'}
 		<CoachBubble
 			name="Coach"
@@ -339,14 +348,8 @@
 			headline={phase.note.headline}
 			body={phase.note.body}
 			moveClass={phase.moveClass}
-		>
-			{#snippet actions()}
-				<Button variant="primary" size="sm" icon="undo" onclick={() => session.retry()}>
-					Try again
-				</Button>
-				<Button size="sm" onclick={() => session.continue()}>Continue</Button>
-			{/snippet}
-		</CoachBubble>
+			actions={withActions ? bubbleActions : undefined}
+		/>
 	{:else if session.hint && session.hint.fen === session.liveFen}
 		<CoachBubble
 			name="Coach"
@@ -408,7 +411,7 @@
 					<OpeningName fens={shownLine} />
 					<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
 				</div>
-				<div class="coach-area">{@render coach()}</div>
+				<div class="coach-area">{@render coach(true)}</div>
 				{#if over}
 					<div class="result-line">
 						<strong>{resultTitle}</strong>
@@ -439,16 +442,20 @@
 			{@render bar(other(orientation), 'top')}
 			{@render boardRow()}
 			{@render bar(orientation, 'bottom')}
-			<div class="strip">
-				<OpeningName fens={shownLine} />
-				<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
-			</div>
-			<div class="coach-area">{@render coach()}</div>
+			<div class="coach-area">{@render coach(false)}</div>
+			{#if phase.kind !== 'coach'}
+				<div class="strip">
+					<OpeningName fens={shownLine} />
+					<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
+				</div>
+			{/if}
 			{#if over}
 				<div class="phone-end">
 					<p class="result-line"><strong>{resultTitle}</strong> {TERMINATION[over.termination]}</p>
 					<div class="end-actions">{@render endActions()}</div>
 				</div>
+			{:else if phase.kind === 'coach'}
+				<div class="decision">{@render coachActions('md')}</div>
 			{:else}
 				<nav class="toolbar" aria-label="Game controls">
 					{#each tools as tool (tool.icon)}
@@ -583,10 +590,6 @@
 		cursor: pointer;
 	}
 
-	.coach-area:empty {
-		display: none;
-	}
-
 	.tool {
 		display: flex;
 		flex-direction: column;
@@ -698,6 +701,10 @@
 		border-top: 1px solid var(--border);
 	}
 
+	.side .coach-area:empty {
+		display: none;
+	}
+
 	.side .tools {
 		display: grid;
 		grid-template-columns: repeat(4, 1fr);
@@ -731,7 +738,7 @@
 		--size: min(
 			100cqw,
 			100dvh - var(--tabbar-height) - var(--safe-bottom) - var(--safe-top) - 2 * var(--bar) -
-				var(--eval-row) - 7.5rem
+				var(--eval-row) - 8rem
 		);
 		display: flex;
 		flex-direction: column;
@@ -763,15 +770,26 @@
 	}
 
 	.phone .coach-area {
-		padding: var(--space-3) var(--space-3) 0;
+		flex: 1 0 auto;
+		padding: var(--space-3);
+	}
+
+	.phone .coach-area:empty {
+		padding: 0;
 	}
 
 	.toolbar {
-		margin-top: auto;
 		display: grid;
 		grid-template-columns: repeat(5, 1fr);
 		gap: var(--space-1);
-		padding: var(--space-2) var(--space-2) var(--space-3);
+		padding: var(--space-1) var(--space-2) var(--space-2);
+	}
+
+	.decision {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: var(--space-2);
+		padding: var(--space-2) var(--space-3) var(--space-3);
 	}
 
 	.toolbar .tool {
@@ -779,11 +797,19 @@
 	}
 
 	.phone-end {
-		margin-top: auto;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
 		padding: var(--space-3);
+	}
+
+	.phone-end .end-actions {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+	}
+
+	.phone-end .end-actions > :global(:first-child:nth-last-child(3)) {
+		grid-column: 1 / -1;
 	}
 
 	.menu {
