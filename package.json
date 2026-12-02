@@ -40,6 +40,7 @@
 		"@lichess-org/chessground": "^10.5.0",
 		"chessops": "^0.15.2",
 		"idb": "^8.0.4",
+		"onnxruntime-web": "1.23.2",
 		"stockfish": "19.0.1"
 	}
 }

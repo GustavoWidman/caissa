@@ -1,19 +1,31 @@
 /**
  * Copies the single-threaded Stockfish 19 lite build from node_modules into static/engine/,
- * where the app loads it as a web worker. Safe to rerun: it skips files already current.
+ * where the app loads it as a web worker, and onnxruntime's WebAssembly build into static/maia/,
+ * beside the Maia model. Safe to rerun: it skips files already current.
  */
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '..');
-const SRC = join(ROOT, 'node_modules/stockfish/bin');
-const OUT = join(ROOT, 'static/engine');
-const FILES = ['stockfish-19-lite-single.js', 'stockfish-19-lite-single.wasm'];
+const COPIES = [
+	{
+		from: 'node_modules/stockfish/bin',
+		to: 'static/engine',
+		files: ['stockfish-19-lite-single.js', 'stockfish-19-lite-single.wasm']
+	},
+	{
+		from: 'node_modules/onnxruntime-web/dist',
+		to: 'static/maia',
+		files: ['ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']
+	}
+];
 
-mkdirSync(OUT, { recursive: true });
-for (const name of FILES) {
-	const from = join(SRC, name);
-	const to = join(OUT, name);
+for (const { from: src, to: out, files } of COPIES) {
+	mkdirSync(join(ROOT, out), { recursive: true });
+	for (const name of files) copy(join(ROOT, src, name), join(ROOT, out, name));
+}
+
+function copy(from: string, to: string) {
 	const current = (() => {
 		try {
 			return statSync(to).size === statSync(from).size;
