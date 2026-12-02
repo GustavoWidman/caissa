@@ -165,6 +165,12 @@ body {
 	html {
 		min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px)));
 	}
+
+	/* The whole screen does not bounce; lists and sheets inside it still scroll with momentum. */
+	html,
+	body {
+		overscroll-behavior: none;
+	}
 }
 
 body {
