@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { MediaQuery } from 'svelte/reactivity';
 	import type { DrawShape } from '@lichess-org/chessground/draw';
 	import type { Key } from '@lichess-org/chessground/types';
@@ -251,6 +252,7 @@
 
 	function setRetry(kind: 'trying' | 'shown') {
 		retry = { kind, ply: retry.kind === 'off' ? ply : retry.ply };
+		window.scrollTo({ top: 0, behavior: prefersReducedMotion.current ? 'instant' : 'smooth' });
 	}
 
 	function nextMistake() {
