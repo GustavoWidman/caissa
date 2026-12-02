@@ -653,6 +653,7 @@ export class GameSession {
 				coached: [...this.#coached]
 			});
 		this.#scheduleFlag();
+		this.#judge();
 		this.#kick();
 		this.#notify();
 	}
