@@ -197,7 +197,7 @@ describe('link under faults', () => {
 		guest.link.close();
 		const end = relay.replace('guest');
 		host.link.send('while you were away');
-		const fresh = await side(invite, 'guest', relay, undefined, newInstance(Date.now() + 1));
+		const fresh = await side(invite, 'guest', relay);
 		expect(fresh.link).toBeDefined();
 		relay.reconnect('guest');
 		await until(() => fresh.got.length === 1);
@@ -212,13 +212,58 @@ describe('link under faults', () => {
 		expect(end).toBe(relay.guest);
 	});
 
+	it('takes a reloaded peer whatever order the two runs’ ids fall in', async () => {
+		const invite = newInvite();
+		const relay = new MemoryRelay(mulberry32(11));
+		const host = await side(invite, 'host', relay);
+		const guest = await side(invite, 'guest', relay, undefined, 'zzzzzzzz');
+		relay.connect();
+		await exchange(host, guest, 3);
+		guest.link.close();
+		relay.replace('guest');
+		const fresh = await side(invite, 'guest', relay, undefined, 'AAAAAAAA');
+		relay.reconnect('guest');
+		fresh.link.send('back');
+		host.link.send('welcome');
+		await until(() => host.got.length === 4 && fresh.got.length === 1);
+		expect(host.got.at(-1)).toBe('back');
+		expect(fresh.got).toEqual(['welcome']);
+	});
+
+	it('delivers nothing from frames recorded before this run began', async () => {
+		const { invite, relay, host, guest } = await setup({ seed: 10 });
+		await exchange(host, guest, 3);
+		const recorded: Uint8Array[] = [];
+		const handlers = relay.host.handlers!;
+		relay.host.listen({
+			...handlers,
+			frame: (frame) => {
+				recorded.push(frame.slice());
+				handlers.frame(frame);
+			}
+		});
+		guest.link.send('resign');
+		await until(() => host.got.length === 4 && guest.link.pending === 0);
+		// The guest leaves, the host reloads, and someone plays the recording to the new run.
+		guest.link.close();
+		host.link.close();
+		relay.replace('host');
+		const fresh = await side(invite, 'host', relay);
+		relay.reconnect('host');
+		for (const frame of recorded) relay.host.handlers!.frame(frame);
+		await new Promise((r) => setTimeout(r, 100));
+		expect(recorded.length).toBeGreaterThan(0);
+		expect(fresh.got).toEqual([]);
+		expect(fresh.sessions).toEqual([]);
+	});
+
 	it('ignores frames from a run of the peer that has been replaced', async () => {
 		const { invite, relay, host } = await setup({ seed: 9 });
 		await until(() => host.sessions.length === 1);
 		const old = await createCipher({ invite, role: 'guest' });
 		const late = await old.seal(
 			new TextEncoder().encode(
-				JSON.stringify({ t: 'd', i: newInstance(0), o: null, b: 1, a: 0, s: 1, m: 'stale' })
+				JSON.stringify({ t: 'd', i: newInstance(), o: null, b: 1, a: 0, s: 1, m: 'stale' })
 			)
 		);
 		relay.host.handlers?.frame(late);
