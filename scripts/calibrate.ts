@@ -22,6 +22,9 @@ import { START_FEN, outcomeOf, play, replay, turnOf } from '#lib/chess/position.
 import type { Fen, Uci } from '#lib/chess/types.ts';
 import type { Engine } from '#lib/engine/index.ts';
 import { createNodeEngine } from '#lib/engine/node.ts';
+import { createNodeMaia } from '#lib/maia/node.ts';
+import { styleOf } from '#lib/bots/styles.ts';
+import type { BotId } from '#lib/bots/roster.ts';
 import { mulberry32 } from '#lib/random.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -74,7 +77,14 @@ async function playGame(job: Job): Promise<Game> {
 	const random = mulberry32(job.seed);
 	const engine = await createNodeEngine();
 	const engines: Engine[] = [engine];
-	const movers = new Map<Player, (fen: Fen, history: readonly Uci[]) => Promise<Uci>>();
+	const humans = [job.white, job.black].some(
+		(p) => !p.startsWith('sf:') && styleOf(p as BotId).maia
+	);
+	const maia = humans ? await createNodeMaia() : undefined;
+	const movers = new Map<
+		Player,
+		(fen: Fen, history: readonly Uci[], positions: readonly Fen[]) => Promise<Uci>
+	>();
 	for (const player of [job.white, job.black]) {
 		if (movers.has(player)) continue;
 		if (player.startsWith('sf:')) {
@@ -88,8 +98,9 @@ async function playGame(job: Job): Promise<Game> {
 			});
 		} else {
 			const bot = botById(player)!;
-			movers.set(player, async (fen, history) => {
-				return (await chooseMove({ bot, fen, history, engine, random, clockMs: null })).uci;
+			movers.set(player, async (fen, history, positions) => {
+				const args = { bot, fen, history, positions, engine, maia, random, clockMs: null };
+				return (await chooseMove(args)).uci;
 			});
 		}
 	}
@@ -99,12 +110,14 @@ async function playGame(job: Job): Promise<Game> {
 	let result = outcomeOf(fens);
 	while (!result && history.length < MAX_PLIES) {
 		const fen = fens.at(-1)!;
-		const uci = await movers.get(turnOf(fen) === 'white' ? job.white : job.black)!(fen, history);
+		const mover = movers.get(turnOf(fen) === 'white' ? job.white : job.black)!;
+		const uci = await mover(fen, history, fens);
 		history.push(uci);
 		fens.push(play(fen, uci));
 		result = outcomeOf(fens);
 	}
 	for (const e of engines) e.dispose();
+	maia?.dispose();
 	return {
 		...job,
 		score: !result?.winner ? 0.5 : result.winner === 'white' ? 1 : 0,
