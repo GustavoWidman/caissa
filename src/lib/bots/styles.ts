@@ -111,7 +111,8 @@ const LADDER = [
 	[2200, 22_000, 6, 0.09, 0, 0, 0.01, 0, 0, 20, 1, 0.2, 0, 3_000],
 	[2500, 30_000, 5, 0.065, 0, 0, 0, 0, 0, 22, 1, 0.2, 0, 3_000],
 	[2800, 120_000, 4, 0.025, 0, 0, 0, 0, 0, 24, 1, 0.2, 0, 3_000],
-	[3100, 400_000, 3, 0.01, 0, 0, 0, 0, 0, 24, 1, 0.2, 0, 3_000]
+	[3100, 400_000, 3, 0.01, 0, 0, 0, 0, 0, 24, 1, 0.2, 0, 3_000],
+	[3400, 800_000, 2, 0.005, 0, 0, 0, 0, 0, 24, 1, 0.2, 0, 3_000]
 ] as const;
 
 /** Which columns of LADDER interpolate on a log scale. */
@@ -353,18 +354,49 @@ interface Tuning extends Flavour {
 /** Per-bot tuning on top of the personality. Bots not listed take the defaults. */
 const TUNING: Readonly<Record<string, Tuning>> = {
 	juniper: {
+		strength: 80,
 		pull: { pawn: 0.5 },
 		repertoire: ['e4 e5 f4', 'e4 c5 c3', 'e4 e6 d4 d5', 'd4 d5 c4', 'd4 Nf6 c4', 'd4 f5', 'e4 c5']
 	},
-	otto: { pull: { capture: 0.4 } },
-	felix: { pull: { check: 0.1 } },
+	otto: { strength: -200, pull: { capture: 0.4 } },
+	felix: { strength: 140, pull: { check: 0.1 } },
 	wen: {
+		strength: -50,
 		repertoire: [
 			'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3',
 			'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6',
 			'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3'
 		]
-	}
+	},
+	pip: { strength: 220 },
+	tobi: { strength: -100 },
+	hana: { strength: 50 },
+	ravi: { strength: 60 },
+	elif: { strength: 140 },
+	mateus: { strength: 260 },
+	kasia: { strength: -70 },
+	bram: { strength: -50 },
+	kofi: { strength: 100 },
+	linh: { strength: -30 },
+	noor: { strength: -30 },
+	saoirse: { strength: 150 },
+	bogdan: { strength: -160 },
+	yuki: { strength: 50 },
+	tariq: { strength: 70 },
+	ingrid: { strength: 100 },
+	anouk: { strength: 50 },
+	dante: { strength: 90 },
+	rafael: { strength: 120 },
+	farid: { strength: -130 },
+	esperanza: { strength: -70 },
+	arjun: { strength: 100 },
+	sasha: { strength: 50 },
+	mei: { strength: -40 },
+	sione: { strength: -70 },
+	oksana: { strength: -110 },
+	theo: { strength: -120 },
+	chiara: { strength: 40 },
+	rustam: { strength: 200 }
 };
 
 const FULL: Style = {
