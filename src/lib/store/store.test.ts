@@ -3,9 +3,10 @@ import { IDBFactory } from 'fake-indexeddb';
 import { openDB } from 'idb';
 import { describe, expect, it, vi } from 'vitest';
 import { PIECE_SETS } from '#lib/board/themes.ts';
+import { OWN_FACES } from '#lib/faces/pick.ts';
 import { DEFAULT_SETTINGS } from './defaults.ts';
 import { game } from './fixtures.ts';
-import type { GameId, PieceSetId, RoomRecord, Store } from './index.ts';
+import type { GameId, OwnFace, PieceSetId, RoomRecord, Store } from './index.ts';
 import { ImportError, parseExport } from './parse.ts';
 
 async function launch() {
@@ -132,9 +133,76 @@ describe('export and import', () => {
 });
 
 describe('settings', () => {
-	it('starts from the defaults', async () => {
+	it('starts from the defaults with a face drawn at random, and keeps it', async () => {
+		vi.spyOn(Math, 'random').mockReturnValue(0.5);
 		const { store } = await device();
-		expect(await store.settings.get()).toEqual(DEFAULT_SETTINGS);
+		const drawn = OWN_FACES[Math.floor(OWN_FACES.length / 2)];
+		expect(await store.settings.get()).toEqual({ ...DEFAULT_SETTINGS, face: drawn });
+		vi.mocked(Math.random).mockReturnValue(0);
+		expect((await store.settings.get()).face).toEqual(drawn);
+		await expect((await launch()).store.settings.get()).resolves.toMatchObject({ face: drawn });
+		vi.restoreAllMocks();
+	});
+
+	it('draws different players different faces', async () => {
+		const faces = new Set<string>();
+		for (let i = 0; i < 8; i++) {
+			const { store } = await device();
+			faces.add(JSON.stringify((await store.settings.get()).face));
+		}
+		expect(faces.size).toBeGreaterThan(1);
+	});
+
+	describe('from a database where every player started with the same face', () => {
+		const UNPICKED: OwnFace = { piece: 'bishop', hue: 200, prop: null };
+		const FIRST = OWN_FACES[0];
+
+		/** A device whose store an older version wrote, before faces were drawn. */
+		async function older(settings: Record<string, unknown> | null) {
+			globalThis.indexedDB = new IDBFactory();
+			const db = await openDB('caissa', 2, {
+				upgrade(db) {
+					db.createObjectStore('games', { keyPath: 'id' }).createIndex('createdAt', 'createdAt');
+					db.createObjectStore('settings');
+					db.createObjectStore('analyses', { keyPath: 'gameId' });
+					db.createObjectStore('rooms', { keyPath: 'room' });
+				}
+			});
+			if (settings) await db.put('settings', settings, 'settings');
+			db.close();
+			vi.spyOn(Math, 'random').mockReturnValue(0);
+			const launched = await launch();
+			await launched.store.settings.get();
+			vi.restoreAllMocks();
+			return launched;
+		}
+
+		it('draws a face once for a player who kept that one', async () => {
+			const { store } = await older({ ...DEFAULT_SETTINGS, face: UNPICKED, playerName: 'Ana' });
+			expect(await store.settings.get()).toMatchObject({ playerName: 'Ana', face: FIRST });
+			await expect((await launch()).store.settings.get()).resolves.toMatchObject({ face: FIRST });
+		});
+
+		it('draws one for a player whose settings predate faces or were never saved', async () => {
+			for (const saved of [{ updatedAt: 3, playerName: 'Ana' }, null]) {
+				const { store } = await older(saved);
+				expect((await store.settings.get()).face).toEqual(FIRST);
+			}
+		});
+
+		it('keeps a face the player picked', async () => {
+			const face = { piece: 'knight', hue: 30, prop: 'beret' };
+			const { store } = await older({ ...DEFAULT_SETTINGS, face });
+			expect((await store.settings.get()).face).toEqual(face);
+		});
+
+		it('keeps that face when the player picks it after the draw', async () => {
+			const { store } = await older({ ...DEFAULT_SETTINGS, face: UNPICKED });
+			await store.settings.put({ ...(await store.settings.get()), face: UNPICKED });
+			await expect((await launch()).store.settings.get()).resolves.toMatchObject({
+				face: UNPICKED
+			});
+		});
 	});
 
 	it('fills fields an older version did not save from the defaults', async () => {

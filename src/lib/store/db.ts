@@ -1,6 +1,21 @@
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import {
+	openDB,
+	type DBSchema,
+	type IDBPDatabase,
+	type IDBPTransaction,
+	type StoreNames
+} from 'idb';
+import { randomOwnFace } from '#lib/faces/pick.ts';
 import { DEFAULT_SETTINGS } from './defaults.ts';
-import type { GameAnalysis, GameId, GameRecord, RoomRecord, Settings, Store } from './index.ts';
+import type {
+	GameAnalysis,
+	GameId,
+	GameRecord,
+	OwnFace,
+	RoomRecord,
+	Settings,
+	Store
+} from './index.ts';
 import {
 	EXPORT_FORMAT,
 	EXPORT_VERSION,
@@ -10,8 +25,11 @@ import {
 } from './parse.ts';
 
 const DB_NAME = 'caissa';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const SETTINGS_KEY = 'settings';
+
+/** The face every player had until each drew their own. One still stored was never picked. */
+const UNPICKED_FACE: OwnFace = { piece: 'bishop', hue: 200, prop: null };
 
 interface Schema extends DBSchema {
 	games: { key: string; value: GameRecord; indexes: { createdAt: number } };
@@ -21,14 +39,30 @@ interface Schema extends DBSchema {
 }
 
 type Db = IDBPDatabase<Schema>;
+type Upgrade = IDBPTransaction<Schema, StoreNames<Schema>[], 'versionchange'>;
 
-function upgrade(db: Db, oldVersion: number) {
+function upgrade(db: Db, oldVersion: number, tx: Upgrade) {
 	if (oldVersion < 1) {
 		db.createObjectStore('games', { keyPath: 'id' }).createIndex('createdAt', 'createdAt');
 		db.createObjectStore('settings');
 		db.createObjectStore('analyses', { keyPath: 'gameId' });
 	}
 	if (oldVersion < 2) db.createObjectStore('rooms', { keyPath: 'room' });
+	if (oldVersion >= 1 && oldVersion < 3) void drawUnpickedFace(tx);
+}
+
+/** Gives a player who kept the face everyone used to start with one drawn for them. */
+async function drawUnpickedFace(tx: Upgrade) {
+	const settings = tx.objectStore('settings');
+	const saved: Partial<Settings> | undefined = await settings.get(SETTINGS_KEY);
+	const face = saved?.face;
+	const unpicked =
+		!face ||
+		(face.piece === UNPICKED_FACE.piece &&
+			face.hue === UNPICKED_FACE.hue &&
+			face.prop === UNPICKED_FACE.prop);
+	if (saved && unpicked)
+		await settings.put({ ...saved, face: randomOwnFace() } as Settings, SETTINGS_KEY);
 }
 
 let opening: Promise<Store> | undefined;
@@ -36,7 +70,7 @@ let opening: Promise<Store> | undefined;
 /** Opens the database once per page; later calls share the connection. */
 export function openStore(): Promise<Store> {
 	opening ??= openDB<Schema>(DB_NAME, DB_VERSION, {
-		upgrade,
+		upgrade: (db, oldVersion, _newVersion, tx) => upgrade(db, oldVersion, tx),
 		// A newer build in another tab needs this connection gone to upgrade.
 		blocking(_current, _blocked, event) {
 			opening = undefined;
@@ -96,8 +130,14 @@ function storeOver(db: Db): Store {
 		},
 		settings: {
 			async get() {
-				const saved = await db.get('settings', SETTINGS_KEY);
-				return saved === undefined ? DEFAULT_SETTINGS : parseSettings(saved, 'settings');
+				const tx = db.transaction('settings', 'readwrite');
+				const saved = await tx.store.get(SETTINGS_KEY);
+				if (saved !== undefined) return parseSettings(saved, 'settings');
+				// The first run draws the player's face, and keeps it.
+				const first = { ...DEFAULT_SETTINGS, face: randomOwnFace() };
+				await tx.store.put(first, SETTINGS_KEY);
+				await tx.done;
+				return first;
 			},
 			async put(settings) {
 				await db.put('settings', settings, SETTINGS_KEY);
