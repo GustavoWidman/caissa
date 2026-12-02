@@ -106,15 +106,17 @@ background and takes over the next time you open caissa, never in the middle of 
 
 ## playing a friend
 
-one player makes a link, `https://<host>/p/<room>#<key>`, and sends it. the room is 12 random
-bytes and the key 32 more. the key sits in the fragment, which a browser never sends to a
-server, so the relay only ever learns the room.
+one player makes a link, `https://<host>/p/<room>#<key>`, and sends it. the key is 32 random
+bytes. the relay token is hkdf of the key with the info `relay token`, and the room is the first
+16 bytes of the token's sha-256. the key sits in the fragment, which a browser never sends to a
+server, so the relay only ever learns the room, and a room doesn't give the token back.
 
-both browsers open a websocket to `/relay/<room>?t=<token>`. the token is hkdf of the link's
-key with the info `relay`, so both players get the same one and nobody without the key can make
-it. the relay, in [`relay/`](relay), holds two sockets per room and forwards each binary frame
-to the other socket untouched. a room keeps the first token it sees and turns away any socket
-with another, so someone who learns a room's name from a log can't squat in it. it writes only
+both browsers open a websocket to `/relay/<room>` and ask for two subprotocols, `caissa.v1` and
+`t.<token>`. the token rides in the `Sec-WebSocket-Protocol` header rather than the url, so it
+stays out of access logs. the relay, in [`relay/`](relay), hashes the token, admits the socket
+only to the room the hash names, and echoes `caissa.v1`. nobody without the key can join a room
+or take the place of a socket in it, and nobody has to be first to claim one. it holds two
+sockets per room and forwards each binary frame to the other socket untouched. it writes only
 small json text frames of its own: who is in the room, and a ping every 25 s, since cloudflare
 cuts a websocket that carries nothing for 100 s. it refuses origins outside its allow-list,
 frames over 8 KB, sockets that send more than about 20 messages a second, more than 16 sockets
@@ -122,8 +124,8 @@ from one client, and new rooms past 2000. a client is an ipv4 address or an ipv6
 takes its place in that count the moment its request arrives, before the upgrade. it closes a
 socket that stops reading with 128 KB queued, a room that forwarded nothing for two hours, and a
 room nobody joined within ten minutes. a socket that has missed two pings gives its place to a
-newcomer with the room's token, so a phone that switched networks gets straight back in. it
-never logs a frame.
+newcomer, who holds the token like everyone in that room, so a phone that switched networks
+gets straight back in. it never logs a frame.
 
 every frame is sealed with aes-256-gcm before it leaves the browser. each direction has its own
 key, derived with hkdf from the link's key, the room, the sender's role and a random epoch that
@@ -148,28 +150,49 @@ sides are ready on the same one, the terms lock for the game and its rematches. 
 decided by both players' secrets, each committed to before either is revealed. each device runs
 only its own player's aids.
 
-each side times its own moves and sends its time left with each move. clocks keep running while
-someone is away. a player may claim the game when the other clock has run 2 s past zero, or
-when the other side has been gone for a whole minute of its own turn. every remote move goes
-through chessops, and an illegal one ends the game as an error. a claim against you is checked
-against your own device: a claim on time stands only once your clock reads zero, and never
-against a move you made with time left, and a claim of abandonment only when your link was
-really down, or your page closed, for a minute of your turn. sitting there thinking is not
-abandoning. a draw or a takeback is accepted only when you asked for it, and your offer lapses
-when the other side moves, since an honest answer always comes first. offers survive a reload.
-after a reconnect both sides compare their copies of the game and keep the one further along, as
-far as the side behind agreed to it: the other side's copy never changes your moves, and ends
-the game only in its own loss, in a draw you offered, or in a claim your own device bears out.
+a game is a log that the host, whoever made the link, keeps. every move, offer, answer,
+takeback, resignation, abort, claim and rematch is an entry in it, numbered and marked with its
+author. the host appends its own acts as it makes them and the guest's as they arrive, writes
+the log down, and only then sends the entry on. both devices make the game they show and save,
+moves, clocks, takebacks and result, from that log and nothing else, so two honest devices
+always save the same game. when acts cross (both resign, a draw is accepted as the other side
+resigns, a claim meets a move) whichever the log holds first wins, and since there is only the
+one log, both devices agree on the order. the guest shows its own move at once and rolls it
+back if the log puts something else first. an offer stands until it is answered or the side it
+was made to moves, and an answer names the entry it answers. the next game starts only once
+both sides have the end of the last one. a reload loses nothing: both sides keep the log, and
+the guest keeps what it hasn't heard back about, asks the host for what it missed, and sends
+the rest again, which the host takes once.
 
-two people can end a game at the same moment in different ways: both resign, one accepts a draw
-as the other resigns, a claim crosses a move. so whoever's game ends sends its final copy once,
-and the two copies settle. a side still playing takes the other's ending if it stands behind it.
-when both copies are finished and differ, and each side stands behind the other's ending, the
-ending with fewer moves wins, and on a tie the host's, and since both sides run the same rule
-they keep the same game. if either side can't stand behind the other's ending, it sends a
-dispute and the game ends as an error on both, whatever it said before. the saved clocks settle
-too, each to the lower of the two copies. the game is saved like any other, with the friend's
-name, unrated. friendship is its own reward.
+each side times its own moves and reports its time left with each one. clocks keep running
+while someone is away. a player may claim the game when the other clock has run 2 s past zero,
+or when the other side has been gone for a whole minute of its own turn.
+
+the host checks every proposal against the log and its own device: a legal move on the guest's
+turn, made at the point the game is at, with no more time left than the clock allows and than
+the host saw pass while the two could hear each other, give or take 2 s, which the host cuts it
+to; an answer only to an offer that still stands; a claim on the host's time only once its own
+clock reads zero, and abandonment only when its own link was down, or its page closed, for a
+minute of its turn. a proposal that fails is refused, the guest's screen rolls back, and the
+game goes on.
+
+the guest checks every entry. its own acts must be ones it sent, with its time cut by no more
+than the round trip took. the host's moves must be legal, on the host's turn, with no more time
+left than the guest saw the turn leave. an ending must follow from the board, from the host's
+own resignation, abort or flag, from a draw the guest offered or accepted, or from a claim
+against the guest that its own clock or absence bears out: its clock really at zero on that
+turn, its link really down or its page really closed for a minute of it. sitting there thinking
+is not abandoning, and the other side's absence never counts as yours. an entry that fails ends
+the game as an error on the guest's device, which tells the host with a dispute, and the host
+voids the game as it stood before that entry, if the game is still going or the entry was the
+host's own claim that ended it.
+
+so a modified app gets nothing it couldn't get by playing. it can't move for you, end a game in
+its favour, draw one you didn't offer to draw, rewrite one that is over, or start the next one
+in your name. what it can do is shave about 2 s a move off its own clock, refuse every claim
+against it if it is the host, which leaves the game hanging rather than lost, and, as the guest,
+void a game still in progress. the game is saved like any other, with the friend's name,
+unrated. friendship is its own reward.
 
 ## running it
 
@@ -216,8 +239,12 @@ and 16 sockets go a lot less far.
 - **a friend's clock is on their honour.** each side reports its own time, and a modified app
   could lie about it, within what the clock allows and about two seconds a move past what your
   device saw. play friends.
-- **a friend can void a game.** a modified app can always send a dispute and turn a game whose
-  two final copies have not yet matched into an error. it can't win or draw one that way.
+- **a friend can void a game.** a modified guest app can dispute the host's last move, or the
+  host's cut of its own time, and turn a game still in progress into an error. it can't win or
+  draw one that way, and a game that is over stays over.
+- **one-way delays can't be measured.** the time checks assume the network carries a move each
+  way within about 2 s of the other. a socket that dies without saying so can hold a move longer
+  than that, and an honest guest then disputes the game rather than lose time it never had.
 
 ## file structure
 
