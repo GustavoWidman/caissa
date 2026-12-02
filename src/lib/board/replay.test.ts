@@ -195,17 +195,13 @@ describe('replaySchedule', () => {
 				);
 	});
 
-	it('speeds up as it goes: no step is longer than the one before, nor plays fewer moves', () => {
+	it('keeps one pace: every step lasts as long, and plays the same number of moves give or take one', () => {
 		for (const stepMs of STEP_MS)
 			for (let n = 2; n <= 300; n++) {
 				const steps = replaySchedule(n, stepMs);
-				steps
-					.slice(1)
-					.forEach((step, i) => expect(step.ms).toBeLessThanOrEqual(steps[i]!.ms + 1e-9));
+				for (const step of steps) expect(step.ms).toBeCloseTo(steps[0]!.ms, 9);
 				const counts = plies(steps);
-				counts.slice(1).forEach((count, i) => expect(count).toBeGreaterThanOrEqual(counts[i]!));
-				const pace = (k: number) => counts[k]! / steps[k]!.ms;
-				if (n >= 5) expect(pace(steps.length - 1)).toBeGreaterThan(pace(0) * 1.5);
+				expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
 			}
 	});
 
@@ -221,12 +217,11 @@ describe('replaySchedule', () => {
 			}
 	});
 
-	it('samples a long jump: the first move alone, then more moves to a step', () => {
+	it('samples a long jump: several moves to a step, as many steps as fit', () => {
 		for (const stepMs of STEP_MS) {
 			const steps = replaySchedule(120, stepMs);
-			expect(steps.length).toBeLessThanOrEqual(replaySpan(stepMs) / MIN_STEP_MS);
-			expect(steps[0]!.to).toBe(1);
-			expect(plies(steps).at(-1)).toBeGreaterThan(10);
+			expect(steps.length).toBe(Math.floor(sum(steps) / MIN_STEP_MS));
+			expect(plies(steps)[0]).toBeGreaterThan(10);
 		}
 	});
 });
