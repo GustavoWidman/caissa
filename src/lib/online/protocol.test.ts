@@ -54,16 +54,28 @@ describe('protocol', () => {
 					{ t: 'flag', ply: 31, takebacks: 0, color: 'black' },
 					{ t: 'abandon', ply: 31, takebacks: 0 },
 					{ t: 'rematch' },
-					{ t: 'void', at: 9 }
+					{ t: 'void', at: 9 },
+					{ t: 'void', at: 9, pid: 'p4' }
 				] as const
 			).map((body, seq): Message => ({
 				type: 'entry',
 				game: 0,
 				entry: { seq, by: 'host', pid: null, after: null, body }
 			})),
-			{ type: 'refuse', game: 0, pid: 'p1', reason: 'an illegal move' },
+			{
+				type: 'entries',
+				game: 0,
+				entries: [
+					{ seq: 3, by: 'host', pid: null, after: null, body: { t: 'resign' } },
+					{ seq: 4, by: 'guest', pid: 'p4', after: 3, body: { t: 'rematch' } }
+				]
+			},
+			{ type: 'refuse', game: 0, pid: 'p1', reason: 'an illegal move', seq: 4 },
 			{ type: 'since', game: 2, seq: 14 },
-			{ type: 'dispute', game: 0, at: 9, reason: 'a clock that could not be' }
+			{ type: 'dispute', game: 0, at: 9, reason: 'a clock that could not be' },
+			{ type: 'dispute', game: 0, at: 9, pid: 'p1', reason: 'a legal move refused' },
+			{ type: 'overrule', game: 0, at: 9, seq: 12 },
+			{ type: 'overrule', game: 0, at: 9, pid: 'p1', seq: 12 }
 		];
 		for (const m of messages) expect(roundTrip(m)).toEqual(m);
 	});
@@ -102,6 +114,21 @@ describe('protocol', () => {
 				entry: { seq: 0, by: 'host', pid: 3, after: null, body: { t: 'resign' } }
 			},
 			{ type: 'since', game: 0, seq: -1 },
+			{ type: 'refuse', game: 0, pid: 'p1', reason: 'no' },
+			{ type: 'entries', game: 0, entries: [] },
+			{
+				type: 'entries',
+				game: 0,
+				entries: Array.from({ length: 25 }, (_, seq) => ({
+					seq,
+					by: 'host',
+					pid: null,
+					after: null,
+					body: { t: 'resign' }
+				}))
+			},
+			{ type: 'dispute', game: 0, at: 1, pid: 'no spaces', reason: 'x' },
+			{ type: 'overrule', game: 0, at: 1 },
 			{ type: 'ready', rev: 1, hash: 'nothex', commit: 'b'.repeat(64) },
 			{ type: 'start', rev: 1, hash: 'a'.repeat(64), secret: 'x'.repeat(500) },
 			{ type: 'hello', v: 1, app: '1', profile: { name: 'A', face: 'smile' }, agreed: null },

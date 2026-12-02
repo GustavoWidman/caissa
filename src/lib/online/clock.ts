@@ -8,6 +8,17 @@
 export const FLAG_GRACE_MS = 2_000;
 /** How long the other side must have been away through their own turn before a claim. */
 export const ABANDON_MS = 60_000;
+/**
+ * How much of a turn the network may take, there and back, beyond the time the mover reports
+ * for it, before either side stops believing the report: room for a socket that stalls for
+ * several seconds without dropping. Each side measures a turn of the other's from when it sent
+ * the move that began it, so time the other side spends sitting on that move counts too.
+ */
+export const SLACK_MS = 6_000;
+/** How long a proposal may wait for the host's answer while the two can hear each other. */
+export const ANSWER_MS = 30_000;
+/** How often a page in a game notes that it is still open, for the absences it counts later. */
+export const ALIVE_MS = 10_000;
 
 /**
  * Whether the other side's clock, as this device runs it, is far enough past zero to claim.

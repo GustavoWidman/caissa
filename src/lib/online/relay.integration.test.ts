@@ -16,9 +16,10 @@ import {
 	type Invite,
 	type Role
 } from './crypto.ts';
-import { Link } from './link.ts';
-import { OnlineMatch } from './match.svelte.ts';
+import { Link, type LinkOptions } from './link.ts';
+import { OnlineMatch, type MatchOptions } from './match.svelte.ts';
 import { RelaySocket, type SocketLike } from './path.ts';
+import { openingTerms } from './terms.ts';
 
 const ORIGIN = 'http://caissa.test';
 const RELAY = fileURLToPath(new URL('../../../relay/main.ts', import.meta.url));
@@ -62,19 +63,29 @@ const NO_BOOK: OpeningBook = {
 	continuations: () => []
 };
 
-async function player(invite: Invite, role: Role) {
-	const link = new Link({
+async function link(invite: Invite, role: Role, pace: Partial<LinkOptions> = {}) {
+	return new Link({
 		cipher: await createCipher({ invite, role }),
 		relay: new RelaySocket({
 			url: relayUrl(base, invite.room),
 			protocols: relayProtocols(relayToken(invite.key)),
 			connect
-		})
+		}),
+		...pace
 	});
+}
+
+async function player(
+	invite: Invite,
+	role: Role,
+	extra: Partial<MatchOptions> = {},
+	pace: Partial<LinkOptions> = {}
+) {
+	const wire = await link(invite, role, pace);
 	const saved: GameRecord[] = [];
 	const live = new Map<string, LiveState>();
 	const match = new OnlineMatch({
-		link,
+		link: wire,
 		role,
 		me: { name: role === 'host' ? 'Ana' : 'Bo', face: {} },
 		app: 'test',
@@ -90,9 +101,19 @@ async function player(invite: Invite, role: Role) {
 				set: (id, state) => void live.set(id, state),
 				clear: (id) => void live.delete(id)
 			}
-		}
+		},
+		...extra
 	});
-	return { match, saved };
+	return { match, saved, link: wire };
+}
+
+/** Counts the times a link drops off the relay from now on. */
+function drops(l: Link): () => number {
+	let count = 0;
+	l.on('state', (state) => {
+		if (state === 'reconnecting') count++;
+	});
+	return () => count;
 }
 
 async function until(test: () => boolean, ms = 10_000): Promise<void> {
@@ -144,4 +165,72 @@ describe('two players through the relay process', () => {
 			guest.match.close();
 		}
 	});
+
+	it(
+		'delivers a burst of messages at its own pace without falling off the relay',
+		{ timeout: 30_000 },
+		async () => {
+			const invite = newInvite();
+			const host = await link(invite, 'host');
+			const guest = await link(invite, 'guest');
+			const got: unknown[] = [];
+			guest.on('message', (m) => void got.push(m));
+			try {
+				await until(() => host.peerPresent && guest.peerPresent);
+				const dropped = drops(host);
+				for (let i = 0; i < 120; i++) host.send(i);
+				await until(() => got.length === 120, 20_000);
+				expect(got).toEqual(Array.from({ length: 120 }, (_, i) => i));
+				expect(dropped()).toBe(0);
+			} finally {
+				host.close();
+				guest.close();
+			}
+		}
+	);
+
+	it(
+		'keeps the host on the relay through a modified guest’s flood of requests, and plays on',
+		{ timeout: 60_000 },
+		async () => {
+			const invite = newInvite();
+			const terms = { ...openingTerms(), hostColor: 'white' as const };
+			const host = await player(invite, 'host', { terms, abandonMs: 5_000 });
+			// A modified guest app, which sends as fast as it likes.
+			const guest = await player(invite, 'guest', {}, { ratePerSecond: 1_000, burst: 1_000 });
+			try {
+				await until(() => host.match.connection === 'relayed' && guest.match.lobby.agreed !== null);
+				host.match.act({ type: 'ready' });
+				guest.match.act({ type: 'ready' });
+				await until(() => !!host.match.session && !!guest.match.session);
+				const byColor = [host, guest];
+				const moves = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5', 'a7a6', 'b5a4', 'g8f6'];
+				for (const uci of moves as Uci[]) {
+					const side = turnOf(host.match.session!.liveFen) === 'white' ? 0 : 1;
+					const [mover, other] = [byColor[side]!, byColor[1 - side]!];
+					const before = other.match.session!.record.moves.length;
+					expect(mover.match.move(uci)).toBe(true);
+					await until(() => other.match.session!.record.moves.length === before + 1);
+				}
+				const dropped = drops(host.link);
+				const ask = setInterval(() => {
+					for (let i = 0; i < 5; i++) guest.link.send({ type: 'since', game: 0, seq: i });
+				}, 100);
+				await new Promise((r) => setTimeout(r, 6_000));
+				clearInterval(ask);
+				// The host was here all along: a claim of abandonment gets the guest nothing.
+				const after = moves.length;
+				const body = { t: 'abandon', ply: after, takebacks: 0 };
+				guest.link.send({ type: 'act', game: 0, pid: 'forged-abandon', after, body });
+				await new Promise((r) => setTimeout(r, 1_000));
+				expect(host.match.session!.record.result).toBeNull();
+				expect(dropped()).toBe(0);
+				expect(host.match.move('e1g1' as Uci)).toBe(true);
+				await until(() => guest.match.session!.record.moves.length === after + 1, 20_000);
+			} finally {
+				host.match.close();
+				guest.match.close();
+			}
+		}
+	);
 });

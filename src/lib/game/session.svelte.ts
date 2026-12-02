@@ -18,13 +18,6 @@ export const COACH_HOLD_MS = 1500;
 /** A bot takes a draw only after this many plies, in a position within this many centipawns. */
 export const DRAW_MIN_PLIES = 40;
 export const DRAW_LEVEL_CP = 50;
-/**
- * How much less of a remote player's turn the player may report than the other device saw pass:
- * the network's share, since each device starts the other's clock when it hears a move and the
- * mover starts its own when the move before arrives.
- */
-export const REMOTE_LATENCY_MS = 2_000;
-
 const PAUSING: ReadonlySet<MoveClass> = new Set(['blunder', 'miss']);
 const NOTED: ReadonlySet<MoveClass> = new Set([
 	'brilliant',

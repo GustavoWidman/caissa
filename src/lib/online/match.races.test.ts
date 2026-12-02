@@ -106,7 +106,7 @@ describe('two honest sides whose acts cross', () => {
 		});
 	});
 
-	it('flag claim × move: the guest’s move reaches the host first, the claim is refused, and the game goes on', async () => {
+	it('flag claim × move: the host’s clock ran while it was off the link, so the claim after the move stands', async () => {
 		const { relay, white, black } = await opening({ clock: { initialMs: 1500, incrementMs: 0 } });
 		await play(white, black, ['e2e4', 'e7e5', 'g1f3']);
 		relay.disconnect('host');
@@ -115,13 +115,29 @@ describe('two honest sides whose acts cross', () => {
 		black.match.claimFlag();
 		expect(black.match.session!.phase.kind).toBe('over');
 		relay.reconnect('host');
-		await until(() => black.match.session!.phase.kind !== 'over');
-		await until(() => white.link.pending === 0 && black.link.pending === 0);
-		expect(white.match.move('f1b5' as Uci)).toBe(true);
 		expect(await settled(white, black)).toMatchObject({
-			moves: ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5'],
+			moves: ['e2e4', 'e7e5', 'g1f3', 'b8c6'],
+			result: { winner: 'black', termination: 'timeout' }
+		});
+		expect([white.match.error, black.match.error]).toEqual([null, null]);
+	}, 10_000);
+
+	it('flag claim × move: a claim the host’s move overtook is refused, and the game goes on', async () => {
+		const { relay, white, black } = await opening({ clock: { initialMs: 1500, incrementMs: 0 } });
+		await play(white, black, ['e2e4', 'e7e5', 'g1f3', 'b8c6']);
+		relay.disconnect('guest');
+		await wait(1_200);
+		expect(white.match.move('f1b5' as Uci)).toBe(true);
+		await until(() => black.match.claims.flag, 4000);
+		black.match.claimFlag();
+		relay.reconnect('guest');
+		await until(() => black.match.session!.record.moves.length === 5);
+		await until(() => black.match.session!.phase.kind !== 'over');
+		expect(await settled(white, black)).toMatchObject({
+			moves: RUY_LOPEZ.slice(0, 5),
 			result: null
 		});
+		expect([white.match.error, black.match.error]).toEqual([null, null]);
 	}, 10_000);
 
 	it('flag claim × move: the host’s claim comes first, the guest’s clock had time, and the game ends in error on both', async () => {
@@ -141,7 +157,7 @@ describe('two honest sides whose acts cross', () => {
 		expect(black.match.error).toBe('a claim on this side’s time while its clock had time left');
 	});
 
-	it('abandonment claim × move: the guest’s move reaches the host first, the claim is refused, and the game goes on', async () => {
+	it('abandonment claim × move: a host whose page stayed open refuses the claim, and both end in error', async () => {
 		const { relay, white, black } = await opening();
 		await play(white, black, ['e2e4', 'e7e5', 'g1f3']);
 		relay.disconnect('host');
@@ -149,11 +165,13 @@ describe('two honest sides whose acts cross', () => {
 		await until(() => black.match.claims.abandon, 3000);
 		black.match.claimAbandon();
 		relay.reconnect('host');
-		await until(() => black.match.session!.phase.kind !== 'over');
-		expect(await settled(white, black)).toMatchObject({
+		expect(await settled(white, black)).toEqual({
 			moves: ['e2e4', 'e7e5', 'g1f3', 'b8c6'],
-			result: null
+			clocks: [],
+			takebacks: 0,
+			result: ERROR
 		});
+		expect(black.match.error).toBe('a claim of this side’s refused though the rules allowed it');
 	});
 
 	it('saves the same clocks on both sides after a move arrived late', async () => {
@@ -369,7 +387,7 @@ describe('a modified host app', () => {
 			entry: entry(b, { t: 'abandon', ply: 2, takebacks: 0 })
 		});
 		expect(w.match.session!.record.result).toEqual(ERROR);
-		expect(w.match.error).toBe('a claim of abandonment while this side was here');
+		expect(w.match.error).toBe('a claim of abandonment while this side’s page was open');
 	});
 
 	it('wins nothing by claiming time against a guest whose clock has time left', async () => {
@@ -466,6 +484,98 @@ describe('a modified host app', () => {
 			await forge(white, { type: 'entry', game: 0, entry: { ...e, body } });
 		}
 		expect(black.saved.at(-1)!.clocks).toEqual(game.clocks);
+	});
+
+	it('cannot refuse the guest’s legal move, run its clock down and flag it', async () => {
+		const { white, black } = await opening({ clock: { initialMs: 1500, incrementMs: 0 } });
+		await play(white, black, ['e2e4', 'e7e5', 'g1f3']);
+		white.mute();
+		expect(black.match.move('b8c6' as Uci)).toBe(true);
+		await until(() => black.kept.at(-1)!.pending.proposals.length === 1);
+		const { pid } = black.kept.at(-1)!.pending.proposals[0]!;
+		const seq = logOf(white).length;
+		await forge(white, { type: 'refuse', game: 0, pid, reason: 'no', seq });
+		expect(black.match.error).toBe('an act of this side’s refused though the rules allowed it');
+		await wait(1_700);
+		const flag = entry(white, { t: 'flag', ply: 3, takebacks: 0, color: 'black' });
+		await forge(white, { type: 'entry', game: 0, entry: flag });
+		expect(black.saved.at(-1)!.result).toEqual(ERROR);
+		expect(black.match.session!.record.moves).toEqual(['e2e4', 'e7e5', 'g1f3']);
+	});
+
+	it('cannot flag the guest on a turn whose move it refused, before the guest has the log that far', async () => {
+		const { white, black } = await opening({ clock: { initialMs: 1500, incrementMs: 0 } });
+		await play(white, black, ['e2e4', 'e7e5', 'g1f3']);
+		white.mute();
+		expect(black.match.move('b8c6' as Uci)).toBe(true);
+		await until(() => black.kept.at(-1)!.pending.proposals.length === 1);
+		const { pid } = black.kept.at(-1)!.pending.proposals[0]!;
+		// A refusal from a log the guest does not have yet, then a flag on the turn.
+		await wait(1_700);
+		const offer = entry(white, { t: 'draw', ply: 3, takebacks: 0 });
+		const flag = { ...entry(white, { t: 'flag', ply: 3, takebacks: 0, color: 'black' }), seq: 4 };
+		await forge(white, { type: 'refuse', game: 0, pid, reason: 'no', seq: 4 });
+		expect(black.match.error).toBeNull();
+		await forge(white, { type: 'entry', game: 0, entry: offer });
+		await forge(white, { type: 'entry', game: 0, entry: flag });
+		expect(black.saved.at(-1)!.result).toEqual(ERROR);
+	});
+
+	it('cannot refuse a claim on its own time that its clock bears out', async () => {
+		const { white, black } = await opening({ clock: { initialMs: 600, incrementMs: 0 } });
+		await play(white, black, ['e2e4', 'e7e5', 'g1f3', 'b8c6']);
+		// A modified host that never owns up to its own flag.
+		white.mute();
+		white.match.session!.dispose();
+		await until(() => black.match.claims.flag, 3000);
+		black.match.claimFlag();
+		await until(() => black.kept.at(-1)!.pending.proposals.length === 1);
+		const { pid } = black.kept.at(-1)!.pending.proposals[0]!;
+		const seq = logOf(white).length;
+		await forge(white, {
+			type: 'refuse',
+			game: 0,
+			pid,
+			reason: 'this side’s clock had time left',
+			seq
+		});
+		expect(black.match.session!.record.result).toEqual(ERROR);
+		expect(black.match.error).toBe('a claim of this side’s refused though the rules allowed it');
+	});
+
+	it('cannot leave the guest’s move unanswered for good', async () => {
+		const { white, black } = await opening({}, 1, { guest: { answerMs: 400 } });
+		await play(white, black, ['e2e4', 'e7e5', 'g1f3']);
+		white.mute();
+		expect(black.match.move('b8c6' as Uci)).toBe(true);
+		await until(() => black.match.error !== null, 3000);
+		expect(black.match.error).toBe('an act of this side’s the other side never answered');
+		expect(black.saved.at(-1)!).toMatchObject({ moves: RUY_LOPEZ.slice(0, 3), result: ERROR });
+	});
+
+	it('cannot sit on the guest’s move to think on the guest’s time', async () => {
+		const { white, black } = await opening({ clock: { initialMs: 60_000, incrementMs: 0 } });
+		await play(white, black, ['e2e4', 'e7e5', 'g1f3']);
+		const kept = white.match.session!.record.clocks[2]!;
+		white.mute();
+		expect(black.match.move('b8c6' as Uci)).toBe(true);
+		await until(() => black.kept.at(-1)!.pending.proposals.length === 1);
+		const p = black.kept.at(-1)!.pending.proposals[0]!;
+		// The modified host holds the move while it thinks, then takes it and answers at once.
+		await wait(2_500);
+		const seq = logOf(white).length;
+		const echo: Entry = { seq, by: 'guest', pid: p.pid, after: p.after, body: p.body };
+		const reply: Entry = {
+			seq: seq + 1,
+			by: 'host',
+			pid: null,
+			after: null,
+			body: { t: 'move', uci: 'f1b5' as Uci, ply: 4, takebacks: 0, clockMs: kept }
+		};
+		await forge(white, { type: 'entry', game: 0, entry: echo });
+		await forge(white, { type: 'entry', game: 0, entry: reply });
+		expect(black.match.error).toBe('a move reporting more time than the turn left');
+		expect(black.saved.at(-1)!).toMatchObject({ moves: RUY_LOPEZ.slice(0, 4), result: ERROR });
 	});
 
 	it('cannot start the next game in the guest’s name', async () => {

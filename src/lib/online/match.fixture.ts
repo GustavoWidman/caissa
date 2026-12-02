@@ -98,7 +98,10 @@ export async function player(
 		cipher: await createCipher({ invite, role }),
 		relay: relay.end(role),
 		direct: direct?.connector(role),
-		retransmitMs: 40
+		// Resends come 40 times as often as in the app, and the pace keeps up with them.
+		retransmitMs: 40,
+		ratePerSecond: 400,
+		burst: 100
 	});
 	let heard = true;
 	const on = link.on.bind(link);
@@ -116,6 +119,7 @@ export async function player(
 		tickMs: 10,
 		flagGraceMs: 100,
 		abandonMs: 300,
+		slackMs: 1_000,
 		keep: (k) => void storage.kept.push(k),
 		...extra
 	});
@@ -123,19 +127,23 @@ export async function player(
 	return { ...storage, role, match, link, mute: () => void (heard = false) };
 }
 
+/** What each side's match takes beyond the fixture's own options. */
+export type Sides = Partial<Record<Role, Partial<MatchOptions>>>;
+
 export async function setup({
 	terms = openingTerms(),
 	seed = 1,
-	direct = false
-}: { terms?: Terms; seed?: number; direct?: boolean } = {}) {
+	direct = false,
+	sides = {}
+}: { terms?: Terms; seed?: number; direct?: boolean; sides?: Sides } = {}) {
 	const random = mulberry32(seed);
 	const room: Room = {
 		invite: newInvite(),
 		relay: new MemoryRelay(random),
 		direct: direct ? new MemoryDirect(random) : undefined
 	};
-	const host = await player(room, 'host', { terms });
-	const guest = await player(room, 'guest');
+	const host = await player(room, 'host', { terms, ...sides.host });
+	const guest = await player(room, 'guest', sides.guest);
 	room.relay.connect();
 	await until(() => guest.match.lobby.agreed !== null && host.match.lobby.peer !== null);
 	return { room, relay: room.relay, direct: room.direct, host, guest };
@@ -145,12 +153,28 @@ export async function setup({
  * Reloads a player's page: the match closes with whatever it had in flight, and a new one
  * picks up what the page kept. The new page is off the relay until the test reconnects it.
  */
-export async function reload(p: Player, room: Room): Promise<Player> {
-	const { lobby, game, gameId, pending } = p.kept.at(-1)!;
-	const record = gameId ? (p.saved.findLast((r) => r.id === gameId) ?? null) : null;
+export async function reload(
+	p: Player,
+	room: Room,
+	extra: Partial<MatchOptions> = {}
+): Promise<Player> {
+	const kept = p.kept.at(-1)!;
+	const record = kept.gameId ? (p.saved.findLast((r) => r.id === kept.gameId) ?? null) : null;
 	p.match.close();
 	room.relay.replace(p.role);
-	return player(room, p.role, { resume: { lobby, game, record, pending } }, p);
+	return player(room, p.role, { ...extra, resume: { ...kept, record } }, p);
+}
+
+/**
+ * Holds every frame that reaches `role` from the relay for `ms` before handing it on, in order,
+ * as a socket that stalls without dropping does. Returns what ends the stall; frames already
+ * held still arrive late.
+ */
+export function stall(relay: MemoryRelay, role: Role, ms: number): () => void {
+	const end = relay.end(role);
+	const handlers = end.handlers!;
+	end.listen({ ...handlers, frame: (f) => void setTimeout(() => handlers.frame(f), ms) });
+	return () => end.listen(handlers);
 }
 
 /** Readies both sides and returns them as White and Black. */
@@ -242,9 +266,9 @@ export const aids = (...on: string[]) =>
 	Object.fromEntries(Object.keys(NO_AIDS).map((k) => [k, on.includes(k)])) as typeof NO_AIDS;
 
 /** A game with the host as White on the given terms, both sides seated. */
-export async function opening(terms: Partial<Terms> = {}, seed = 1) {
+export async function opening(terms: Partial<Terms> = {}, seed = 1, sides: Sides = {}) {
 	const all = { ...openingTerms(), hostColor: 'white' as const, ...terms };
-	const ctx = await setup({ terms: all, seed });
+	const ctx = await setup({ terms: all, seed, sides });
 	await start(ctx.host, ctx.guest);
 	return { ...ctx, white: ctx.host, black: ctx.guest };
 }
