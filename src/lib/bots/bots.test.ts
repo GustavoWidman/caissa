@@ -96,13 +96,26 @@ describe('chooseMove', () => {
 	});
 
 	it('opens with common first moves at every strength', { timeout: 60_000 }, async () => {
-		for (const id of ['pip', 'juniper', 'wen']) {
+		for (const id of ['hana', 'juniper', 'wen']) {
 			const firsts = await sampleMoves(botById(id)!, START_FEN, [], 500);
 			const odd = firsts.filter((san) => ODD_FIRST_MOVES.has(san)).length;
 			expect(odd / firsts.length, id).toBeLessThanOrEqual(0.02);
 			expect(firsts.filter((san) => san === 'e4' || san === 'd4').length, id).toBeGreaterThan(300);
 		}
 	});
+
+	it(
+		'opens off the main road as a wildcard, but never with a true oddity',
+		{ timeout: 60_000 },
+		async () => {
+			for (const id of ['pip', 'yuki']) {
+				const firsts = await sampleMoves(botById(id)!, START_FEN, [], 300);
+				const odd = firsts.filter((san) => ODD_FIRST_MOVES.has(san)).length;
+				expect(odd / firsts.length, id).toBeLessThanOrEqual(0.02);
+				expect(firsts.filter((san) => san === 'e4' || san === 'd4').length, id).toBeLessThan(150);
+			}
+		}
+	);
 
 	it('steers toward its repertoire', { timeout: 30_000 }, async () => {
 		const history = [uci('e2e4'), uci('e7e5')];

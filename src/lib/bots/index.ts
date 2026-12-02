@@ -2,7 +2,20 @@ import type { Fen, Uci } from '#lib/chess/types.ts';
 import type { Engine } from '#lib/engine/index.ts';
 import type { Bot } from './roster.ts';
 
-export { BOTS, botById, type Bot, type BotId } from './roster.ts';
+export {
+	BANDS,
+	BOTS,
+	PERSONALITY_NAMES,
+	bandOf,
+	botById,
+	type BandId,
+	type Bot,
+	type BotId,
+	type BotLines,
+	type Moment,
+	type Personality
+} from './roster.ts';
+export { momentAfter, speechAfter, type Speech, type SpeechState } from './speech.ts';
 
 export interface BotMove {
 	readonly uci: Uci;
