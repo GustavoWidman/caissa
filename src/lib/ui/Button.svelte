@@ -100,8 +100,10 @@
 		color: var(--on-primary);
 	}
 
-	.primary:hover:not(:disabled) {
-		background: var(--primary-hover);
+	@media (hover: hover) {
+		.primary:hover:not(:disabled) {
+			background: var(--primary-hover);
+		}
 	}
 
 	.primary:active:not(:disabled) {
@@ -119,9 +121,11 @@
 		color: var(--danger);
 	}
 
-	.secondary:hover:not(:disabled),
-	.danger:hover:not(:disabled) {
-		background: color-mix(in srgb, var(--surface-3) 88%, var(--text));
+	@media (hover: hover) {
+		.secondary:hover:not(:disabled),
+		.danger:hover:not(:disabled) {
+			background: color-mix(in srgb, var(--surface-3) 88%, var(--text));
+		}
 	}
 
 	.secondary:active:not(:disabled),
@@ -134,8 +138,10 @@
 		color: var(--on-primary);
 	}
 
-	.danger-solid:hover:not(:disabled) {
-		background: var(--danger-hover);
+	@media (hover: hover) {
+		.danger-solid:hover:not(:disabled) {
+			background: var(--danger-hover);
+		}
 	}
 
 	.ghost {
@@ -143,9 +149,11 @@
 		color: var(--text-muted);
 	}
 
-	.ghost:hover:not(:disabled) {
-		background: var(--surface-2);
-		color: var(--text);
+	@media (hover: hover) {
+		.ghost:hover:not(:disabled) {
+			background: var(--surface-2);
+			color: var(--text);
+		}
 	}
 
 	.ghost:active:not(:disabled) {

@@ -95,8 +95,10 @@
 		white-space: nowrap;
 	}
 
-	.move:hover {
-		background: var(--surface-3);
+	@media (hover: hover) {
+		.move:hover {
+			background: var(--surface-3);
+		}
 	}
 
 	.move.current {

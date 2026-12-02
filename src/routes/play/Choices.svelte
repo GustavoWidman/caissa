@@ -101,8 +101,10 @@
 			box-shadow var(--dur-fast) var(--ease);
 	}
 
-	.choice:hover {
-		background: var(--surface-2);
+	@media (hover: hover) {
+		.choice:hover {
+			background: var(--surface-2);
+		}
 	}
 
 	.choice[aria-checked='true'] {

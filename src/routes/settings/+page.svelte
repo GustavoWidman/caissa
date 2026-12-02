@@ -525,9 +525,11 @@
 			color var(--dur-fast) var(--ease);
 	}
 
-	.swatch:hover {
-		background: var(--surface-3);
-		color: var(--text);
+	@media (hover: hover) {
+		.swatch:hover {
+			background: var(--surface-3);
+			color: var(--text);
+		}
 	}
 
 	.swatch[aria-checked='true'] {

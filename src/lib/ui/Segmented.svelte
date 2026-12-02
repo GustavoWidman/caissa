@@ -78,8 +78,13 @@
 		transition: color var(--dur-fast);
 	}
 
-	button:hover,
 	.selected {
 		color: var(--text);
+	}
+
+	@media (hover: hover) {
+		button:hover {
+			color: var(--text);
+		}
 	}
 </style>

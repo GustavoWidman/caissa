@@ -142,8 +142,10 @@
 		transition: background-color var(--dur-fast) var(--ease);
 	}
 
-	button.move:hover {
-		background: var(--surface-3);
+	@media (hover: hover) {
+		button.move:hover {
+			background: var(--surface-3);
+		}
 	}
 
 	.move.current {

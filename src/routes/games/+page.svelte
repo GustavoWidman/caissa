@@ -202,8 +202,10 @@
 		transition: background-color var(--dur-fast) var(--ease);
 	}
 
-	tbody tr:hover {
-		background: var(--surface-2);
+	@media (hover: hover) {
+		tbody tr:hover {
+			background: var(--surface-2);
+		}
 	}
 
 	.number {
