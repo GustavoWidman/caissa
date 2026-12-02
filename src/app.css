@@ -274,6 +274,13 @@ a {
 	}
 }
 
+/* While the theme changes, the whole page takes its new colours at once (see the root layout). */
+:root[data-recolouring] *,
+:root[data-recolouring] *::before,
+:root[data-recolouring] *::after {
+	transition: none !important;
+}
+
 /* The screen transitions the layout starts on a phone, about 250ms with the app's easing. */
 :root[data-navigation]::view-transition-group(*),
 :root[data-navigation]::view-transition-old(*),
