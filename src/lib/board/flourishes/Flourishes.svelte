@@ -5,6 +5,7 @@
 	import type { Color, Fen, SquareName } from '#lib/chess/types.ts';
 	import type { MoveClass } from '#lib/review/index.ts';
 	import { settings } from '#lib/store/settings.svelte.ts';
+	import { FlourishCue } from './cue.ts';
 	import { flourishFor, type FlourishProps } from './index.ts';
 
 	interface Props {
@@ -29,39 +30,22 @@
 	/** A flourish cut short, by the next move or a flip, fades out over this long. */
 	const CUT_MS = 150;
 
+	const cue = new FlourishCue(untrack(() => ({ fen, orientation })));
 	let playing = $state.raw<Playing | null>(null);
 	let plays = 0;
 	/** Whether the flourish on its way out ran to the end, where the board's badge takes over. */
 	let landed = $state(false);
-	/** The badge on show, so a flourish plays when a badge first appears, not on every redraw. */
-	let shown: string | null = null;
-	let shownFen = untrack(() => fen);
-	/** When the position last changed. The board first shows its position as it stands. */
-	let movedAt = -Infinity;
-	let shownOrientation = untrack(() => orientation);
 
 	$effect(() => {
-		const badge = lastMove && moveClass ? `${fen} ${lastMove.join('')} ${moveClass}` : null;
-		if (fen !== shownFen) movedAt = performance.now();
-		shownFen = fen;
-		if (badge === shown) return;
-		shown = badge;
-		const component = flourishFor(moveClass, settings.current);
-		// The flourish waits for whatever is left of the moved piece's slide.
-		const delayMs = Math.max(0, movedAt + animationMs - performance.now());
+		const flourish = flourishFor(moveClass, settings.current, prefersReducedMotion.current);
+		const showing = { fen, lastMove, moveClass, orientation };
+		const next = cue.next(showing, flourish !== null, animationMs, performance.now());
+		if (!next) return;
 		landed = false;
 		playing =
-			lastMove && component && !prefersReducedMotion.current
-				? { id: ++plays, component, square: lastMove[1], delayMs }
+			next.kind === 'start' && flourish
+				? { id: ++plays, component: flourish.component, square: next.square, delayMs: next.delayMs }
 				: null;
-	});
-
-	// A flip moves the badge, so a flourish in flight stops and the badge shows where it now is.
-	$effect(() => {
-		if (orientation === shownOrientation) return;
-		shownOrientation = orientation;
-		landed = false;
-		playing = null;
 	});
 </script>
 

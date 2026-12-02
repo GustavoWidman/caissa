@@ -17,21 +17,30 @@ export interface FlourishProps {
 	ondone: () => void;
 }
 
-interface Flourish {
+export interface Flourish {
 	readonly component: Component<FlourishProps>;
-	readonly enabled: (settings: Settings) => boolean;
 }
 
 /** The move classes the board celebrates, each with its own setting. */
-const FLOURISHES: Partial<Record<MoveClass, Flourish>> = {
-	brilliant: { component: Brilliant, enabled: (s) => s.celebrateBrilliant }
+const FLOURISHES: Partial<
+	Record<MoveClass, Flourish & { readonly enabled: (settings: Settings) => boolean }>
+> = {
+	brilliant: {
+		component: Brilliant,
+		enabled: (s) => s.celebrateBrilliant
+	}
 };
 
-/** The flourish to play when a move of this class first shows its badge, if any. */
+/**
+ * The flourish the board plays when a move of this class first shows its badge. None plays
+ * with its setting off, with animation off, or when the system asks for reduced motion.
+ */
 export function flourishFor(
 	moveClass: MoveClass | null,
-	settings: Settings
-): Component<FlourishProps> | null {
-	const flourish = moveClass ? FLOURISHES[moveClass] : undefined;
-	return flourish?.enabled(settings) ? flourish.component : null;
+	settings: Settings,
+	reducedMotion: boolean
+): Flourish | null {
+	if (!moveClass || reducedMotion || settings.animation === 'off') return null;
+	const flourish = FLOURISHES[moveClass];
+	return flourish?.enabled(settings) ? flourish : null;
 }
