@@ -75,7 +75,13 @@ jobs:
 
   cache:
     name: Cache ${{ matrix.system }}
-    needs: validate
+    needs: [checked, validate]
+    # A reused check skips every job of the validation, and a job whose dependency was
+    # skipped is skipped too unless its condition says otherwise.
+    if: >-
+      ${{ !cancelled() && needs.checked.result == 'success'
+      && (needs.validate.result == 'success'
+      || (needs.checked.outputs.run != '' && needs.validate.result == 'skipped')) }}
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -129,6 +135,7 @@ jobs:
 
   release:
     needs: cache
+    if: ${{ !cancelled() && needs.cache.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
