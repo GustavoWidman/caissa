@@ -36,7 +36,12 @@
 		session: GameSession;
 	}
 
-	let { session }: Props = $props();
+	let props: Props = $props();
+	/**
+	 * The game on screen, read once: the page mounts this component anew for each session, and
+	 * code outside it, like the shortcuts sheet, may still call into it as the page moves on.
+	 */
+	const session = untrack(() => props.session);
 
 	const desktop = new MediaQuery('(min-width: 760px)');
 	const OVERLAYS: readonly OverlayKind[] = ['undefended', 'pinned', 'checkable', 'trapped'];
