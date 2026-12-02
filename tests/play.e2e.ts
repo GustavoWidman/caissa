@@ -92,6 +92,30 @@ test('a game against Pip: moves, reload, resign, then it is in the list', async 
 	await expect(page.getByText('Pip').filter({ visible: true }).first()).toBeVisible();
 });
 
+test('a rematch from the result card opens a new game against the same bot', async ({ page }) => {
+	await settle(page);
+	await startAgainst(page, 'Pip');
+	let next = 0;
+	for (let i = 0; i < 2; i++) {
+		next = await playOne(page, KNIGHT_SHUFFLE, next);
+		await botReplies(page, await moveCount(page));
+	}
+	const finished = page.url();
+	const narrow = (page.viewportSize()?.width ?? 0) < 760;
+	if (narrow) await page.getByRole('button', { name: 'More' }).click();
+	await page.getByRole('button', { name: 'Resign' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Resign' }).click();
+	const card = page.getByRole('dialog', { name: 'Pip won' });
+	await card.getByRole('button', { name: /Rematch/ }).click();
+	await expect(page).not.toHaveURL(finished);
+	await expect(page).toHaveURL(/\/play\/[^/]+$/);
+	await expect(page.getByText('Internal Error')).toHaveCount(0);
+	await expect(page.locator('cg-board')).toBeVisible();
+	await expect(page.locator('.move-list button.move')).toHaveCount(0);
+	await playOne(page, KNIGHT_SHUFFLE, 0);
+	await botReplies(page, 1);
+});
+
 test('the result card sums up the game and hands its analysis to the review', async ({ page }) => {
 	test.setTimeout(120_000);
 	await settle(page);
