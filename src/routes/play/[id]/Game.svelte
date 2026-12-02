@@ -262,7 +262,11 @@
 		// Each device runs the aids both players locked in, and nothing else.
 		when: () => !online
 	});
-	const playing = () => session.phase.kind === 'human' || session.phase.kind === 'bot';
+	// Against a friend, a draw may be offered on their turn too.
+	const playing = () =>
+		session.phase.kind === 'human' ||
+		session.phase.kind === 'bot' ||
+		(!!online && session.phase.kind === 'remote');
 
 	useShortcuts({
 		screen: () => (over ? 'over' : 'game'),
