@@ -114,14 +114,19 @@ both browsers open a websocket to `/relay/<room>`. the relay, in [`relay/`](rela
 sockets per room and forwards each binary frame to the other socket untouched. it writes only
 small json text frames of its own: who is in the room, and a ping every 25 s, since cloudflare
 cuts a websocket that carries nothing for 100 s. it refuses origins outside its allow-list,
-frames over 8 KB, sockets that send more than about 20 messages a second, and new rooms past
-2000, and it closes a room that forwarded nothing for two hours. it never logs a frame.
+frames over 8 KB, sockets that send more than about 20 messages a second, more than 16 sockets
+from one address, and new rooms past 2000. it closes a socket that stops reading with 128 KB
+queued, a room that forwarded nothing for two hours, and a room nobody joined within ten
+minutes. a socket that has missed a ping gives its place to a newcomer, so a phone that
+switched networks gets straight back in. it never logs a frame.
 
 every frame is sealed with aes-256-gcm before it leaves the browser. each direction has its own
 key, derived with hkdf from the link's key, the room, the sender's role and a random epoch that
 every page load picks anew, and a counter is the nonce. a frame that fails authentication,
-comes back the wrong way or repeats a counter is dropped. the relay sees addresses, sizes and
-timing, and nothing else.
+comes back the wrong way or repeats a counter is dropped. each page load is also a run with a
+random id, and delivers only frames addressed to it, which the other side can write only once it
+has heard from that run, so frames recorded before a reload are never played to the new page.
+the relay sees addresses, sizes and timing, and nothing else.
 
 over the relay, the two browsers negotiate a webrtc datachannel, with
 `stun:stun.cloudflare.com:3478` to find their public addresses. when a direct path opens, the
@@ -141,9 +146,12 @@ only its own player's aids.
 each side times its own moves and sends its time left with each move. clocks keep running while
 someone is away. a player may claim the game when the other clock has run 2 s past zero, or
 when the other side has been gone for a whole minute of its own turn. every remote move goes
-through chessops, and an illegal one ends the game as an error. after a reconnect both sides
-compare their copies of the game and keep the one further along. the game is saved like any
-other, with the friend's name, unrated. friendship is its own reward.
+through chessops, and an illegal one ends the game as an error. a claim against you is checked
+against your own clock, and a draw or a takeback is accepted only when you asked for it. after a
+reconnect both sides compare their copies of the game and keep the one further along, as far as
+the side behind agreed to it: the other side's copy never changes your moves or your clock, and
+ends the game only in its own loss or in a draw you offered. the game is saved like any other,
+with the friend's name, unrated. friendship is its own reward.
 
 ## running it
 
@@ -184,7 +192,8 @@ on the site's upstreamer virtual host, which needs an upstreamer with websocket 
   carrier nat never goes direct. the relay forwards a few hundred bytes a move, so it hardly
   matters.
 - **a friend's clock is on their honour.** each side reports its own time, and a modified app
-  could lie about it, within what the clock allows. play friends.
+  could lie about it, within what the clock allows and about two seconds a move past what your
+  device saw. play friends.
 
 ## file structure
 
