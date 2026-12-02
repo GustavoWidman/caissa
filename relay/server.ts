@@ -20,9 +20,11 @@ import type { Server, ServerWebSocket } from 'bun';
  * another one is refused, so someone who learns a room's name but not its key can neither join
  * it nor take the place of a socket gone silent. The room forgets its token once it is empty.
  *
- * Each client may hold a few sockets at once. Behind a proxy the client is whatever address
- * the proxy writes into `clientIpHeader`, which is to be trusted only because the relay
- * listens where nothing but that proxy can reach it.
+ * Each client may hold a few sockets at once, counted from the request on, so that many
+ * upgrades at once cannot all pass the check. An IPv6 client is its /64, the block one home or
+ * phone gets. Behind a proxy the client is whatever address the proxy writes into
+ * `clientIpHeader`, which is to be trusted only because the relay listens where nothing but that
+ * proxy can reach it.
  */
 
 export const CLOSE = {
@@ -92,6 +94,8 @@ interface Peer {
 	readonly room: string;
 	readonly token: string;
 	readonly client: string;
+	/** Whether the socket still holds its place in its client's count. */
+	counted: boolean;
 	tokens: number;
 	refilledAt: number;
 	seenAt: number;
@@ -116,6 +120,30 @@ export interface Relay {
 
 const control = (frame: Record<string, unknown>) => JSON.stringify(frame);
 
+/**
+ * The client an address counts as: an IPv4 address as it is, an IPv6 address as its /64, and
+ * an IPv4 address mapped into IPv6 as the IPv4 address. Anything unparsable stays as it is.
+ */
+export function clientOfAddress(address: string): string {
+	const a = address.trim().toLowerCase().replace(/%.*$/, '');
+	if (!a.includes(':')) return a;
+	const halves = a.split('::');
+	if (halves.length > 2) return a;
+	const dotted = /(\d+\.\d+\.\d+\.\d+)$/.exec(a)?.[1];
+	const groups = (text: string | undefined) =>
+		!text ? [] : text.split(':').flatMap((g) => (g.includes('.') ? ['0', '0'] : [g]));
+	const head = groups(halves[0]);
+	const tail = groups(halves[1]);
+	const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+	if (fill < 0 || head.length + fill + tail.length !== 8) return a;
+	const all = [...head, ...Array<string>(fill).fill('0'), ...tail].map((g) =>
+		/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16).toString(16) : null
+	);
+	if (all.includes(null)) return a;
+	if (dotted && all.slice(0, 5).every((g) => g === '0') && all[5] === 'ffff') return dotted;
+	return `${all.slice(0, 4).join(':')}::/64`;
+}
+
 export function startRelay(options: RelayOptions): Relay {
 	const given = Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined));
 	const o = { ...DEFAULTS, ...(given as RelayOptions) };
@@ -134,9 +162,6 @@ export function startRelay(options: RelayOptions): Relay {
 	function leave(room: Room, ws: ServerWebSocket<Peer>): boolean {
 		if (!room.sockets.delete(ws)) return false;
 		sockets--;
-		const left = (perClient.get(ws.data.client) ?? 1) - 1;
-		if (left > 0) perClient.set(ws.data.client, left);
-		else perClient.delete(ws.data.client);
 		if (room.sockets.size === 0) rooms.delete(ws.data.room);
 		else {
 			room.aloneSince = Date.now();
@@ -147,7 +172,16 @@ export function startRelay(options: RelayOptions): Relay {
 
 	function clientOf(request: Request, server: Server<Peer>): string {
 		const header = o.clientIpHeader && request.headers.get(o.clientIpHeader)?.trim();
-		return header || server.requestIP(request)?.address || 'unknown';
+		return clientOfAddress(header || server.requestIP(request)?.address || 'unknown');
+	}
+
+	/** Gives back a socket's place in its client's count, once. */
+	function uncount(peer: Peer) {
+		if (!peer.counted) return;
+		peer.counted = false;
+		const left = (perClient.get(peer.client) ?? 1) - 1;
+		if (left > 0) perClient.set(peer.client, left);
+		else perClient.delete(peer.client);
 	}
 
 	/** Charges one message to the socket's bucket; false when the bucket is empty. */
@@ -181,18 +215,22 @@ export function startRelay(options: RelayOptions): Relay {
 			if (!existing && rooms.size >= o.maxRooms)
 				return new Response('too many rooms', { status: 503 });
 			const client = clientOf(request, server);
-			if ((perClient.get(client) ?? 0) >= o.maxSocketsPerClient)
-				return new Response('too many sockets', { status: 429 });
+			const held = perClient.get(client) ?? 0;
+			if (held >= o.maxSocketsPerClient) return new Response('too many sockets', { status: 429 });
 			const now = Date.now();
 			const data: Peer = {
 				room,
 				token,
 				client,
+				counted: true,
 				tokens: o.rateBurst,
 				refilledAt: now,
 				seenAt: now
 			};
+			// The place is taken now, before the upgrade completes.
+			perClient.set(client, held + 1);
 			if (server.upgrade(request, { data })) return undefined;
+			uncount(data);
 			return new Response('expected a websocket', { status: 426 });
 		},
 		websocket: {
@@ -204,7 +242,7 @@ export function startRelay(options: RelayOptions): Relay {
 			idleTimeout: 0,
 			sendPings: false,
 			open(ws) {
-				const { room: name, client, token } = ws.data;
+				const { room: name, token } = ws.data;
 				const now = Date.now();
 				let room = rooms.get(name);
 				if (!room) {
@@ -221,7 +259,6 @@ export function startRelay(options: RelayOptions): Relay {
 				if (room.sockets.size >= 2) return ws.close(CLOSE.roomFull, 'room full');
 				room.sockets.add(ws);
 				sockets++;
-				perClient.set(client, (perClient.get(client) ?? 0) + 1);
 				room.aloneSince = room.sockets.size === 1 ? now : null;
 				ws.send(control({ t: 'peers', n: room.sockets.size }));
 				other(room, ws)?.send(control({ t: 'join' }));
@@ -242,6 +279,7 @@ export function startRelay(options: RelayOptions): Relay {
 			close(ws) {
 				const room = rooms.get(ws.data.room);
 				if (room) leave(room, ws);
+				uncount(ws.data);
 			}
 		}
 	});
