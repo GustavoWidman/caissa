@@ -1,0 +1,56 @@
+import { parseArgs } from 'node:util';
+import { DEFAULTS, startRelay } from './server.ts';
+
+const USAGE = `usage: caissa-relay [options]
+
+  --port <n>             port to listen on (default 8790; 0 picks a free one)
+  --host <address>       address to listen on (default 127.0.0.1)
+  --origin <origin>      an origin whose pages may connect, such as https://caissa.example.com;
+                         repeat for more, or pass * to allow any
+  --max-rooms <n>        rooms open at once (default ${DEFAULTS.maxRooms})
+  --max-frame-bytes <n>  the largest frame a client may send (default ${DEFAULTS.maxFrameBytes})
+`;
+
+const { values } = parseArgs({
+	options: {
+		port: { type: 'string', default: '8790' },
+		host: { type: 'string', default: '127.0.0.1' },
+		origin: { type: 'string', multiple: true, default: [] },
+		'max-rooms': { type: 'string' },
+		'max-frame-bytes': { type: 'string' },
+		help: { type: 'boolean', short: 'h' }
+	}
+});
+
+if (values.help) {
+	process.stdout.write(USAGE);
+	process.exit(0);
+}
+
+function whole(name: string, text: string | undefined): number | undefined {
+	if (text === undefined) return undefined;
+	const n = Number(text);
+	if (!Number.isInteger(n) || n < 0) {
+		process.stderr.write(`--${name} expects a whole number\n${USAGE}`);
+		process.exit(2);
+	}
+	return n;
+}
+
+if (values.origin.length === 0) {
+	process.stderr.write(`at least one --origin is required\n${USAGE}`);
+	process.exit(2);
+}
+
+const relay = startRelay({
+	port: whole('port', values.port)!,
+	hostname: values.host,
+	allowedOrigins: values.origin,
+	maxRooms: whole('max-rooms', values['max-rooms']),
+	maxFrameBytes: whole('max-frame-bytes', values['max-frame-bytes'])
+});
+
+console.log(`caissa relay listening on ${relay.url.origin}`);
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const)
+	process.on(signal, () => void relay.stop().then(() => process.exit(0)));

@@ -1,0 +1,227 @@
+import { afterEach, describe, expect, it } from 'bun:test';
+import { CLOSE, startRelay, type Relay, type RelayOptions } from './server.ts';
+
+const ORIGIN = 'https://caissa.test';
+const ROOM = 'room-abcdefgh';
+
+let relays: Relay[] = [];
+let sockets: WebSocket[] = [];
+
+afterEach(async () => {
+	for (const ws of sockets) ws.close();
+	await Promise.all(relays.map((r) => r.stop()));
+	relays = [];
+	sockets = [];
+});
+
+function relay(options: Partial<RelayOptions> = {}): Relay {
+	const r = startRelay({ port: 0, allowedOrigins: [ORIGIN], ...options });
+	relays.push(r);
+	return r;
+}
+
+/** Bun's WebSocket takes request headers, which the DOM's type does not list. */
+type WithHeaders = new (url: URL, options?: { headers: Record<string, string> }) => WebSocket;
+
+interface Client {
+	readonly ws: WebSocket;
+	/** Everything received, text frames parsed as JSON and binary frames as bytes. */
+	readonly received: (Record<string, unknown> | Uint8Array)[];
+	readonly closed: Promise<{ code: number; reason: string }>;
+	next(test?: (frame: Record<string, unknown> | Uint8Array) => boolean): Promise<unknown>;
+}
+
+function connect(r: Relay, room = ROOM, origin: string | null = ORIGIN): Promise<Client> {
+	const url = new URL(`/relay/${room}`, r.url);
+	url.protocol = 'ws:';
+	const ws = new (WebSocket as unknown as WithHeaders)(
+		url,
+		origin ? { headers: { Origin: origin } } : undefined
+	);
+	ws.binaryType = 'arraybuffer';
+	sockets.push(ws);
+	const received: Client['received'] = [];
+	const waiters: {
+		test: (f: Client['received'][number]) => boolean;
+		resolve: (f: unknown) => void;
+	}[] = [];
+	ws.addEventListener('message', (event) => {
+		const frame =
+			typeof event.data === 'string'
+				? (JSON.parse(event.data) as Record<string, unknown>)
+				: new Uint8Array(event.data as ArrayBuffer);
+		received.push(frame);
+		for (const w of waiters.splice(0)) {
+			if (w.test(frame)) w.resolve(frame);
+			else waiters.push(w);
+		}
+	});
+	const closed = new Promise<{ code: number; reason: string }>((resolve) =>
+		ws.addEventListener('close', (e) => resolve({ code: e.code, reason: e.reason }))
+	);
+	const client: Client = {
+		ws,
+		received,
+		closed,
+		next(test = () => true) {
+			const seen = received.find(test);
+			if (seen) {
+				received.splice(received.indexOf(seen), 1);
+				return Promise.resolve(seen);
+			}
+			return new Promise((resolve) =>
+				waiters.push({
+					test,
+					resolve: (f) => {
+						received.splice(received.indexOf(f as never), 1);
+						resolve(f);
+					}
+				})
+			);
+		}
+	};
+	return new Promise((resolve, reject) => {
+		ws.addEventListener('open', () => resolve(client), { once: true });
+		ws.addEventListener('error', () => reject(new Error('refused')), { once: true });
+	});
+}
+
+const binary = (f: unknown) => f instanceof Uint8Array;
+const controlOf = (t: string) => (f: unknown) =>
+	!(f instanceof Uint8Array) && (f as { t?: string }).t === t;
+
+describe('relay', () => {
+	it('answers its health check', async () => {
+		const r = relay();
+		const res = await fetch(new URL('/relay/health', r.url));
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ status: 'ok', rooms: 0, sockets: 0 });
+	});
+
+	it('pairs two sockets, tells each about the other, and forwards binary frames verbatim', async () => {
+		const r = relay();
+		const a = await connect(r);
+		expect(await a.next()).toEqual({ t: 'peers', n: 1 });
+		const b = await connect(r);
+		expect(await b.next()).toEqual({ t: 'peers', n: 2 });
+		expect(await a.next()).toEqual({ t: 'join' });
+
+		const frame = crypto.getRandomValues(new Uint8Array(512));
+		a.ws.send(frame);
+		expect(await b.next(binary)).toEqual(frame);
+		b.ws.send(new Uint8Array([1, 2, 3]));
+		expect(await a.next(binary)).toEqual(new Uint8Array([1, 2, 3]));
+		expect(r.stats()).toEqual({ rooms: 1, sockets: 2 });
+
+		b.ws.close();
+		expect(await a.next()).toEqual({ t: 'leave' });
+	});
+
+	it('keeps rooms apart and drops a room once it is empty', async () => {
+		const r = relay();
+		const a = await connect(r, 'first-room');
+		const b = await connect(r, 'other-room');
+		await a.next();
+		await b.next();
+		a.ws.send(new Uint8Array([9]));
+		await Bun.sleep(50);
+		expect(b.received.some(binary)).toBe(false);
+		expect(r.stats().rooms).toBe(2);
+		a.ws.close();
+		await a.closed;
+		await Bun.sleep(20);
+		expect(r.stats()).toEqual({ rooms: 1, sockets: 1 });
+	});
+
+	it('turns away a third socket', async () => {
+		const r = relay();
+		await connect(r);
+		await connect(r);
+		const c = await connect(r);
+		expect((await c.closed).code).toBe(CLOSE.roomFull);
+		expect(r.stats().sockets).toBe(2);
+	});
+
+	it('refuses an origin outside the allow-list and a request with none', async () => {
+		const r = relay();
+		await expect(connect(r, ROOM, 'https://elsewhere.test')).rejects.toThrow();
+		await expect(connect(r, ROOM, null)).rejects.toThrow();
+		const res = await fetch(new URL(`/relay/${ROOM}`, r.url), {
+			headers: { Origin: 'https://elsewhere.test', Upgrade: 'websocket' }
+		});
+		expect(res.status).toBe(403);
+	});
+
+	it('allows any origin when the list holds *', async () => {
+		const r = relay({ allowedOrigins: ['*'] });
+		await connect(r, ROOM, null);
+		expect(r.stats().sockets).toBe(1);
+	});
+
+	it('answers 404 for a path that is no room', async () => {
+		const r = relay();
+		for (const path of ['/relay/short', '/relay/has space', '/other', '/relay/'])
+			expect((await fetch(new URL(path, r.url))).status).toBe(404);
+	});
+
+	it('closes a socket that sends a frame over the size limit', async () => {
+		const r = relay({ maxFrameBytes: 1024 });
+		const a = await connect(r);
+		a.ws.send(new Uint8Array(1025));
+		expect((await a.closed).code).toBe(1009);
+	});
+
+	it('closes a socket that sends faster than the rate limit', async () => {
+		const r = relay({ ratePerSecond: 5, rateBurst: 10 });
+		const a = await connect(r);
+		const b = await connect(r);
+		for (let i = 0; i < 30; i++) a.ws.send(new Uint8Array([i]));
+		expect((await a.closed).code).toBe(CLOSE.rateLimited);
+		expect(b.received.filter(binary).length).toBeLessThanOrEqual(10);
+	});
+
+	it('refuses new rooms past the room limit', async () => {
+		const r = relay({ maxRooms: 1 });
+		await connect(r, 'first-room');
+		await connect(r, 'first-room');
+		await expect(connect(r, 'second-room')).rejects.toThrow();
+	});
+
+	it('pings, and closes a socket that never answers', async () => {
+		const r = relay({ pingMs: 40, idleSocketMs: 100 });
+		const quiet = await connect(r, 'quiet-room');
+		const chatty = await connect(r, 'chatty-room');
+		const answer = setInterval(() => chatty.ws.send('{"t":"pong"}'), 30);
+		try {
+			expect(await quiet.next(controlOf('ping'))).toEqual({ t: 'ping' });
+			expect((await quiet.closed).code).toBe(CLOSE.idle);
+			await Bun.sleep(150);
+			expect(chatty.ws.readyState).toBe(WebSocket.OPEN);
+		} finally {
+			clearInterval(answer);
+		}
+	});
+
+	it('expires a room in which nothing was forwarded for too long', async () => {
+		const r = relay({ pingMs: 30, idleRoomMs: 120 });
+		const a = await connect(r);
+		const answer = setInterval(() => a.ws.send('{"t":"pong"}'), 20);
+		try {
+			expect((await a.closed).code).toBe(CLOSE.expired);
+			expect(r.stats().rooms).toBe(0);
+		} finally {
+			clearInterval(answer);
+		}
+	});
+
+	it('never forwards text frames', async () => {
+		const r = relay();
+		const a = await connect(r);
+		const b = await connect(r);
+		await b.next(controlOf('peers'));
+		a.ws.send('{"t":"pong"}');
+		a.ws.send(new Uint8Array([7]));
+		expect(await b.next(binary)).toEqual(new Uint8Array([7]));
+		expect(b.received).toEqual([]);
+	});
+});

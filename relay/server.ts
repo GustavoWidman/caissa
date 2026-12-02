@@ -1,0 +1,186 @@
+import type { Server, ServerWebSocket } from 'bun';
+
+/**
+ * The relay pairs two browsers by room and forwards their binary frames to each other
+ * verbatim. The frames are end-to-end encrypted by the clients, so the relay never sees a
+ * move or a name. The only frames it writes itself are small JSON text frames about presence
+ * and liveness:
+ *
+ * - `{"t":"peers","n":1|2}` on connecting: the sockets in the room, this one included;
+ * - `{"t":"join"}` and `{"t":"leave"}` when the other socket comes and goes;
+ * - `{"t":"ping"}` every `pingMs`, which the client answers with any text frame.
+ *
+ * A socket closes with one of the `CLOSE` codes when it breaks a limit.
+ */
+
+export const CLOSE = {
+	/** The room already holds two sockets. */
+	roomFull: 4409,
+	/** Too many messages for the rate limit. */
+	rateLimited: 4429,
+	/** Nothing received from the socket for `idleSocketMs`. */
+	idle: 4408,
+	/** No frame forwarded in the room for `idleRoomMs`. */
+	expired: 4410,
+	/** The relay is shutting down. */
+	goingAway: 1001
+} as const;
+
+export interface RelayOptions {
+	readonly port: number;
+	readonly hostname?: string;
+	/** Origins whose pages may connect. `*` allows any, including requests with no Origin. */
+	readonly allowedOrigins: readonly string[];
+	/** The largest frame a client may send. Bun closes the socket with 1009 above it. */
+	readonly maxFrameBytes?: number;
+	readonly maxRooms?: number;
+	/** Messages a socket may send per second on average, and in one burst. */
+	readonly ratePerSecond?: number;
+	readonly rateBurst?: number;
+	readonly pingMs?: number;
+	readonly idleSocketMs?: number;
+	readonly idleRoomMs?: number;
+}
+
+export const DEFAULTS = {
+	maxFrameBytes: 8 * 1024,
+	maxRooms: 2000,
+	ratePerSecond: 20,
+	rateBurst: 60,
+	// Cloudflare cuts a WebSocket that carries nothing for 100 s.
+	pingMs: 25_000,
+	idleSocketMs: 70_000,
+	idleRoomMs: 2 * 60 * 60 * 1000
+} as const;
+
+const ROOM = /^\/relay\/([A-Za-z0-9_-]{8,64})$/;
+
+interface Peer {
+	readonly room: string;
+	tokens: number;
+	refilledAt: number;
+	seenAt: number;
+}
+
+interface Room {
+	readonly sockets: Set<ServerWebSocket<Peer>>;
+	activeAt: number;
+}
+
+export interface Relay {
+	readonly url: URL;
+	readonly port: number;
+	stats(): { readonly rooms: number; readonly sockets: number };
+	stop(): Promise<void>;
+}
+
+const control = (frame: Record<string, unknown>) => JSON.stringify(frame);
+
+export function startRelay(options: RelayOptions): Relay {
+	const given = Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined));
+	const o = { ...DEFAULTS, ...(given as RelayOptions) };
+	const anyOrigin = o.allowedOrigins.includes('*');
+	const origins = new Set(o.allowedOrigins);
+	const rooms = new Map<string, Room>();
+	let sockets = 0;
+
+	const allowed = (origin: string | null) => anyOrigin || (origin !== null && origins.has(origin));
+
+	const other = (room: Room, ws: ServerWebSocket<Peer>) => [...room.sockets].find((s) => s !== ws);
+
+	/** Charges one message to the socket's bucket; false when the bucket is empty. */
+	function spend(peer: Peer, now: number): boolean {
+		peer.tokens = Math.min(
+			o.rateBurst,
+			peer.tokens + ((now - peer.refilledAt) / 1000) * o.ratePerSecond
+		);
+		peer.refilledAt = now;
+		if (peer.tokens < 1) return false;
+		peer.tokens -= 1;
+		return true;
+	}
+
+	const server: Server<Peer> = Bun.serve<Peer>({
+		port: o.port,
+		hostname: o.hostname ?? '127.0.0.1',
+		fetch(request, server) {
+			const url = new URL(request.url);
+			if (url.pathname === '/relay/health') {
+				return Response.json({ status: 'ok', rooms: rooms.size, sockets });
+			}
+			const match = ROOM.exec(url.pathname);
+			if (!match || request.method !== 'GET') return new Response('not found', { status: 404 });
+			if (!allowed(request.headers.get('origin')))
+				return new Response('origin not allowed', { status: 403 });
+			const room = match[1]!;
+			if (!rooms.has(room) && rooms.size >= o.maxRooms)
+				return new Response('too many rooms', { status: 503 });
+			const now = Date.now();
+			const data: Peer = { room, tokens: o.rateBurst, refilledAt: now, seenAt: now };
+			if (server.upgrade(request, { data })) return undefined;
+			return new Response('expected a websocket', { status: 426 });
+		},
+		websocket: {
+			maxPayloadLength: o.maxFrameBytes,
+			// The relay runs its own liveness check below.
+			idleTimeout: 0,
+			sendPings: false,
+			open(ws) {
+				const { room: name } = ws.data;
+				let room = rooms.get(name);
+				if (!room) {
+					if (rooms.size >= o.maxRooms) return ws.close(CLOSE.roomFull, 'too many rooms');
+					room = { sockets: new Set(), activeAt: Date.now() };
+					rooms.set(name, room);
+				}
+				if (room.sockets.size >= 2) return ws.close(CLOSE.roomFull, 'room full');
+				room.sockets.add(ws);
+				sockets++;
+				ws.send(control({ t: 'peers', n: room.sockets.size }));
+				other(room, ws)?.send(control({ t: 'join' }));
+			},
+			message(ws, message) {
+				const now = Date.now();
+				ws.data.seenAt = now;
+				if (!spend(ws.data, now)) return ws.close(CLOSE.rateLimited, 'rate limited');
+				// Text frames are the client's keepalive answers; only binary frames are forwarded.
+				if (typeof message === 'string') return;
+				const room = rooms.get(ws.data.room);
+				if (!room?.sockets.has(ws)) return;
+				room.activeAt = now;
+				other(room, ws)?.send(message);
+			},
+			close(ws) {
+				const room = rooms.get(ws.data.room);
+				if (!room?.sockets.delete(ws)) return;
+				sockets--;
+				if (room.sockets.size === 0) rooms.delete(ws.data.room);
+				else for (const s of room.sockets) s.send(control({ t: 'leave' }));
+			}
+		}
+	});
+
+	const sweep = setInterval(() => {
+		const now = Date.now();
+		for (const room of rooms.values()) {
+			const expired = now - room.activeAt > o.idleRoomMs;
+			for (const ws of room.sockets) {
+				if (expired) ws.close(CLOSE.expired, 'room expired');
+				else if (now - ws.data.seenAt > o.idleSocketMs) ws.close(CLOSE.idle, 'idle');
+				else ws.send(control({ t: 'ping' }));
+			}
+		}
+	}, o.pingMs);
+
+	return {
+		url: server.url,
+		port: server.port!,
+		stats: () => ({ rooms: rooms.size, sockets }),
+		async stop() {
+			clearInterval(sweep);
+			for (const room of rooms.values())
+				for (const ws of room.sockets) ws.close(CLOSE.goingAway, 'relay stopping');
+			await server.stop(true);
+		}
+	};
+}
