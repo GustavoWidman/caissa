@@ -138,7 +138,9 @@ that a link to `/review/<id>` reaches the app.
 
 ```text
 .
-├── .github/workflows/   # the pull request checks
+├── .github/
+│   ├── workflows/       # the pull request checks and the release
+│   └── scripts/         # the release's tagging and cache publishing
 ├── flake.nix            # the dev shell, the static site package and its checks
 ├── nix/                 # the package and the dev shell
 ├── docs/calibration.md  # the bot ladder, written by scripts/calibrate.ts
@@ -187,6 +189,10 @@ nix develop -c lock
 every pull request runs `nix flake check`, which type checks, lints, runs the unit tests and
 builds the site. a pull request also has to raise the version in `package.json` unless it is
 labeled `no-release`.
+
+a push to main with a version that has no release yet builds the site for each system, pushes it
+to cache.r3dlust.com pinned as `caissa-<system>`, then tags `v<version>` and publishes a github
+release listing the commits since the last one.
 
 ---
 
