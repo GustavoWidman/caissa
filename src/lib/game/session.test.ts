@@ -693,6 +693,28 @@ describe('a game against a remote player', () => {
 		expect(session.clockMs('white')).toBe(52_000);
 	});
 
+	it('rolls a move back to the turn as the log began it, round trip and all', async () => {
+		const tc = { initialMs: 60_000, incrementMs: 0 };
+		const { session } = remote(friend({ timeControl: tc }));
+		session.move('e2e4' as Uci);
+		const two = copy(['e2e4', 'e7e5'], { clocks: [60_000, 60_000] });
+		session.follow(two, Date.now());
+		const began = Date.now();
+		await vi.advanceTimersByTimeAsync(3_000);
+		session.move('g1f3' as Uci);
+		// The move goes out, and comes back refused two seconds later.
+		await vi.advanceTimersByTimeAsync(2_000);
+		session.follow(two, began);
+		expect(session.record.moves).toHaveLength(2);
+		expect(session.clockMs('white')).toBe(55_000);
+		// A game halted and taken up again runs from where the caller says too.
+		session.follow({ ...two, result: { winner: null, termination: 'error' } }, began);
+		await vi.advanceTimersByTimeAsync(4_000);
+		session.follow(two, Date.now() - 6_000);
+		expect(session.phase.kind).toBe('human');
+		expect(session.clockMs('white')).toBe(54_000);
+	});
+
 	it('lets the remote clock run past zero without ending the game, and flags its own', async () => {
 		const tc = { initialMs: 10_000, incrementMs: 0 };
 		const { session, flagged } = remote(friend({ timeControl: tc }));
