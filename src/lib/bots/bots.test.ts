@@ -13,6 +13,8 @@ import {
 import type { Fen, Uci } from '#lib/chess/types.ts';
 import type { Engine } from '#lib/engine/index.ts';
 import { createNodeEngine } from '#lib/engine/node.ts';
+import type { Maia } from '#lib/maia/index.ts';
+import { createNodeMaia } from '#lib/maia/node.ts';
 import { mulberry32 } from '#lib/random.ts';
 import { pointsFor } from '#lib/review/points.ts';
 import { BOTS, botById, chooseMove, type Bot } from './index.ts';
@@ -30,10 +32,15 @@ const POSITIONS: Fen[] = [
 ];
 
 let engine: Engine;
+let maia: Maia;
 beforeAll(async () => {
 	engine = await createNodeEngine();
+	maia = await createNodeMaia();
 });
-afterAll(() => engine.dispose());
+afterAll(() => {
+	engine.dispose();
+	maia.dispose();
+});
 
 const choose = (bot: Bot, position: Fen, seed: number, clockMs: number | null = 10_000) =>
 	chooseMove({ bot, fen: position, history: [], engine, random: mulberry32(seed), clockMs });
@@ -66,7 +73,15 @@ describe('chooseMove', () => {
 	it('returns a legal move for every bot in every position', { timeout: 60_000 }, async () => {
 		for (const bot of BOTS) {
 			for (const position of POSITIONS) {
-				const move = await choose(bot, position, 7);
+				const move = await chooseMove({
+					bot,
+					fen: position,
+					history: [],
+					engine,
+					maia,
+					random: mulberry32(7),
+					clockMs: 10_000
+				});
 				expect(legalMoves(position), `${bot.id} in ${position}`).toContain(move.uci);
 				expect(move.delayMs).toBeGreaterThan(0);
 				expect(move.delayMs).toBeLessThanOrEqual(5000);
