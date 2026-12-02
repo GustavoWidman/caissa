@@ -3,12 +3,17 @@ name: check
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
-  push:
-    branches: [main]
+  # the release reruns the nix check unless a pull request already checked the same tree
+  workflow_call:
+    inputs:
+      nix:
+        description: Run nix flake check
+        type: boolean
+        default: true
 
 concurrency:
-  group: check-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: true
+  group: check-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -39,6 +44,7 @@ jobs:
           }
 
   nix:
+    if: github.event_name == 'pull_request' || inputs.nix
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -48,3 +54,17 @@ jobs:
             substituters = https://cache.nixos.org/ https://cache.r3dlust.com
             trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= cache.r3dlust.com-1:Wdkf9mes2ued0P7C7CL3Jax1b4KPuJwQpM3h4G/Z+yI=
       - run: nix flake check --print-build-logs
+      # the release looks this artifact up by tree to reuse the check
+      - name: Record the checked tree
+        id: tree
+        if: github.event_name == 'pull_request'
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          printf '%s\n' "$tree" > "$RUNNER_TEMP/nix-check-tree"
+          printf 'tree=%s\n' "$tree" >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: nix-check-${{ steps.tree.outputs.tree }}
+          path: ${{ runner.temp }}/nix-check-tree
+          retention-days: 30
