@@ -403,3 +403,56 @@ describe('an online match under faults', () => {
 		expect(again.match.session!.record.moves).toEqual(['e2e4', 'e7e5', 'g1f3', 'b8c6']);
 	});
 });
+
+/** Sends a message from `from`'s device as a modified app would, and waits until it is handled. */
+async function forge(from: Player, message: Message) {
+	from.link.send(message);
+	await until(() => from.link.pending === 0);
+}
+
+describe('an online match against a modified app', () => {
+	async function opening(terms: Partial<Terms> = {}) {
+		const all = { ...openingTerms(), hostColor: 'white' as const, ...terms };
+		const { relay, host, guest } = await setup({ terms: all });
+		await start(host, guest);
+		return { relay, white: host, black: guest };
+	}
+
+	it('ends no game on the acceptance of a draw nobody offered', async () => {
+		const { white, black } = await opening();
+		await play(white, black, ['e2e4', 'e7e5']);
+		await forge(black, { type: 'drawAnswer', game: 0, ply: 2, accept: true });
+		expect(white.match.session!.phase.kind).toBe('human');
+		expect(white.match.session!.record.result).toBeNull();
+	});
+
+	it('holds this side to its draw offer when the acceptance crosses its next move', async () => {
+		const { white, black } = await opening();
+		await play(white, black, ['e2e4', 'e7e5']);
+		white.match.offerDraw();
+		white.match.move('g1f3' as Uci);
+		await forge(black, { type: 'drawAnswer', game: 0, ply: 2, accept: true });
+		expect(white.match.session!.record).toMatchObject({
+			moves: ['e2e4', 'e7e5'],
+			result: { winner: null, termination: 'agreement' }
+		});
+	});
+
+	it('takes back only on an answer to its own request, to the point it asked for', async () => {
+		const { white, black } = await opening({ aids: { host: aids('takebacks'), guest: NO_AIDS } });
+		await play(white, black, ['e2e4', 'e7e5', 'g1f3']);
+		await forge(black, { type: 'takebackAnswer', game: 0, ply: 3, to: 0, accept: true });
+		expect(white.match.session!.record.moves).toHaveLength(3);
+
+		white.match.requestTakeback();
+		expect(white.match.offers.takeback).toEqual({ by: 'me', ply: 3, to: 2 });
+		white.match.cancelTakeback();
+		await forge(black, { type: 'takebackAnswer', game: 0, ply: 3, to: 0, accept: true });
+		expect(white.match.session!.record.moves).toHaveLength(3);
+		// A cancelled request still binds once accepted.
+		await forge(black, { type: 'takebackAnswer', game: 0, ply: 3, to: 2, accept: true });
+		expect(white.match.session!.record).toMatchObject({ moves: ['e2e4', 'e7e5'], takebacks: 1 });
+		await forge(black, { type: 'takebackAnswer', game: 0, ply: 3, to: 2, accept: true });
+		expect(white.match.session!.record.takebacks).toBe(1);
+	});
+});
