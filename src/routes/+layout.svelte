@@ -101,7 +101,7 @@
 
 <style>
 	.shell {
-		min-height: 100dvh;
+		min-height: var(--app-height);
 	}
 
 	.content {
@@ -164,7 +164,7 @@
 		.rail {
 			position: sticky;
 			top: 0;
-			height: 100dvh;
+			height: var(--app-height);
 			display: flex;
 			flex-direction: column;
 			gap: var(--space-4);
