@@ -4,7 +4,7 @@
 	import { APPLE, comboKeys, matches } from './combo.ts';
 	import { ignored } from './guard.ts';
 	import { HELP, SHORTCUTS, appliesOn, combosOf } from './registry.ts';
-	import { active, runs } from './shortcuts.svelte.ts';
+	import { active, reachable, runs } from './shortcuts.svelte.ts';
 
 	let open = $state(false);
 
@@ -13,7 +13,10 @@
 	const screen = $derived(bindings?.screen() ?? null);
 	const rows = $derived(
 		SHORTCUTS.filter(
-			(s) => appliesOn(s, screen) && (s === HELP || bindings?.actions[s.id] !== undefined)
+			(s) =>
+				appliesOn(s, screen) &&
+				reachable(s) &&
+				(s === HELP || bindings?.actions[s.id] !== undefined)
 		).map((s) => ({
 			id: s.id,
 			label: s.label,

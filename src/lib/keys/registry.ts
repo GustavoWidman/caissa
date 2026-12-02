@@ -34,6 +34,8 @@ export interface Shortcut {
 	readonly screens: readonly Screen[] | 'all';
 	/** Whether holding the key down repeats it. */
 	readonly repeats: boolean;
+	/** Whether it also answers on a touch-only device, where only the viewing keys do. */
+	readonly touch: boolean;
 }
 
 const BOARD: readonly Screen[] = ['game', 'over', 'review', 'analysis'];
@@ -43,21 +45,21 @@ function shortcut(
 	keys: string,
 	label: string,
 	screens: Shortcut['screens'],
-	repeats = false
+	{ repeats = false, touch = false } = {}
 ): Shortcut {
-	return { id, label, combos: keys.split(' ').map(parseCombo), screens, repeats };
+	return { id, label, combos: keys.split(' ').map(parseCombo), screens, repeats, touch };
 }
 
 export const SHORTCUTS: readonly Shortcut[] = [
-	shortcut('back', 'ArrowLeft', 'Previous move', BOARD, true),
-	shortcut('forward', 'ArrowRight', 'Next move', BOARD, true),
-	shortcut('start', 'Home ArrowUp', 'First move', BOARD),
-	shortcut('end', 'End ArrowDown', 'Last move', BOARD),
-	shortcut('flip', 'F', 'Flip board', BOARD),
+	shortcut('back', 'ArrowLeft', 'Previous move', BOARD, { repeats: true, touch: true }),
+	shortcut('forward', 'ArrowRight', 'Next move', BOARD, { repeats: true, touch: true }),
+	shortcut('start', 'Home ArrowUp', 'First move', BOARD, { touch: true }),
+	shortcut('end', 'End ArrowDown', 'Last move', BOARD, { touch: true }),
+	shortcut('flip', 'F', 'Flip board', BOARD, { touch: true }),
 	shortcut('nextMoment', 'Space N', 'Next mistake', ['review']),
 	shortcut('hint', 'H', 'Hint', ['game']),
 	shortcut('takeback', 'Mod+Z', 'Take back', ['game']),
-	shortcut('cancel', 'Escape', 'Cancel premoves', ['game']),
+	shortcut('cancel', 'Escape', 'Cancel premoves', ['game'], { touch: true }),
 	shortcut('aids', 'A', 'Aids', ['game']),
 	shortcut('evalBar', 'E', 'Evaluation bar', ['game']),
 	shortcut('undefended', 'Shift+1', 'Undefended pieces', ['game']),
@@ -69,7 +71,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
 	shortcut('review', 'Enter', 'Game review', ['over']),
 	shortcut('rematch', 'R', 'Rematch', ['over']),
 	shortcut('newGame', 'N', 'New game', ['over']),
-	shortcut('help', '?', 'Keyboard shortcuts', 'all')
+	shortcut('help', '?', 'Keyboard shortcuts', 'all', { touch: true })
 ];
 
 export const HELP = SHORTCUTS.find((s) => s.id === 'help')!;
@@ -92,12 +94,12 @@ export function shortcutFor(
 	press: KeyPress,
 	screen: Screen | null,
 	typing: boolean,
-	available: (id: ShortcutId) => boolean
+	available: (shortcut: Shortcut) => boolean
 ): Shortcut | undefined {
 	return SHORTCUTS.find(
 		(s) =>
 			appliesOn(s, screen) &&
-			available(s.id) &&
+			available(s) &&
 			combosOf(s, typing).some((combo) => matches(combo, press))
 	);
 }
