@@ -1,4 +1,4 @@
-import { fromBase64Url, randomBytes, toBase64Url, utf8 } from './bytes.ts';
+import { fromBase64Url, hkdfSha256, randomBytes, sha256, toBase64Url, utf8 } from './bytes.ts';
 
 /** The player who made the link, and the one who opened it. */
 export type Role = 'host' | 'guest';
@@ -8,18 +8,46 @@ export const otherRole = (role: Role): Role => (role === 'host' ? 'guest' : 'hos
 /**
  * What a link to a game carries: the room the relay pairs the two browsers in, and the key
  * that encrypts everything they say. The key travels in the link's fragment, which a browser
- * never sends to a server.
+ * never sends to a server. The room follows from the key: see `roomOf`.
  */
 export interface Invite {
 	readonly room: string;
 	readonly key: string;
 }
 
-const ROOM_BYTES = 12;
 const KEY_BYTES = 32;
+const TOKEN_BYTES = 16;
+const ROOM_BYTES = 16;
+
+/**
+ * The token that admits a socket to the invite's room on the relay: HKDF-SHA-256 of the link's
+ * key with the info "relay token". It reveals nothing of the keys that seal the frames, which
+ * come from the same key under other infos.
+ */
+export function relayToken(key: string): string {
+	const raw = fromBase64Url(key);
+	if (raw?.length !== KEY_BYTES) throw new Error('the link key must be 32 bytes');
+	const token = hkdfSha256(
+		raw,
+		utf8.encode('caissa relay'),
+		utf8.encode('relay token'),
+		TOKEN_BYTES
+	);
+	return toBase64Url(token);
+}
+
+/**
+ * The room a token admits to: the first 16 bytes of the SHA-256 of the token's text, in URL-safe
+ * base64. The relay checks this itself, so only someone who holds the token, and so the link's
+ * key, can join the room it names, and nobody needs to be first to claim it.
+ */
+export function roomOf(token: string): string {
+	return toBase64Url(sha256(utf8.encode(token)).slice(0, ROOM_BYTES));
+}
 
 export function newInvite(): Invite {
-	return { room: toBase64Url(randomBytes(ROOM_BYTES)), key: toBase64Url(randomBytes(KEY_BYTES)) };
+	const key = toBase64Url(randomBytes(KEY_BYTES));
+	return { room: roomOf(relayToken(key)), key };
 }
 
 /** `https://<host>/p/<room>#<key>` */
@@ -27,9 +55,7 @@ export function inviteUrl(origin: string, { room, key }: Invite): string {
 	return `${new URL(origin).origin}/p/${room}#${key}`;
 }
 
-const ROOM = /^[A-Za-z0-9_-]{8,64}$/;
-
-/** The invite in a link, or undefined when the link carries none. */
+/** The invite in a link, or undefined when the link carries none, or a room its key does not name. */
 export function parseInvite(link: string | URL): Invite | undefined {
 	let url: URL;
 	try {
@@ -39,44 +65,27 @@ export function parseInvite(link: string | URL): Invite | undefined {
 	}
 	const room = /^\/p\/([^/]+)\/?$/.exec(url.pathname)?.[1];
 	const key = url.hash.slice(1);
-	if (!room || !ROOM.test(room) || fromBase64Url(key)?.length !== KEY_BYTES) return undefined;
-	return { room, key };
+	if (!room || fromBase64Url(key)?.length !== KEY_BYTES) return undefined;
+	return room === roomOf(relayToken(key)) ? { room, key } : undefined;
 }
 
-/**
- * The relay socket for a room, on the same host as the page by default, with the room's
- * admission token.
- */
-export function relayUrl(origin: string, room: string, token: string): string {
+/** The relay socket for a room, on the same host as the page by default. */
+export function relayUrl(origin: string, room: string): string {
 	const url = new URL(`/relay/${room}`, origin);
 	url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-	url.searchParams.set('t', token);
 	return url.href;
 }
 
-const TOKEN_BYTES = 16;
+/** The subprotocol both sides speak to the relay, which the relay echoes back. */
+export const RELAY_PROTOCOL = 'caissa.v1';
 
 /**
- * The token that admits a socket to the invite's room on the relay: HKDF-SHA-256 of the link's
- * key with the info "relay". The relay holds a room to the first token it sees, so someone who
- * knows the room but not the key cannot take a place in it. The token reveals nothing of the
- * keys that seal the frames, which come from the same key under other infos.
+ * The subprotocols a relay socket asks for: the relay's own, and the room's token as
+ * `t.<token>`. The token rides in the `Sec-WebSocket-Protocol` header rather than the URL, so
+ * it stays out of access logs.
  */
-export async function relayToken(invite: Invite): Promise<string> {
-	const raw = fromBase64Url(invite.key);
-	if (raw?.length !== KEY_BYTES) throw new Error('the link key must be 32 bytes');
-	const master = await crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveBits']);
-	const bits = await crypto.subtle.deriveBits(
-		{
-			name: 'HKDF',
-			hash: 'SHA-256',
-			salt: utf8.encode(`caissa room ${invite.room}`),
-			info: utf8.encode('relay')
-		},
-		master,
-		TOKEN_BYTES * 8
-	);
-	return toBase64Url(new Uint8Array(bits));
+export function relayProtocols(token: string): string[] {
+	return [RELAY_PROTOCOL, `t.${token}`];
 }
 
 /**

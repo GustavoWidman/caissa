@@ -7,7 +7,15 @@ import type { Uci } from '#lib/chess/types.ts';
 import type { LiveState } from '#lib/game/session.svelte.ts';
 import { mulberry32 } from '#lib/random.ts';
 import type { GameRecord } from '#lib/store/index.ts';
-import { createCipher, newInvite, relayToken, relayUrl, type Invite, type Role } from './crypto.ts';
+import {
+	createCipher,
+	newInvite,
+	relayProtocols,
+	relayToken,
+	relayUrl,
+	type Invite,
+	type Role
+} from './crypto.ts';
 import { Link } from './link.ts';
 import { OnlineMatch } from './match.svelte.ts';
 import { RelaySocket, type SocketLike } from './path.ts';
@@ -38,9 +46,15 @@ afterAll(() => {
 });
 
 /** Node's and Bun's WebSocket both take request headers, which a browser sets by itself. */
-type WithHeaders = new (url: string, init: { headers: Record<string, string> }) => SocketLike;
-const connect = (url: string) =>
-	new (WebSocket as unknown as WithHeaders)(url, { headers: { Origin: ORIGIN } });
+type WithHeaders = new (
+	url: string,
+	init: { headers: Record<string, string>; protocols: string[] }
+) => SocketLike;
+const connect = (url: string, protocols: readonly string[]) =>
+	new (WebSocket as unknown as WithHeaders)(url, {
+		headers: { Origin: ORIGIN },
+		protocols: [...protocols]
+	});
 
 const NO_BOOK: OpeningBook = {
 	opening: () => undefined,
@@ -52,7 +66,8 @@ async function player(invite: Invite, role: Role) {
 	const link = new Link({
 		cipher: await createCipher({ invite, role }),
 		relay: new RelaySocket({
-			url: relayUrl(base, invite.room, await relayToken(invite)),
+			url: relayUrl(base, invite.room),
+			protocols: relayProtocols(relayToken(invite.key)),
 			connect
 		})
 	});
