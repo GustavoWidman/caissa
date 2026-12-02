@@ -507,6 +507,34 @@ describe('analysis', () => {
 			expect(evaluation.lines.every((line) => line.depth === ANALYSIS_DEPTH)).toBe(true);
 		}
 	});
+
+	it('judges a move into positions already analysed at once', async () => {
+		const assists = { ...OFF, annotations: true, takebacks: true };
+		const session = open(record({ assists }), harness());
+		session.move('e2e4' as Uci);
+		await botMoves();
+		expect(session.judgements.size).toBe(2);
+		session.takeback();
+		session.move('e2e4' as Uci);
+		expect(session.judgements.has(0)).toBe(true);
+	});
+
+	it('pauses on a blunder played again after a retry', async () => {
+		const scores = new Map([[epdOf(play(ENDGAME, 'h1h2' as Uci)), -900]]);
+		const session = open(
+			record({ startFen: ENDGAME, assists: { ...OFF, coach: true } }),
+			harness(scores)
+		);
+		session.move('h1h2' as Uci);
+		await vi.advanceTimersByTimeAsync(10);
+		expect(session.phase.kind).toBe('coach');
+		session.retry();
+		session.move('h1h2' as Uci);
+		await vi.advanceTimersByTimeAsync(10);
+		expect(session.phase.kind).toBe('coach');
+		expect(session.record.moves).toEqual(['h1h2']);
+	});
+
 });
 
 describe('draw offers', () => {
