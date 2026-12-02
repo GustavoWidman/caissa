@@ -43,7 +43,10 @@
 		premoves?: readonly Uci[];
 		/** Takes a move made during the other colour's turn. Without it, that turn blocks moves. */
 		onpremove?: (uci: Uci) => void;
-		/** Called on a right-click while premoves are queued. That click does nothing else. */
+		/**
+		 * Called when a press drops the queued premoves: a right-click, which then does nothing
+		 * else, or a press that neither picks up a piece of the player's nor lands on a premove.
+		 */
 		oncancelpremoves?: () => void;
 		/**
 		 * Shapes drawn by the app: an arrow for each shape with a dest, a square highlight for each
@@ -182,7 +185,7 @@
 		if (api && !promoting && placement !== api.getFen()) api.set({ fen: placement });
 	}
 
-	function squareAt(event: MouseEvent): SquareName {
+	function squareAt(event: { clientX: number; clientY: number }): SquareName {
 		const rect = el.getBoundingClientRect();
 		const x = Math.min(7, Math.max(0, Math.floor(((event.clientX - rect.left) / rect.width) * 8)));
 		const y = Math.min(7, Math.max(0, Math.floor(((event.clientY - rect.top) / rect.height) * 8)));
@@ -288,6 +291,24 @@
 		api?.state.dom.bounds.clear();
 	}
 
+	/**
+	 * Whether a press drops the queued premoves: one that neither picks up a piece of the
+	 * player's nor lands on a square the selected piece can premove to, as a tap off the pieces.
+	 */
+	function dropsPremoves(at: { clientX: number; clientY: number }): boolean {
+		if (!api || !premoving || !queue.length || drawMode) return false;
+		const square = squareAt(at) as Key;
+		if (readPieces(placement).get(square)?.color === side) return false;
+		const selected = api.state.selected;
+		return !(selected && api.state.movable.dests?.get(selected)?.includes(square));
+	}
+
+	function onTouch(event: TouchEvent) {
+		remeasure();
+		const touch = event.touches[0];
+		if (event.touches.length === 1 && touch && dropsPremoves(touch)) oncancelpremoves?.();
+	}
+
 	function onPress(event: MouseEvent) {
 		remeasure();
 		if (!event.isTrusted) return;
@@ -298,6 +319,7 @@
 			event.preventDefault();
 			return oncancelpremoves();
 		}
+		if (!drawPress && event.button === 0 && dropsPremoves(event)) oncancelpremoves?.();
 		const relay = relayPress(event, key);
 		if (relay) {
 			event.stopPropagation();
@@ -335,7 +357,7 @@
 		class="board"
 		bind:this={el}
 		onmousedowncapture={onPress}
-		ontouchstartcapture={remeasure}
+		ontouchstartcapture={onTouch}
 	></div>
 	<svg class="arrows" viewBox="0 0 8 8" aria-hidden="true">
 		{#each arrows as arrow}
