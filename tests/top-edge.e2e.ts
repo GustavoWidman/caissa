@@ -46,7 +46,7 @@ test.describe('the top edge on a phone', () => {
 		});
 		await context.route('**/*.css', async (route) => {
 			const response = await route.fetch();
-			const body = (await response.text()).replaceAll('(display-mode: standalone)', 'all');
+			const body = (await response.text()).replace(/\(display-mode: *standalone\)/g, 'all');
 			await route.fulfill({ response, body });
 		});
 		await page.goto('/settings');
