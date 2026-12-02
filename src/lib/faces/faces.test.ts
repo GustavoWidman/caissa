@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BOTS } from '#lib/bots/roster.ts';
 import { FACES, faceOf, pieceForRating } from '#lib/bots/faces.ts';
-import { ownFaceSpec, playerFace } from './own.ts';
+import { faceFrom, ownFaceSpec, playerFace } from './own.ts';
 import {
 	FACE_PIECES,
 	FACE_PROPS,
@@ -105,5 +105,24 @@ describe('player faces', () => {
 		expect(playerFace({ kind: 'friend', name: 'Bo' }, own)).toBeNull();
 		expect(playerFace({ kind: 'human', name: 'Friend' }, own)).toBeNull();
 		expect(playerFace({ kind: 'human', name: 'Ana' }, own)).toEqual(ownFaceSpec(own));
+	});
+});
+
+describe('faceFrom', () => {
+	it('reads a face another app sent, and nothing else', () => {
+		expect(faceFrom({ piece: 'rook', hue: 380, prop: 'scarf' })).toEqual({
+			piece: 'rook',
+			hue: 20,
+			prop: 'scarf'
+		});
+		expect(faceFrom({ piece: 'knight', hue: 5, prop: null })).toEqual({
+			piece: 'knight',
+			hue: 5,
+			prop: null
+		});
+		for (const bad of [null, 'rook', {}, { piece: 'dragon', hue: 1, prop: null }])
+			expect(faceFrom(bad)).toBeNull();
+		expect(faceFrom({ piece: 'rook', hue: '1', prop: null })).toBeNull();
+		expect(faceFrom({ piece: 'rook', hue: 1, prop: 'cape' })).toBeNull();
 	});
 });
