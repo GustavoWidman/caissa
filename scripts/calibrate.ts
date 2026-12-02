@@ -3,8 +3,8 @@
  *
  * Adjacent bots on the ladder play each other from varied book openings, each opening once
  * with each colour. Bots rated 1000 and up also play Stockfish limited with `UCI_Elo` at their
- * listed rating, kept within Stockfish's 1320 to 3190, which pins the ladder to its Elo scale. A maximum-likelihood fit over
- * all games gives each bot an estimate.
+ * listed rating rounded to the hundred, kept within Stockfish's 1320 to 3190, which pins the
+ * ladder to its Elo scale. A maximum-likelihood fit over all games gives each bot an estimate.
  *
  *   bun scripts/calibrate.ts [--games 20] [--jobs 6] [--minutes 45] [--pairs pip-juniper,...]
  *                            [--no-anchors] [--write]
@@ -16,7 +16,7 @@ import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { format, resolveConfig } from 'prettier';
-import { BOTS, botById, chooseMove } from '#lib/bots/index.ts';
+import { BANDS, BOTS, PERSONALITY_NAMES, botById, chooseMove } from '#lib/bots/index.ts';
 import { loadOpeningBook } from '#lib/chess/openings.ts';
 import { START_FEN, outcomeOf, play, replay, turnOf } from '#lib/chess/position.ts';
 import type { Fen, Uci } from '#lib/chess/types.ts';
@@ -145,15 +145,17 @@ function schedule(games: number, opening: readonly Uci[][]): Job[] {
 		: BOTS.slice(1).map((bot, i) => [BOTS[i]!.id, bot.id]);
 	if (!args['no-anchors'] && !args.pairs) {
 		for (const bot of BOTS) {
-			const elo = Math.min(ANCHOR_RANGE[1], Math.max(ANCHOR_RANGE[0], bot.rating));
+			const rounded = Math.round(bot.rating / 100) * 100;
+			const elo = Math.min(ANCHOR_RANGE[1], Math.max(ANCHOR_RANGE[0], rounded));
 			if (bot.rating >= MIN_ANCHORED) pairs.push([bot.id, `sf:${elo}`]);
 		}
-		const anchors = [...new Set(pairs.map(([, b]) => b).filter((b) => b.startsWith('sf:')))];
-		for (const [i, anchor] of anchors.slice(1, -1).entries()) pairs.push([anchors[i]!, anchor]);
 	}
+	const anchors = [...new Set(pairs.map(([, b]) => b).filter((b) => b.startsWith('sf:')))];
+	// Stockfish against itself only checks the scale, so it plays half as many games.
+	const chain = anchors.slice(1, -1).map((anchor, i): [Player, Player] => [anchors[i]!, anchor]);
 	const jobs: Job[] = [];
 	for (let g = 0; g < games; g++) {
-		for (const [a, b] of pairs) {
+		for (const [a, b] of g % 4 < 2 ? [...pairs, ...chain] : pairs) {
 			const line = opening[Math.floor(g / 2) % opening.length]!;
 			const [white, black] = g % 2 ? [b, a] : [a, b];
 			jobs.push({ white, black, opening: line, seed: 1000 * g + jobs.length });
@@ -203,7 +205,8 @@ async function runMatches() {
 
 const expected = (a: number, b: number) => 1 / (1 + 10 ** ((b - a) / 400));
 
-function fit(results: readonly Game[]): Map<Player, number> {
+/** The fitted ratings, and each bot's 95% interval from the curvature of the likelihood. */
+function fit(results: readonly Game[]): Map<Player, { rating: number; low: number; high: number }> {
 	const rating = new Map<Player, number>(BOTS.map((b) => [b.id, b.rating]));
 	const anchored = (p: Player) => p.startsWith('sf:');
 	const value = (p: Player) => (anchored(p) ? Number(p.slice(3)) : rating.get(p)!);
@@ -218,7 +221,25 @@ function fit(results: readonly Game[]): Map<Player, number> {
 		}
 		for (const [p, g] of gradient) rating.set(p, rating.get(p)! + 8 * g);
 	}
-	return rating;
+	const slope = Math.LN10 / 400;
+	const information = new Map<Player, number>(
+		BOTS.map((b) => {
+			const e = expected(value(b.id), b.rating);
+			return [b.id, slope * slope * e * (1 - e)];
+		})
+	);
+	for (const g of results) {
+		const e = expected(value(g.white), value(g.black));
+		for (const p of [g.white, g.black])
+			if (!anchored(p)) information.set(p, information.get(p)! + slope * slope * e * (1 - e));
+	}
+	return new Map(
+		BOTS.map((b) => {
+			const r = rating.get(b.id)!;
+			const half = 1.96 / Math.sqrt(information.get(b.id)!);
+			return [b.id, { rating: r, low: r - half, high: r + half }];
+		})
+	);
 }
 
 interface Tally {
@@ -272,9 +293,17 @@ function reportOf(results: readonly Game[], minutes: number): string {
 		'',
 		'## ratings',
 		'',
-		'| bot | listed | estimated |',
-		'| --- | ---: | ---: |',
-		...BOTS.map((b) => `| ${b.name} | ${b.rating} | ${round(fitted.get(b.id)!)} |`),
+		'The interval is 95%, from the curvature of the likelihood at the estimate, so it ignores',
+		'the error in the neighbours a bot is measured against.',
+		'',
+		'| bot | band | personality | listed | estimated | interval |',
+		'| --- | --- | --- | ---: | ---: | --- |',
+		...BOTS.map((b) => {
+			const f = fitted.get(b.id)!;
+			const personality = b.personality ? PERSONALITY_NAMES[b.personality] : 'engine';
+			const band = BANDS.find((x) => x.id === b.band)!.label;
+			return `| ${b.name} | ${band} | ${personality} | ${b.rating} | ${round(f.rating)} | ${round(f.low)} to ${round(f.high)} |`;
+		}),
 		'',
 		'## matches',
 		'',
@@ -295,9 +324,10 @@ function reportOf(results: readonly Game[], minutes: number): string {
 		'- Adjacent bots play each other from book openings of four to eight plies, each opening once',
 		'  with each colour. Games end by the rules or as a draw after 300 plies.',
 		'- Bots rated 1000 and up also play Stockfish 19 lite with `UCI_LimitStrength` and `UCI_Elo`',
-		"  set to the bot's rating, within Stockfish's 1320 to 3190. Stockfish fits that scale to",
-		'  engine rating lists with its full network, and the lite network may sit off it. The',
-		'  Stockfish-against-Stockfish matches show how even its steps are here.',
+		"  set to the bot's rating rounded to the hundred, within Stockfish's 1320 to 3190.",
+		'  Stockfish fits that scale to engine rating lists with its full network, and the lite',
+		'  network may sit off it. The Stockfish-against-Stockfish matches, with half as many',
+		'  games, show how even its steps are here.',
 		'- The estimates maximise the likelihood of all results with the Stockfish players fixed at',
 		'  their Elo, plus one virtual draw per bot against its listed rating.',
 		'- Bots below 1000 are tied to the scale only through their neighbours, so their estimates',
