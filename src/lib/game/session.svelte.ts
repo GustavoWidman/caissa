@@ -693,10 +693,19 @@ export class GameSession {
 	}
 
 	/**
-	 * Takes the other side's copy of the game after a reconnect. False, changing nothing, when
-	 * the copy is not a legal game or its result does not follow from its moves.
+	 * Takes the other side's copy of the game after a reconnect. The first `keep` moves must be
+	 * this side's own, and stay as they are, clocks included; every move after them must be the
+	 * remote player's, with its reported clock bounded as `receive` bounds one. False, changing
+	 * nothing, when the copy breaks any of that, is not a legal game, or names a result that does
+	 * not follow from its moves.
 	 */
-	adopt(copy: GameCopy): boolean {
+	adopt(copy: GameCopy, keep: number): boolean {
+		const mine = this.record.moves;
+		if (this.phase.kind === 'over' || keep < 0 || keep > mine.length || keep > copy.moves.length)
+			return false;
+		for (let i = 0; i < keep; i++) if (copy.moves[i] !== mine[i]) return false;
+		for (let i = keep; i < copy.moves.length; i++)
+			if (this.moverAt(i) !== this.remoteColor) return false;
 		let fens: Fen[];
 		try {
 			fens = replay(this.record.startFen, copy.moves);
@@ -710,23 +719,19 @@ export class GameSession {
 		const byBoard = copy.result && BOARD.includes(copy.result.termination);
 		if (byBoard && JSON.stringify(outcome) !== JSON.stringify(copy.result)) return false;
 		if (outcome && copy.result && !byBoard) return false;
+		if (copy.result?.termination === 'timeout') {
+			// The flag falls on the side to move, and the other side wins if it has mating material.
+			const flagged = turnOf(fens.at(-1)!);
+			const canWin = !positionOf(fens.at(-1)!).hasInsufficientMaterial(other(flagged));
+			if (copy.result.winner !== (canWin ? other(flagged) : null)) return false;
+		}
 		const result = copy.result ?? outcome;
 
-		let common = 0;
-		while (common < copy.moves.length && copy.moves[common] === this.record.moves[common]) common++;
-		for (const index of [...this.judgements.keys()])
-			if (index >= common) this.judgements.delete(index);
-		for (const index of this.#coached) if (index >= common) this.#coached.delete(index);
 		this.#cancelBot();
-		this.record = {
-			...this.record,
-			moves: [...copy.moves],
-			clocks: timed ? [...copy.clocks] : [],
-			takebacks: copy.takebacks,
-			result: null,
-			updatedAt: Date.now()
-		};
-		this.turn = { startedAt: Date.now(), stoppedAt: null };
+		if (mine.length > keep) this.#undo(mine.length - keep);
+		for (let i = keep; i < copy.moves.length; i++)
+			this.#play(copy.moves[i]!, this.#elapsed(), timed ? copy.clocks[i]! : null);
+		this.record = { ...this.record, takebacks: copy.takebacks, updatedAt: Date.now() };
 		this.viewing = null;
 		this.hint = null;
 		this.coachNote = null;

@@ -495,3 +495,80 @@ describe('an online match against a modified app making claims', () => {
 		expect(white.match.session!.record.result).toBeNull();
 	});
 });
+
+describe('an online match taking a modified app’s copy of the game', () => {
+	async function opening(terms: Partial<Terms> = {}) {
+		const all = { ...openingTerms(), hostColor: 'white' as const, ...terms };
+		const { host, guest } = await setup({ terms: all });
+		await start(host, guest);
+		await play(host, guest, ['e2e4', 'e7e5', 'g1f3']);
+		return { white: host, black: guest };
+	}
+
+	const sync = (copy: Partial<Extract<Message, { type: 'sync' }>>): Message => ({
+		type: 'sync',
+		game: 0,
+		moves: ['e2e4', 'e7e5', 'g1f3'] as Uci[],
+		clocks: [],
+		takebacks: 0,
+		result: null,
+		...copy
+	});
+
+	it('plays on through a result this side never agreed to', async () => {
+		const { white, black } = await opening();
+		await forge(black, sync({ result: { winner: 'black', termination: 'resignation' } }));
+		await forge(black, sync({ result: { winner: 'black', termination: 'abandoned' } }));
+		await forge(black, sync({ result: { winner: null, termination: 'agreement' } }));
+		await forge(black, sync({ result: { winner: null, termination: 'aborted' } }));
+		await forge(black, sync({ result: { winner: 'black', termination: 'timeout' } }));
+		await forge(black, sync({ result: { winner: null, termination: 'error' } }));
+		expect(white.match.session!.phase.kind).toBe('remote');
+		expect(white.match.error).toBeNull();
+	});
+
+	it('takes a loss the other side owns up to, and a draw this side offered', async () => {
+		const first = await opening();
+		await forge(first.black, sync({ result: { winner: 'white', termination: 'resignation' } }));
+		expect(first.white.match.session!.record.result?.termination).toBe('resignation');
+
+		const second = await opening();
+		second.white.match.offerDraw();
+		await forge(second.black, sync({ result: { winner: null, termination: 'agreement' } }));
+		expect(second.white.match.session!.record.result?.termination).toBe('agreement');
+	});
+
+	it('refuses a takeback this side never asked for', async () => {
+		const { white, black } = await opening({ aids: { host: aids('takebacks'), guest: NO_AIDS } });
+		await forge(black, sync({ moves: ['e2e4'] as Uci[], takebacks: 1 }));
+		expect(white.match.session!.record).toMatchObject({
+			moves: ['e2e4', 'e7e5', 'g1f3'],
+			takebacks: 0
+		});
+		expect(white.match.error).toBe('the two games differ');
+	});
+
+	it('takes a takeback this side asked for, to the point it asked for', async () => {
+		const { white, black } = await opening({ aids: { host: aids('takebacks'), guest: NO_AIDS } });
+		white.match.requestTakeback();
+		white.match.cancelTakeback();
+		await forge(black, sync({ moves: ['e2e4', 'e7e5'] as Uci[], takebacks: 1 }));
+		expect(white.match.session!.record).toMatchObject({ moves: ['e2e4', 'e7e5'], takebacks: 1 });
+	});
+
+	it('keeps its own clock and bounds the other side’s', async () => {
+		const clock = { initialMs: 60_000, incrementMs: 0 };
+		const { white, black } = await opening({ clock });
+		const own = [...white.match.session!.record.clocks];
+		await forge(
+			black,
+			sync({
+				moves: ['e2e4', 'e7e5', 'g1f3', 'b8c6'] as Uci[],
+				clocks: [1, 999_999, 5, 999_999]
+			})
+		);
+		const { clocks } = white.match.session!.record;
+		expect(clocks.slice(0, 3)).toEqual(own);
+		expect(clocks[3]).toBeLessThanOrEqual(60_000);
+	});
+});
