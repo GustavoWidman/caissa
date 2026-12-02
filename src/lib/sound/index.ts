@@ -6,37 +6,71 @@ import { SOUND_KINDS, renderSound, type SoundKind } from './synth.ts';
 
 export type { SoundKind };
 
-let ctx: AudioContext | undefined;
-let master: GainNode | undefined;
+interface Output {
+	readonly ctx: AudioContext;
+	readonly master: GainNode;
+}
+
+let output: Output | undefined;
+/**
+ * Set while the page is hidden. iOS interrupts a backgrounded app's audio, and a context it
+ * interrupted can stay silent even once it reports running again.
+ */
+let stale = false;
 const buffers = new Map<SoundKind, Promise<AudioBuffer>>();
 
+const running = (ctx: AudioContext) => ctx.state === 'running';
+
+/** A new audio output, unlocked the way iOS requires: by a buffer played inside the gesture. */
+function open(): Output {
+	const ctx = new AudioContext({ latencyHint: 'interactive' });
+	const master = ctx.createGain();
+	master.connect(ctx.destination);
+	const silent = ctx.createBufferSource();
+	silent.buffer = ctx.createBuffer(1, 1, 22050);
+	silent.connect(ctx.destination);
+	silent.start();
+	void ctx.resume().catch(() => undefined);
+	return { ctx, master };
+}
+
 /**
- * Browsers, iOS above all, only start audio inside a user gesture. Call once at startup: the
- * first tap or key press opens the audio context and renders every sound.
+ * Browsers, iOS above all, only start audio inside a user gesture, and iOS stops it whenever the
+ * app goes to the background. Call once at startup: every tap or key press that finds no output,
+ * one that is not running, or one left over from before the page was hidden opens a fresh one.
  */
 export function unlockAudioOnGesture(): void {
-	const events = ['pointerdown', 'keydown', 'touchend'] as const;
-	const unlock = () => {
-		for (const e of events) window.removeEventListener(e, unlock, true);
-		ctx ??= new AudioContext({ latencyHint: 'interactive' });
-		master = ctx.createGain();
-		master.connect(ctx.destination);
-		void ctx.resume();
-		// iOS unlocks on a buffer played inside the gesture.
-		const silent = ctx.createBufferSource();
-		silent.buffer = ctx.createBuffer(1, 1, 22050);
-		silent.connect(ctx.destination);
-		silent.start();
-		for (const kind of SOUND_KINDS) buffers.set(kind, renderSound(kind));
+	const wake = () => {
+		if (output && !stale && running(output.ctx)) return;
+		void output?.ctx.close().catch(() => undefined);
+		output = open();
+		stale = false;
+		if (!buffers.size) for (const kind of SOUND_KINDS) buffers.set(kind, renderSound(kind));
 	};
-	for (const e of events) window.addEventListener(e, unlock, { capture: true, passive: true });
+	for (const e of ['pointerdown', 'keydown', 'touchend'] as const)
+		window.addEventListener(e, wake, { capture: true, passive: true });
+	document.addEventListener('visibilitychange', () => {
+		if (document.hidden) stale = true;
+	});
 }
+
+/** How long a sound waits for its output to resume before it is dropped. */
+const RESUME_MS = 100;
 
 export async function playSound(kind: SoundKind): Promise<void> {
 	const { enabled, volume } = settings.current.sound;
 	const buffer = buffers.get(kind);
-	if (!enabled || !ctx || !master || !buffer) return;
-	if (ctx.state === 'suspended') await ctx.resume();
+	if (!enabled || !output || !buffer) return;
+	const { ctx, master } = output;
+	// A sound started on an output that stays stopped would play late, with every other one, once
+	// a gesture wakes it, so it is dropped instead.
+	if (!running(ctx)) {
+		await Promise.race([
+			ctx.resume().catch(() => undefined),
+			new Promise((done) => setTimeout(done, RESUME_MS))
+		]);
+		if (!running(ctx)) return;
+	}
 	const src = ctx.createBufferSource();
 	src.buffer = await buffer;
 	master.gain.value = volume;
