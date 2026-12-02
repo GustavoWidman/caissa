@@ -689,6 +689,25 @@
 		overflow: hidden;
 	}
 
+	@media (max-aspect-ratio: 5/6) {
+		.desktop {
+			--side-height: 18rem;
+			--size: min(
+				100cqw - 2 * var(--gutter),
+				100dvh - 2 * var(--pad) - 2 * var(--bar) - 2 * var(--space-2) - var(--gap) -
+					var(--side-height)
+			);
+			grid-template-columns: var(--size);
+		}
+
+		.side {
+			height: max(
+				var(--side-height),
+				100dvh - 2 * var(--pad) - var(--size) - 2 * var(--bar) - 2 * var(--space-2) - var(--gap)
+			);
+		}
+	}
+
 	.moves {
 		flex: 1;
 		min-height: 0;
