@@ -6,6 +6,8 @@
 	export interface NavItem {
 		readonly href: string;
 		readonly label: string;
+		/** The label on the narrow rail, when the full one is too long for it. */
+		readonly short?: string;
 		readonly icon: IconName;
 		readonly current: boolean;
 		/** A count beside the label, such as the number of games. */
@@ -221,7 +223,7 @@
 				<li>
 					<a class="rail-link" href={item.href} aria-current={item.current ? 'page' : undefined}>
 						<Icon name={item.icon} size={22} />
-						<span>{item.label}</span>
+						<span>{item.short ?? item.label}</span>
 					</a>
 				</li>
 			{/each}

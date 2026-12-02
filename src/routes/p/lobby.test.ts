@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NO_AIDS, openingTerms, type LobbyState, type Terms } from '#lib/online/index.ts';
 import { game } from '#lib/store/fixtures.ts';
-import { clockLabel, colorOf, lobbyView, termRows, withFriendFace } from './lobby.ts';
+import { clockLabel, colorOf, dressFriend, friendName, lobbyView, termRows } from './lobby.ts';
 
 const terms = (change: Partial<Terms> = {}): Terms => ({ ...openingTerms(), ...change });
 
@@ -104,7 +104,7 @@ describe('lobbyView', () => {
 	});
 });
 
-describe('withFriendFace', () => {
+describe('dressFriend', () => {
 	const face = { piece: 'rook', hue: 200, prop: null } as const;
 	const played = game({
 		id: 'friendly',
@@ -113,16 +113,24 @@ describe('withFriendFace', () => {
 	});
 
 	it('puts the face on the friend’s side', () => {
-		expect(withFriendFace(played, face).black).toEqual({ kind: 'friend', name: 'Bo', face });
-		expect(withFriendFace(played, face).white).toEqual(played.white);
+		expect(dressFriend(played, face).black).toEqual({ kind: 'friend', name: 'Bo', face });
+		expect(dressFriend(played, face).white).toEqual(played.white);
 	});
 
 	it('keeps a face already there, and a game with no friend in it', () => {
 		const other = { ...face, hue: 10 };
-		const faced = withFriendFace(played, face);
-		expect(withFriendFace(faced, other)).toBe(faced);
+		const faced = dressFriend(played, face);
+		expect(dressFriend(faced, other)).toBe(faced);
 		const local = game({ id: 'local' });
-		expect(withFriendFace(local, face)).toBe(local);
-		expect(withFriendFace(played, null)).toBe(played);
+		expect(dressFriend(local, face)).toBe(local);
+		expect(dressFriend(played, null)).toBe(played);
+	});
+
+	it('calls a friend who kept the starting name Friend', () => {
+		expect(friendName('You')).toBe('Friend');
+		expect(friendName(null)).toBe('Friend');
+		expect(friendName('Bo')).toBe('Bo');
+		const unnamed = { ...played, black: { kind: 'friend', name: 'You' } as const };
+		expect(dressFriend(unnamed, null).black).toEqual({ kind: 'friend', name: 'Friend' });
 	});
 });

@@ -119,6 +119,14 @@
 		</section>
 
 		<div class="side">
+			<section class="panel friend" aria-labelledby="friend-title">
+				<h2 id="friend-title">Play a friend</h2>
+				<p class="meta">
+					You both agree on the sides, the clock and the aids before the first move.
+				</p>
+				<Button href={resolve('/friend')} icon="link" block>Create invite link</Button>
+			</section>
+
 			<section class="panel stats" aria-label="Your rating">
 				{#if rating}
 					<div class="stats-text">
@@ -137,7 +145,7 @@
 			</section>
 
 			{#if ongoingView && ongoing}
-				<a class="panel continue" href={ongoingView.href}>
+				<a class="panel continue" href={library.continueHref(ongoing, ongoingView.href)}>
 					<div class="mini-board" aria-hidden="true">
 						<Board
 							fen={ongoingView.fen}
@@ -209,6 +217,18 @@
 		flex-direction: column;
 		gap: var(--space-4);
 		padding: var(--space-4);
+	}
+
+	.friend {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		padding: var(--space-4);
+	}
+
+	.friend .meta {
+		color: var(--text-muted);
+		font-size: var(--text-sm);
 	}
 
 	.hero {

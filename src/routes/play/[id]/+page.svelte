@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { browserDeps } from '#lib/game/browser.ts';
@@ -8,6 +9,7 @@
 	import NavBar from '#lib/ui/NavBar.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import { getStore } from '../../store.ts';
+	import { roomOf } from '../../p/rooms.ts';
 	import { takeHandOff } from '../handoff.ts';
 	import Game from './Game.svelte';
 
@@ -27,6 +29,14 @@
 			if (!game || game.deleted) {
 				missing = true;
 				return;
+			}
+			// A game against a friend on another device goes on in its room.
+			const friendly = game.white.kind === 'friend' || game.black.kind === 'friend';
+			if (friendly && !game.result) {
+				const room = roomOf((await store?.rooms.list().catch(() => [])) ?? [], game.id);
+				if (gone) return;
+				if (room)
+					return void goto(resolve('/p/[room]', { room: room.room }), { replaceState: true });
 			}
 			current = new GameSession(
 				game,
