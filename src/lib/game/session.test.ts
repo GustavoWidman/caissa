@@ -740,16 +740,58 @@ describe('a game against a remote player', () => {
 	it('takes the other side’s copy after a reconnect, and refuses an impossible one', () => {
 		const { session } = remote(friend());
 		session.move('e2e4' as Uci);
-		const moves = ['e2e4', 'e7e5', 'g1f3'] as Uci[];
-		expect(session.adopt({ moves, clocks: [], takebacks: 0, result: null })).toBe(true);
-		expect(session.phase.kind).toBe('remote');
-		const bad = ['e2e4', 'e7e5', 'e1e3'] as Uci[];
-		expect(session.adopt({ moves: bad, clocks: [], takebacks: 0, result: null })).toBe(false);
-		const lie = { winner: 'white', termination: 'checkmate' } as const;
-		expect(session.adopt({ moves, clocks: [], takebacks: 0, result: lie })).toBe(false);
+		const moves = ['e2e4', 'e7e5'] as Uci[];
+		const bad = ['e2e4', 'e7e4'] as Uci[];
+		expect(session.adopt({ moves: bad, clocks: [], takebacks: 0, result: null }, 1)).toBe(false);
+		const lie = { winner: 'black', termination: 'checkmate' } as const;
+		expect(session.adopt({ moves, clocks: [], takebacks: 0, result: lie }, 1)).toBe(false);
+		expect(session.adopt({ moves, clocks: [], takebacks: 0, result: null }, 1)).toBe(true);
+		expect(session.phase.kind).toBe('human');
 		const resigned = { winner: 'white', termination: 'resignation' } as const;
-		expect(session.adopt({ moves, clocks: [], takebacks: 0, result: resigned })).toBe(true);
+		expect(session.adopt({ moves, clocks: [], takebacks: 0, result: resigned }, 2)).toBe(true);
 		expect(session.phase).toEqual({ kind: 'over', result: resigned });
 		expect(session.rated).toBe(false);
+	});
+
+	it('never takes a move of this side’s from the other side’s copy', () => {
+		const { session } = remote(friend());
+		session.move('e2e4' as Uci);
+		session.receive('e7e5' as Uci, null);
+		const extra = ['e2e4', 'e7e5', 'g1f3'] as Uci[];
+		expect(session.adopt({ moves: extra, clocks: [], takebacks: 0, result: null }, 2)).toBe(false);
+		const changed = ['d2d4', 'e7e5'] as Uci[];
+		expect(session.adopt({ moves: changed, clocks: [], takebacks: 0, result: null }, 0)).toBe(
+			false
+		);
+		expect(session.record.moves).toEqual(['e2e4', 'e7e5']);
+	});
+
+	it('keeps its own clocks and bounds the remote player’s in the other side’s copy', async () => {
+		const tc = { initialMs: 60_000, incrementMs: 1_000 };
+		const { session } = remote(friend({ timeControl: tc }));
+		session.move('e2e4' as Uci);
+		session.receive('e7e5' as Uci, 60_000);
+		await vi.advanceTimersByTimeAsync(5_000);
+		session.move('g1f3' as Uci);
+		const own = [...session.record.clocks];
+		const copy = {
+			moves: ['e2e4', 'e7e5', 'g1f3', 'b8c6'] as Uci[],
+			clocks: [1, 2, 3, 999_999],
+			takebacks: 0,
+			result: null
+		};
+		expect(session.adopt(copy, 3)).toBe(true);
+		expect(session.record.clocks).toEqual([...own, 61_000]);
+	});
+
+	it('refuses a timeout whose winner does not follow from the position', () => {
+		const { session } = remote(friend());
+		session.move('e2e4' as Uci);
+		// Black is to move, so only Black's flag can fall.
+		const flagged = { moves: ['e2e4'] as Uci[], clocks: [], takebacks: 0 };
+		const wrong = { winner: 'black', termination: 'timeout' } as const;
+		expect(session.adopt({ ...flagged, result: wrong }, 1)).toBe(false);
+		const right = { winner: 'white', termination: 'timeout' } as const;
+		expect(session.adopt({ ...flagged, result: right }, 1)).toBe(true);
 	});
 });
