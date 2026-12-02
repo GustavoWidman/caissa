@@ -4,6 +4,7 @@ import { otherRole, type Role } from './crypto.ts';
 import {
 	draftOf,
 	initLobby,
+	isOpening,
 	isReady,
 	lobbyStore,
 	phaseOf,
@@ -85,6 +86,28 @@ describe('lobby', () => {
 		expect(d.state.guest.agreed).toEqual(d.state.host.agreed);
 		expect(d.state.guest.peer).toEqual({ name: 'Ana', face: { hue: 1 } });
 		expect(d.state.host.peer?.name).toBe('Bo');
+	});
+
+	it('lets the host change its opening terms outright until the guest hears them', () => {
+		const d = duo();
+		const coached = openingTerms(aids('coach'));
+		expect(isOpening(d.state.host)).toBe(true);
+		expect(isOpening(d.state.guest)).toBe(false);
+		d.act('host', { type: 'setOpening', terms: coached });
+		expect(d.state.host.agreed).toEqual({ rev: 0, terms: coached });
+		expect(d.inbox.guest).toEqual([]);
+		d.connect();
+		expect(d.state.guest.agreed).toEqual({ rev: 0, terms: coached });
+		expect(isOpening(d.state.host)).toBe(false);
+		d.act('host', { type: 'setOpening', terms: openingTerms() });
+		expect(d.state.host.agreed).toEqual({ rev: 0, terms: coached });
+	});
+
+	it('keeps the opening terms once the host has said hello, though no answer came yet', () => {
+		const d = duo();
+		d.act('host', { type: 'connected', restarted: false });
+		d.act('host', { type: 'setOpening', terms: openingTerms(aids('coach')) });
+		expect(d.state.host.agreed).toEqual({ rev: 0, terms: openingTerms() });
 	});
 
 	it('changes the terms only once the other side accepts', () => {
@@ -525,7 +548,8 @@ describe('lobby store', () => {
 		stop();
 		store.dispatch({ type: 'unready' });
 		expect(sent.map((m) => m.type)).toEqual(['hello', 'ready', 'unready']);
-		expect(seen).toHaveLength(2);
+		// The first state, the first hello, and ready.
+		expect(seen).toHaveLength(3);
 		expect(store.state.ready.host).toBeNull();
 	});
 });
