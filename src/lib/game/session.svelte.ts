@@ -18,6 +18,12 @@ export const COACH_HOLD_MS = 1500;
 /** A bot takes a draw only after this many plies, in a position within this many centipawns. */
 export const DRAW_MIN_PLIES = 40;
 export const DRAW_LEVEL_CP = 50;
+/**
+ * How much less of a remote player's turn the player may report than this device saw pass: the
+ * network's share, since this device starts their clock when it sends its move and stops it when
+ * theirs arrives.
+ */
+export const REMOTE_LATENCY_MS = 2_000;
 
 const PAUSING: ReadonlySet<MoveClass> = new Set(['blunder', 'miss']);
 const NOTED: ReadonlySet<MoveClass> = new Set([
@@ -361,8 +367,10 @@ export class GameSession {
 
 	/**
 	 * Plays the remote player's move, with the time they report left after it. A report of
-	 * more time than they could have is cut to what they could have. Returns why a move was
-	 * refused: not their turn, or not a legal move.
+	 * more time than they could have is cut to what they could have: no more than they had
+	 * before the move, and no more than the turn left them as this device saw it pass, give or
+	 * take `REMOTE_LATENCY_MS`. Returns why a move was refused: not their turn, or not a legal
+	 * move.
 	 */
 	receive(uci: Uci, clockMs: number | null): 'ok' | 'turn' | 'illegal' {
 		if (this.phase.kind !== 'remote' || !this.#isRemoteTurn()) return 'turn';
@@ -414,7 +422,8 @@ export class GameSession {
 		const mover = this.moverAt(index);
 		const banked = this.#banked(mover);
 		const timed = Math.max(0, banked - spent) + (tc?.incrementMs ?? 0);
-		const ceiling = banked + (tc?.incrementMs ?? 0);
+		const seen = Math.max(0, banked - Math.max(0, spent - REMOTE_LATENCY_MS));
+		const ceiling = Math.min(banked, seen) + (tc?.incrementMs ?? 0);
 		const after =
 			index < 2
 				? banked

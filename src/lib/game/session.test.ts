@@ -20,6 +20,7 @@ import type { Assists, GameId, GameRecord, TimeControl } from '#lib/store/index.
 import {
 	ANALYSIS_DEPTH,
 	GameSession,
+	REMOTE_LATENCY_MS,
 	type LiveState,
 	type PlayedMove,
 	type SessionDeps
@@ -686,6 +687,21 @@ describe('a game against a remote player', () => {
 		session.move('f1c4' as Uci);
 		session.receive('g8f6' as Uci, 99_000);
 		expect(session.record.clocks.at(-1)).toBe(51_000);
+	});
+
+	it('cuts a reported time to what the turn left as this device saw it pass', async () => {
+		const tc = { initialMs: 60_000, incrementMs: 1_000 };
+		const { session } = remote(friend({ timeControl: tc }));
+		session.move('e2e4' as Uci);
+		session.receive('e7e5' as Uci, 60_000);
+		session.move('g1f3' as Uci);
+		await vi.advanceTimersByTimeAsync(20_000);
+		session.receive('b8c6' as Uci, 60_000);
+		expect(session.record.clocks.at(-1)).toBe(60_000 - 20_000 + REMOTE_LATENCY_MS + 1_000);
+		session.move('f1c4' as Uci);
+		await vi.advanceTimersByTimeAsync(1_000);
+		session.receive('g8f6' as Uci, 42_000);
+		expect(session.record.clocks.at(-1)).toBe(42_000);
 	});
 
 	it('lets the remote clock run past zero without ending the game, and flags its own', async () => {
