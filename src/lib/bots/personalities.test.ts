@@ -4,6 +4,8 @@ import { START_FEN, play, replay, turnOf } from '#lib/chess/position.ts';
 import type { Fen, Uci } from '#lib/chess/types.ts';
 import type { Engine } from '#lib/engine/index.ts';
 import { createNodeEngine } from '#lib/engine/node.ts';
+import type { Maia } from '#lib/maia/index.ts';
+import { createNodeMaia } from '#lib/maia/node.ts';
 import { mulberry32 } from '#lib/random.ts';
 import { TRAP_GAIN, chooseWithStyle, trapGain, valueFor } from './choose.ts';
 import { featuresOf, type MoveFeatures } from './features.ts';
@@ -16,10 +18,17 @@ const RATING = 1600;
 const PAST_THE_BOOK: readonly Uci[] = Array(80).fill('e2e4');
 
 let engine: Engine;
+let maia: Maia;
+/** Maia for the describe block that plays with it, none for the one that plays from the engine. */
+let current: Maia | undefined;
 beforeAll(async () => {
 	engine = await createNodeEngine();
+	maia = await createNodeMaia();
 });
-afterAll(() => engine.dispose());
+afterAll(() => {
+	engine.dispose();
+	maia.dispose();
+});
 
 async function moves(personality: Personality, positions: readonly Fen[], seeds: number) {
 	const style = styleFor(RATING, personality);
@@ -32,6 +41,7 @@ async function moves(personality: Personality, positions: readonly Fen[], seeds:
 					fen,
 					history: PAST_THE_BOOK,
 					engine,
+					maia: current,
 					random: mulberry32(100 * p + s),
 					clockMs: null
 				},
@@ -77,7 +87,7 @@ async function bookShare(personality: Personality, plies: number, games: number)
 		let inBook = true;
 		while (inBook && history.length < plies) {
 			const { uci } = await chooseWithStyle(
-				{ bot: BOTS[0]!, fen, history, engine, random, clockMs: null },
+				{ bot: BOTS[0]!, fen, history, engine, maia: current, random, clockMs: null },
 				style
 			);
 			history.push(uci);
@@ -89,7 +99,15 @@ async function bookShare(personality: Personality, plies: number, games: number)
 	return deep / games;
 }
 
-describe('personalities at one rating', () => {
+describe.each([
+	{ mode: 'with Maia', human: true },
+	{ mode: 'from the engine', human: false }
+])('personalities at one rating, $mode', ({ human }) => {
+	beforeAll(() => {
+		current = human ? maia : undefined;
+		return engine.newGame();
+	});
+
 	it(
 		'sends the attacker at the king more than the grinder or the defender',
 		{ timeout: 60_000 },
@@ -129,10 +147,13 @@ describe('personalities at one rating', () => {
 		expect(tactician).toBeGreaterThan((await rate('grinder', SUITE.balanced, 2, threat)) + 0.05);
 	});
 
-	it('sets traps when lost as a trickster', { timeout: 120_000 }, async () => {
+	// From the engine a trickster swindles hardest once lost. With Maia, whose likeliest moves
+	// in a lost position seldom include a trap, its traps show over every kind of position.
+	it('sets traps as a trickster', { timeout: 180_000 }, async () => {
+		const positions = human ? [...SUITE.lost, ...SUITE.balanced] : SUITE.lost;
 		const traps = async (personality: Personality) => {
 			let n = 0;
-			for (const { fen, uci } of await moves(personality, SUITE.lost, 3))
+			for (const { fen, uci } of await moves(personality, positions, 3))
 				if (await isTrap(fen, uci)) n++;
 			return n;
 		};
@@ -150,7 +171,16 @@ describe('personalities at one rating', () => {
 				let n = 0;
 				for (let seed = 0; seed < 40; seed++) {
 					const { uci } = await chooseWithStyle(
-						{ bot: BOTS[0]!, fen, history, engine, random: mulberry32(seed), clockMs: null },
+						{
+							bot: BOTS[0]!,
+							fen,
+							history,
+							positions: replay(START_FEN, history),
+							engine,
+							maia: current,
+							random: mulberry32(seed),
+							clockMs: null
+						},
 						style
 					);
 					if (featuresOf(fen, uci).net === -1) n++;

@@ -1,3 +1,4 @@
+import { MAIA_RANGE } from '#lib/maia/index.ts';
 import { BOTS, type BotId, type Personality } from './roster.ts';
 
 /**
@@ -74,6 +75,13 @@ export interface Style {
 	readonly paceMs: number;
 	/** How much the think time varies, as a share of paceMs either side of it. */
 	readonly paceSpread: number;
+	/**
+	 * Human-like move choice. When set, Maia 3 proposes the moves, as a player rated `elo` would
+	 * play them, and the leanings reweight its probabilities; the search knobs above then only
+	 * serve the book and the trap search. `temperature` below 1 sharpens Maia toward its
+	 * favourite move, which plays stronger.
+	 */
+	readonly maia: { readonly elo: number; readonly temperature: number } | null;
 }
 
 /** The smallest temperature leans are scaled by, so a near-perfect bot still shows its taste. */
@@ -169,7 +177,8 @@ export function baseStyle(rating: number): Style {
 		repertoireSlack: 0.4,
 		openingSense: sense!,
 		paceMs: Math.round(pace! / 50) * 50,
-		paceSpread: 0.4
+		paceSpread: 0.4,
+		maia: null
 	};
 }
 
@@ -190,6 +199,8 @@ interface Flavour {
 	/** Multiplies the base pace. */
 	readonly pace?: number;
 	readonly paceSpread?: number;
+	/** Maia's temperature, for a bot that plays with Maia. */
+	readonly maiaTemperature?: number;
 }
 
 /** How each personality bends the base style. */
@@ -314,9 +325,19 @@ export const PERSONALITIES: Readonly<Record<Personality, Flavour>> = {
 	}
 };
 
-/** The style of a bot with this personality at this strength. */
-export function styleFor(rating: number, personality: Personality, extra: Flavour = {}): Style {
+/**
+ * The style of a bot with this personality at this strength. A bot listed within Maia's range
+ * plays with Maia at that strength; `listed` is the rating it is listed at, when the strength
+ * is offset from it.
+ */
+export function styleFor(
+	rating: number,
+	personality: Personality,
+	extra: Flavour = {},
+	listed = rating
+): Style {
 	const base = baseStyle(rating);
+	const human = listed >= MAIA_RANGE[0] && listed <= MAIA_RANGE[1];
 	const flavour = PERSONALITIES[personality];
 	const add = (key: 'bookPlies' | 'bookTolerance' | 'openingSense') =>
 		base[key] + (flavour[key] ?? 0) + (extra[key] ?? 0);
@@ -332,7 +353,8 @@ export function styleFor(rating: number, personality: Personality, extra: Flavou
 		repertoireSlack: extra.repertoireSlack ?? flavour.repertoireSlack ?? base.repertoireSlack,
 		openingSense: add('openingSense'),
 		paceMs: Math.round(base.paceMs * (flavour.pace ?? 1) * (extra.pace ?? 1)),
-		paceSpread: extra.paceSpread ?? flavour.paceSpread ?? base.paceSpread
+		paceSpread: extra.paceSpread ?? flavour.paceSpread ?? base.paceSpread,
+		maia: human ? { elo: rating, temperature: extra.maiaTemperature ?? 1 } : null
 	};
 }
 
@@ -358,10 +380,9 @@ const TUNING: Readonly<Record<string, Tuning>> = {
 		pull: { pawn: 0.5 },
 		repertoire: ['e4 e5 f4', 'e4 c5 c3', 'e4 e6 d4 d5', 'd4 d5 c4', 'd4 Nf6 c4', 'd4 f5', 'e4 c5']
 	},
-	otto: { strength: -200, pull: { capture: 0.4 } },
-	felix: { strength: 140, pull: { check: 0.1 } },
+	otto: { pull: { capture: 0.4 } },
+	felix: { pull: { check: 0.1 } },
 	wen: {
-		strength: -50,
 		repertoire: [
 			'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3',
 			'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6',
@@ -373,28 +394,6 @@ const TUNING: Readonly<Record<string, Tuning>> = {
 	hana: { strength: 50 },
 	ravi: { strength: 60 },
 	elif: { strength: 140 },
-	mateus: { strength: 260 },
-	kasia: { strength: -70 },
-	bram: { strength: -50 },
-	kofi: { strength: 100 },
-	linh: { strength: -30 },
-	noor: { strength: -30 },
-	saoirse: { strength: 150 },
-	bogdan: { strength: -160 },
-	yuki: { strength: 50 },
-	tariq: { strength: 70 },
-	ingrid: { strength: 100 },
-	anouk: { strength: 50 },
-	dante: { strength: 90 },
-	rafael: { strength: 120 },
-	farid: { strength: -130 },
-	esperanza: { strength: -70 },
-	arjun: { strength: 100 },
-	sasha: { strength: 50 },
-	mei: { strength: -40 },
-	sione: { strength: -70 },
-	oksana: { strength: -110 },
-	theo: { strength: -120 },
 	chiara: { strength: 40 },
 	rustam: { strength: 200 }
 };
@@ -411,7 +410,8 @@ export const STYLES: Readonly<Record<string, Style>> = Object.fromEntries(
 	BOTS.map((bot) => {
 		if (!bot.personality) return [bot.id, FULL];
 		const tuning = TUNING[bot.id] ?? {};
-		return [bot.id, styleFor(bot.rating + (tuning.strength ?? 0), bot.personality, tuning)];
+		const strength = bot.rating + (tuning.strength ?? 0);
+		return [bot.id, styleFor(strength, bot.personality, tuning, bot.rating)];
 	})
 );
 

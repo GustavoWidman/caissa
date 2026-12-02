@@ -19,6 +19,7 @@ import { featuresOf, naturalReply, type MoveFeatures } from './features.ts';
 import type { BotMove, ChooseMoveArgs } from './index.ts';
 import { openingScore } from './principles.ts';
 import { LEAN_FLOOR, styleOf, type Style } from './styles.ts';
+import type { Maia } from '#lib/maia/index.ts';
 
 /** A score as a bot weighs it: log-compressed pawns, with mates beyond every pawn count. */
 export function valueFor(score: Score, side: Color): number {
@@ -71,6 +72,8 @@ export async function chooseWithStyle(args: ChooseMoveArgs, style: Style): Promi
 		const book = (await loadOpeningBook()).continuations(fen);
 		if (book.length) return { uci: await bookMove(args, style, book), delayMs: think('book') };
 	}
+
+	if (style.maia && args.maia) return maiaMove(args, style, style.maia, args.maia, think);
 
 	if (style.search.kind === 'full') {
 		const ms = clockMs === null ? 1000 : clamp(clockMs / 50, 100, 1000);
@@ -264,6 +267,79 @@ function leanOdds(fen: Fen, f: MoveFeatures, style: Style, best: number, trapGai
 		(opening && f.pawn && f.net === -1 ? lean.gambit : 0) +
 		trap * Math.min(trapGain, 1)
 	);
+}
+
+/** How many of Maia's likeliest moves a bot weighs, and the least probability it keeps. */
+const MAIA_CANDIDATES = 12;
+const MAIA_FLOOR = 0.002;
+/**
+ * The share of its leanings a bot applies to Maia's probabilities. Maia's log-probabilities
+ * spread over a few units, so the leanings, tuned as log-odds among engine lines within a
+ * temperature of each other, would otherwise swamp the human choice.
+ */
+const MAIA_LEAN = 1;
+/** How many of Maia's likeliest moves the engine rates, so the bot knows where it stands. */
+const MAIA_RATED = 6;
+/** The log-odds a sacrifice lean of 1 adds on Maia's probabilities. */
+const SACRIFICE_ODDS = 2;
+
+/**
+ * Picks the move as Maia predicts a player of the bot's rating would, reweighted by the bot's
+ * leanings. One engine search of TRAP_NODES rates Maia's six likeliest moves, which tells the
+ * bot whether it is ahead or lost; a bot that sets traps then probes the best three of them as
+ * the trap search does.
+ */
+async function maiaMove(
+	args: ChooseMoveArgs,
+	style: Style,
+	human: NonNullable<Style['maia']>,
+	maia: Maia,
+	think: (kind: Pace, candidates?: readonly Candidate[]) => number
+): Promise<BotMove> {
+	const { fen } = args;
+	const positions = args.positions?.at(-1) === fen ? args.positions : [fen];
+	const { moves } = await maia.predict(positions, human.elo, human.elo);
+	const kept = moves.filter(([, p], i) => i === 0 || (i < MAIA_CANDIDATES && p >= MAIA_FLOOR));
+	const rated = await rate(args, kept.slice(0, MAIA_RATED));
+	const best = Math.max(...rated.map((c) => c.value));
+	const trapLean = style.lean.trap + (best < SWINDLE_AT ? style.lean.swindle : 0);
+	const traps =
+		trapLean > 0
+			? await trapsAmong(args.engine, fen, rated, best, args.signal)
+			: new Map<Uci, number>();
+	const options = kept.map(([uci, p]) => {
+		const f = featuresOf(fen, uci);
+		const lean =
+			leanOdds(fen, f, style, best, traps.get(uci) ?? 0) +
+			(f.sacrifice ? SACRIFICE_ODDS * style.lean.sacrifice : 0);
+		return { uci, utility: Math.log(p) / human.temperature + MAIA_LEAN * lean };
+	});
+	const uci = sample(options, 1, args.random());
+	const candidates = kept.map(([uci, p]) => ({ uci, value: Math.log(p), mates: false }));
+	return { uci, delayMs: think('think', candidates) };
+}
+
+/** The engine's value of each of `moves`, from one search over them all. */
+async function rate(
+	args: ChooseMoveArgs,
+	moves: readonly (readonly [Uci, number])[]
+): Promise<Candidate[]> {
+	const side = turnOf(args.fen);
+	const result = await args.engine.search(
+		{
+			fen: args.fen,
+			limit: { kind: 'nodes', nodes: TRAP_NODES },
+			multiPv: moves.length,
+			searchMoves: moves.map(([uci]) => uci)
+		},
+		{ signal: args.signal }
+	);
+	return result.lines.map((line) => ({
+		uci: line.pv[0]!,
+		value: valueFor(line.score, side),
+		mates: line.score.kind === 'mate' && line.score.winner === side,
+		reply: line.pv[1]
+	}));
 }
 
 /** The log-odds a move gains from opening principles, for bots that play by them. */

@@ -1,5 +1,6 @@
 import type { Fen, Uci } from '#lib/chess/types.ts';
 import type { Engine } from '#lib/engine/index.ts';
+import type { Maia } from '#lib/maia/index.ts';
 import type { Bot } from './roster.ts';
 
 export {
@@ -36,6 +37,13 @@ export interface ChooseMoveArgs {
 	readonly random: () => number;
 	/** The bot's remaining clock time, or null in untimed games. */
 	readonly clockMs: number | null;
+	/**
+	 * Maia, for a bot that plays with it. Without it such a bot falls back to choosing among the
+	 * engine's lines.
+	 */
+	readonly maia?: Maia;
+	/** Every position from the game's start, `fen` last. Maia reads the last eight. */
+	readonly positions?: readonly Fen[];
 	readonly signal?: AbortSignal;
 }
 
