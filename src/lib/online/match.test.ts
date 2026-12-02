@@ -456,3 +456,42 @@ describe('an online match against a modified app', () => {
 		expect(white.match.session!.record.takebacks).toBe(1);
 	});
 });
+
+describe('an online match against a modified app making claims', () => {
+	async function opening(clock: Terms['clock'] = null) {
+		const { relay, host, guest } = await setup({
+			terms: { ...openingTerms(), hostColor: 'white', clock }
+		});
+		await start(host, guest);
+		return { relay, white: host, black: guest };
+	}
+
+	it('plays on through a claim on its time while its own clock has time left', async () => {
+		const { white, black } = await opening({ initialMs: 60_000, incrementMs: 0 });
+		await play(white, black, ['e2e4', 'e7e5']);
+		await forge(black, { type: 'flag', game: 0, ply: 2, color: 'white' });
+		expect(white.match.session!.phase.kind).toBe('human');
+		expect(white.match.move('g1f3' as Uci)).toBe(true);
+	});
+
+	it('takes a claim on its time once its own clock has run out', async () => {
+		const { white, black } = await opening({ initialMs: 150, incrementMs: 0 });
+		await play(white, black, ['e2e4', 'e7e5', 'g1f3', 'b8c6']);
+		// White's own device would flag itself first; the claim arrives as it does.
+		await until(() => (white.match.session!.remainingMs('white') ?? 1) <= 50);
+		await forge(black, { type: 'flag', game: 0, ply: 4, color: 'white' });
+		expect(white.match.session!.record.result).toEqual({
+			winner: 'black',
+			termination: 'timeout'
+		});
+	});
+
+	it('plays on through a claim of abandonment on a turn that has only just begun', async () => {
+		const { white, black } = await opening();
+		await play(white, black, ['e2e4', 'e7e5']);
+		await forge(black, { type: 'abandon', game: 0, ply: 2 });
+		await forge(black, { type: 'abandon', game: 0, ply: 1 });
+		expect(white.match.session!.phase.kind).toBe('human');
+		expect(white.match.session!.record.result).toBeNull();
+	});
+});
