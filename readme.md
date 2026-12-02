@@ -119,13 +119,16 @@ or take the place of a socket in it, and nobody has to be first to claim one. it
 sockets per room and forwards each binary frame to the other socket untouched. it writes only
 small json text frames of its own: who is in the room, and a ping every 25 s, since cloudflare
 cuts a websocket that carries nothing for 100 s. it refuses origins outside its allow-list,
-frames over 8 KB, sockets that send more than about 20 messages a second, more than 16 sockets
-from one client, and new rooms past 2000. a client is an ipv4 address or an ipv6 /64, and it
-takes its place in that count the moment its request arrives, before the upgrade. it closes a
-socket that stops reading with 128 KB queued, a room that forwarded nothing for two hours, and a
-room nobody joined within ten minutes. a socket that has missed two pings gives its place to a
-newcomer, who holds the token like everyone in that room, so a phone that switched networks
-gets straight back in. it never logs a frame.
+frames over 8 KB, more than 16 sockets from one client, more than 8 rooms opened by one client,
+and new rooms past 3000, which at 128 KB a socket is what its memory allows. a client is an ipv4
+address or an ipv6 /56, and it takes its place in the socket count the moment its request
+arrives, before the upgrade. nothing one socket does costs the other socket in its room its
+place: a frame past about 20 a second, or one for a socket that has 128 KB queued and stopped
+reading, is dropped, not forwarded, and the clients send it again later. only a socket that keeps
+flooding far past the limit is closed, and that is its own. the relay also closes a room that
+forwarded nothing for two hours, and a room nobody joined within ten minutes. a socket that has
+missed two pings gives its place to a newcomer, who holds the token like everyone in that room,
+so a phone that switched networks gets straight back in. it never logs a frame.
 
 every frame is sealed with aes-256-gcm before it leaves the browser. each direction has its own
 key, derived with hkdf from the link's key, the room, the sender's role and a random epoch that
@@ -141,7 +144,9 @@ messages move to it, still sealed the same way. when it does not, as between two
 strict carrier nat, the game stays on the relay. there is no turn server, because the relay
 already does that job. every message carries a sequence number and stays queued until the
 other side acknowledges it, so a dropped socket, a reconnect or a switch between paths loses
-nothing and repeats nothing.
+nothing and repeats nothing. frames leave at 16 a second at most, under the relay's limit, and a
+frame waiting its turn is never queued twice, so a side asked for a lot at once falls behind for
+a moment rather than off the relay.
 
 before the first move both players agree on the terms: sides, the clock, and each player's
 aids, which can differ. either side can change anything, the other player's aids included, and
@@ -162,37 +167,56 @@ back if the log puts something else first. an offer stands until it is answered 
 was made to moves, and an answer names the entry it answers. the next game starts only once
 both sides have the end of the last one. a reload loses nothing: both sides keep the log, and
 the guest keeps what it hasn't heard back about, asks the host for what it missed, and sends
-the rest again, which the host takes once.
+the rest again, which the host takes once. the host answers those requests a couple of dozen
+entries a message, at most once a second, and never twice with what that page already has, so
+a guest that asks over and over gets what one that asks once does. nothing leaves a device until
+what it kept before has been written down, though the screen shows a move at once. a page that
+is open notes so every 10 s, and if the game's record didn't reach the store before the page
+went, the kept log rebuilds it.
 
 each side times its own moves and reports its time left with each one. clocks keep running
 while someone is away. a player may claim the game when the other clock has run 2 s past zero,
-or when the other side has been gone for a whole minute of its own turn.
+or when the other side has been gone for a whole minute of its own turn. each side times a turn
+of the other's from when it sent, or wrote down, the move that began it, so the other side's
+clock carries the network's share of the turn too, and a report that leaves the other side more
+than 6 s better off than that is not believed. 6 s is room for a socket that stalls for several
+seconds without dropping, which phones do.
 
 the host checks every proposal against the log and its own device: a legal move on the guest's
 turn, made at the point the game is at, with no more time left than the clock allows and than
-the host saw pass while the two could hear each other, give or take 2 s, which the host cuts it
+the host saw pass while the two could hear each other, give or take 6 s, which the host cuts it
 to; an answer only to an offer that still stands; a claim on the host's time only once its own
-clock reads zero, and abandonment only when its own link was down, or its page closed, for a
-minute of its turn. a proposal that fails is refused, the guest's screen rolls back, and the
+clock reads zero, and abandonment only when its own page was closed, or killed, for a minute of
+its turn. a socket that dropped with the page open is not abandonment. a proposal that fails is
+refused, with the length of the host's log at the time, the guest's screen rolls back, and the
 game goes on.
 
 the guest checks every entry. its own acts must be ones it sent, with its time cut by no more
-than the round trip took. the host's moves must be legal, on the host's turn, with no more time
-left than the guest saw the turn leave. an ending must follow from the board, from the host's
-own resignation, abort or flag, from a draw the guest offered or accepted, or from a claim
-against the guest that its own clock or absence bears out: its clock really at zero on that
-turn, its link really down or its page really closed for a minute of it. sitting there thinking
-is not abandoning, and the other side's absence never counts as yours. an entry that fails ends
-the game as an error on the guest's device, which tells the host with a dispute, and the host
-voids the game as it stood before that entry, if the game is still going or the entry was the
-host's own claim that ended it.
+than the network's share of the turn, as the guest saw it. the host's moves must be legal, on
+the host's turn, with no more time left than the guest saw the turn leave. an ending must follow
+from the board, from the host's own resignation, abort or flag, from a draw the guest offered or
+accepted, or from a claim against the guest that its own clock or page bears out: its clock
+really at zero on that turn, counting a move it made that the host hadn't taken yet, or its page
+really closed for a minute of it. sitting there thinking is not abandoning, and the other side's
+absence never counts as yours. the guest checks every refusal too, once it has the log as far as
+the host had it: an act the rules allowed there, or a claim the host's clock or page didn't bear
+out, is disputed, and so is a proposal the host leaves unanswered for 30 s while both are here.
+
+a dispute ends the game as an error on the guest's device and tells the host, which answers every
+one. if the log's rules allow it, the host voids the game as it stood at the dispute: a dispute
+of the last move of a timed game, of the host's claim or move that ended a game, or of a refusal
+or a silence, while the guest hasn't acted on the log since. an act of the guest's in the log
+after an entry means it saw that entry, whatever it says. otherwise the host overrules the
+dispute, naming the length of its log, and the guest takes the overrule only once its own copy of
+the log shows the rules refused the void. an entry no honest host sends, like a move the guest
+never made, is never overruled. so two honest devices that disagree, which takes a stall past 6 s
+or a claim of abandonment against a dropped socket, still save the same game, error or not.
 
 so a modified app gets nothing it couldn't get by playing. it can't move for you, end a game in
-its favour, draw one you didn't offer to draw, rewrite one that is over, or start the next one
-in your name. what it can do is shave about 2 s a move off its own clock, refuse every claim
-against it if it is the host, which leaves the game hanging rather than lost, and, as the guest,
-void a game still in progress. the game is saved like any other, with the friend's name,
-unrated. friendship is its own reward.
+its favour, draw one you didn't offer to draw, run your clock down while it sits on your move,
+rewrite one that is over, or start the next one in your name. what it can do is listed under
+sharp edges. the game is saved like any other, with the friend's name, unrated. friendship is
+its own reward.
 
 ## running it
 
@@ -237,14 +261,23 @@ and 16 sockets go a lot less far.
   carrier nat never goes direct. the relay forwards a few hundred bytes a move, so it hardly
   matters.
 - **a friend's clock is on their honour.** each side reports its own time, and a modified app
-  could lie about it, within what the clock allows and about two seconds a move past what your
-  device saw. play friends.
-- **a friend can void a game.** a modified guest app can dispute the host's last move, or the
-  host's cut of its own time, and turn a game still in progress into an error. it can't win or
-  draw one that way, and a game that is over stays over.
-- **one-way delays can't be measured.** the time checks assume the network carries a move each
-  way within about 2 s of the other. a socket that dies without saying so can hold a move longer
-  than that, and an honest guest then disputes the game rather than lose time it never had.
+  can lie about it, within what the clock allows and up to 6 s a move past what your device saw,
+  the room a stalled socket needs. a host can also take up to that off your move's time, but no
+  more than the network's share of your turn as your device saw it. play friends.
+- **a friend can turn a game into an error.** a modified guest app can dispute the last move of a
+  timed game, the host's claim that ended a game, or the host's mate in a timed game, or make a
+  claim of time or abandonment it isn't owed and dispute the host's refusal. a modified host can
+  leave your moves unanswered, refuse them, or refuse your claims; each of those ends the game in
+  error on your side, never in a loss. neither side can win or draw a game this way, cut one
+  short, or touch one that is over beyond its last entry, and a modified app can save whatever it
+  likes on its own device.
+- **a dropped socket is no abandonment.** a claim of abandonment stands only against a page that
+  was closed or killed for a minute of its turn. one that sat open through a minute without a
+  network refuses the claim, and the game ends in error on both devices. a stall past 6 s can do
+  the same to a move's time.
+- **one-way delays can't be measured.** the time checks give the network 6 s a turn, there and
+  back. a socket that holds a move longer without dropping turns an honest game into an error on
+  both devices, which is better than a loss on time nobody earned.
 
 ## file structure
 
