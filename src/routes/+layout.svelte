@@ -22,6 +22,7 @@
 	import { summarize } from '#lib/ui/games.ts';
 	import type { IconName } from '#lib/ui/icons.ts';
 	import { library } from './library.svelte.ts';
+	import { showing } from './p/showing.svelte.ts';
 	import { rematchOf } from './play/rematch.ts';
 
 	let { children } = $props();
@@ -41,7 +42,7 @@
 	];
 
 	/** Screens pushed over a tab, which take the whole phone screen under a nav bar of their own. */
-	const PUSHED: readonly string[] = ['/play/[id]', '/review/[id]'];
+	const PUSHED: readonly string[] = ['/play/[id]', '/review/[id]', '/p/[room]'];
 
 	const home = resolve('/');
 	const pushed = $derived(PUSHED.includes(page.route.id ?? ''));
@@ -107,6 +108,13 @@
 			count: BOTS.length
 		},
 		{
+			href: resolve('/friend'),
+			label: 'Play a friend',
+			short: 'Friend',
+			icon: 'link',
+			current: isCurrent(['/friend', '/p'])
+		},
+		{
 			href: resolve('/analysis'),
 			label: 'Analysis',
 			icon: 'analysis',
@@ -130,11 +138,12 @@
 		const game = games ? unfinished(games) : undefined;
 		if (!game) return null;
 		const row = summarize(game);
-		if (page.url.pathname === row.href) return null;
+		const href = library.continueHref(game, row.href);
+		if (page.url.pathname === href || showing.gameId === game.id) return null;
 		const fen = replay(game.startFen, game.moves).at(-1) as Fen;
 		const last = game.moves.at(-1);
 		return {
-			href: row.href,
+			href,
 			name: row.opponent.name,
 			face: playerFace(row.opponent, settings.current.face),
 			yourMove:

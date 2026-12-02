@@ -188,6 +188,7 @@
 	<div class="setup" data-step={step}>
 		<section class="opponents" aria-labelledby="opponent-title">
 			<h2 id="opponent-title" class="label">Opponent</h2>
+			<Button href={resolve('/friend')} icon="link" block>Play a friend online</Button>
 			<div class="grid">
 				<Choices
 					options={OPPONENTS}

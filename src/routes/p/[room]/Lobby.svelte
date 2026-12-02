@@ -13,7 +13,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import ConnectionChip from '#lib/ui/ConnectionChip.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
-	import { colorOf, lobbyView, termRows } from '../lobby.ts';
+	import { colorOf, friendName, lobbyView, termRows } from '../lobby.ts';
 	import TermsSheet from './TermsSheet.svelte';
 
 	interface Props {
@@ -33,7 +33,7 @@
 	const them: Role = $derived(me === 'host' ? 'guest' : 'host');
 	const phase = $derived(phaseOf(lobby));
 	const view = $derived(lobbyView(lobby));
-	const friend = $derived(lobby.peer?.name ?? 'Your friend');
+	const friend = $derived(lobby.peer ? friendName(lobby.peer.name) : 'Your friend');
 	const opening = $derived(isOpening(lobby));
 	/** The friend joined once, so their absence now means they left. */
 	const left = $derived(!!lobby.peer && !match.peerPresent);

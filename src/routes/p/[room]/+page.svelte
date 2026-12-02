@@ -23,7 +23,7 @@
 	import Page from '#lib/ui/Page.svelte';
 	import Game from '../../play/[id]/Game.svelte';
 	import { getStore } from '../../store.ts';
-	import { withFriendFace } from '../lobby.ts';
+	import { dressFriend, friendName } from '../lobby.ts';
 	import { rememberTerms, takeHandedRoom } from '../rooms.ts';
 	import Lobby from './Lobby.svelte';
 	import { showing } from '../showing.svelte.ts';
@@ -48,7 +48,7 @@
 			// The key rides in the fragment, which no server sees. It leaves the address bar at
 			// once, and stays only in this device's store of rooms.
 			const fromLink = parseInvite(location.href);
-			if (location.hash) replaceState(location.pathname, page.state);
+			if (location.hash) untrack(() => replaceState(location.pathname, page.state));
 			const store = await getStore();
 			let saved =
 				(await store?.rooms.get(name).catch(() => undefined)) ?? takeHandedRoom(name) ?? null;
@@ -99,7 +99,7 @@
 				terms: saved.terms ?? undefined,
 				deps: browserDeps((game) =>
 					store?.games
-						.put(withFriendFace(game, faceFrom(opened?.lobby.peer?.face)))
+						.put(dressFriend(game, faceFrom(opened?.lobby.peer?.face)))
 						.catch(() => undefined)
 				),
 				resume: kept
@@ -124,12 +124,12 @@
 
 	let keepTerms = (_terms: Terms) => {};
 
-	// The friend's face goes on their side of the game on screen, and so into every save.
+	// The friend's face and name go on their side of the game on screen, and so into every save.
 	$effect(() => {
 		const session = match?.session;
-		if (!session || !friendFace) return;
+		if (!session) return;
 		const record = untrack(() => session.record);
-		const faced = withFriendFace(record, friendFace);
+		const faced = dressFriend(record, friendFace);
 		if (faced !== record) session.record = faced;
 	});
 
@@ -145,13 +145,13 @@
 	});
 
 	const title = $derived(
-		match?.session ? `vs ${match.lobby.peer?.name ?? 'Friend'}` : 'Play a friend'
+		match?.session ? `vs ${friendName(match.lobby.peer?.name)}` : 'Play a friend'
 	);
 </script>
 
 <NavBar {title} parent={resolve('/')}>
 	{#snippet actions()}
-		{#if match}<ConnectionChip state={match.connection} />{/if}
+		{#if match?.session}<ConnectionChip state={match.connection} />{/if}
 	{/snippet}
 </NavBar>
 

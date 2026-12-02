@@ -1,6 +1,7 @@
 import type { Color } from '#lib/chess/types.ts';
 import { ASSIST_LABELS } from '#lib/game/setup.ts';
 import type { LobbyState, Role, Terms } from '#lib/online/index.ts';
+import { DEFAULT_SETTINGS } from '#lib/store/defaults.ts';
 import {
 	ASSIST_KEYS,
 	type AssistKey,
@@ -107,12 +108,22 @@ export function lobbyView(state: LobbyState): LobbyView {
 	};
 }
 
-/** The game with the friend's face on their side, for the lists of games to draw. */
-export function withFriendFace(game: GameRecord, face: OwnFace | null): GameRecord {
-	if (!face) return game;
+/**
+ * What to call the friend: their name, or "Friend" for one who kept the name the app starts
+ * with, which reads as this player's own.
+ */
+export function friendName(name: string | null | undefined): string {
+	return !name || name === DEFAULT_SETTINGS.playerName ? 'Friend' : name;
+}
+
+/** The game with the friend's face and name on their side, for the lists of games to draw. */
+export function dressFriend(game: GameRecord, face: OwnFace | null): GameRecord {
 	for (const side of ['white', 'black'] as const) {
 		const player = game[side];
-		if (player.kind === 'friend' && !player.face) return { ...game, [side]: { ...player, face } };
+		if (player.kind !== 'friend') continue;
+		const name = friendName(player.name);
+		if (name === player.name && (player.face || !face)) return game;
+		return { ...game, [side]: { ...player, name, ...(face && !player.face ? { face } : {}) } };
 	}
 	return game;
 }
