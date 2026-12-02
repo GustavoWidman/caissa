@@ -1,0 +1,103 @@
+import { isLetter, matches, parseCombo, type Combo, type KeyPress } from './combo.ts';
+
+/** Where a shortcut applies. `over` is the game screen once the game has ended. */
+export type Screen = 'game' | 'over' | 'review' | 'analysis';
+
+export type ShortcutId =
+	| 'help'
+	| 'back'
+	| 'forward'
+	| 'start'
+	| 'end'
+	| 'flip'
+	| 'hint'
+	| 'takeback'
+	| 'cancel'
+	| 'evalBar'
+	| 'aids'
+	| 'undefended'
+	| 'pinned'
+	| 'checkable'
+	| 'trapped'
+	| 'draw'
+	| 'resign'
+	| 'review'
+	| 'rematch'
+	| 'newGame'
+	| 'nextMoment';
+
+export interface Shortcut {
+	readonly id: ShortcutId;
+	readonly label: string;
+	/** Every combo that triggers it; the sheet shows them all. */
+	readonly combos: readonly Combo[];
+	readonly screens: readonly Screen[] | 'all';
+	/** Whether holding the key down repeats it. */
+	readonly repeats: boolean;
+}
+
+const BOARD: readonly Screen[] = ['game', 'over', 'review', 'analysis'];
+
+function shortcut(
+	id: ShortcutId,
+	keys: string,
+	label: string,
+	screens: Shortcut['screens'],
+	repeats = false
+): Shortcut {
+	return { id, label, combos: keys.split(' ').map(parseCombo), screens, repeats };
+}
+
+export const SHORTCUTS: readonly Shortcut[] = [
+	shortcut('back', 'ArrowLeft', 'Previous move', BOARD, true),
+	shortcut('forward', 'ArrowRight', 'Next move', BOARD, true),
+	shortcut('start', 'Home ArrowUp', 'First move', BOARD),
+	shortcut('end', 'End ArrowDown', 'Last move', BOARD),
+	shortcut('flip', 'F', 'Flip board', BOARD),
+	shortcut('nextMoment', 'Space N', 'Next mistake', ['review']),
+	shortcut('hint', 'H', 'Hint', ['game']),
+	shortcut('takeback', 'Mod+Z', 'Take back', ['game']),
+	shortcut('cancel', 'Escape', 'Cancel premoves', ['game']),
+	shortcut('aids', 'A', 'Aids', ['game']),
+	shortcut('evalBar', 'E', 'Evaluation bar', ['game']),
+	shortcut('undefended', 'Shift+1', 'Undefended pieces', ['game']),
+	shortcut('pinned', 'Shift+2', 'Pinned pieces', ['game']),
+	shortcut('checkable', 'Shift+3', 'Checkable king', ['game']),
+	shortcut('trapped', 'Shift+4', 'Trapped pieces', ['game']),
+	shortcut('draw', 'D', 'Offer draw', ['game']),
+	shortcut('resign', 'Shift+R', 'Resign', ['game']),
+	shortcut('review', 'Enter', 'Game review', ['over']),
+	shortcut('rematch', 'R', 'Rematch', ['over']),
+	shortcut('newGame', 'N', 'New game', ['over']),
+	shortcut('help', '?', 'Keyboard shortcuts', 'all')
+];
+
+export const HELP = SHORTCUTS.find((s) => s.id === 'help')!;
+
+export const appliesOn = (shortcut: Shortcut, screen: Screen | null): boolean =>
+	shortcut.screens === 'all' || (screen !== null && shortcut.screens.includes(screen));
+
+/**
+ * The combos a shortcut answers to. While typed moves are on, a letter types a move, so
+ * every letter shortcut also needs Alt.
+ */
+export function combosOf(shortcut: Shortcut, typing: boolean): readonly Combo[] {
+	return typing
+		? shortcut.combos.map((combo) => (isLetter(combo) ? { ...combo, alt: true } : combo))
+		: shortcut.combos;
+}
+
+/** The shortcut on `screen` that a key press triggers, among those `available`. */
+export function shortcutFor(
+	press: KeyPress,
+	screen: Screen | null,
+	typing: boolean,
+	available: (id: ShortcutId) => boolean
+): Shortcut | undefined {
+	return SHORTCUTS.find(
+		(s) =>
+			appliesOn(s, screen) &&
+			available(s.id) &&
+			combosOf(s, typing).some((combo) => matches(combo, press))
+	);
+}
