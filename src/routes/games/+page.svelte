@@ -94,6 +94,9 @@
 				<li>
 					<GameRow {game} accuracy={accuracy[game.id]}>
 						{#snippet extra()}
+							<span class="roomy">
+								<Button size="sm" variant="ghost" href={analyse(game)}>Analyse</Button>
+							</span>
 							<IconButton
 								icon="download"
 								label="Download PGN"
@@ -205,7 +208,17 @@
 		text-align: right;
 	}
 
-	@media (min-width: 760px) {
+	.roomy {
+		display: none;
+	}
+
+	@media (min-width: 600px) {
+		.roomy {
+			display: contents;
+		}
+	}
+
+	@media (min-width: 1100px) {
 		table {
 			display: table;
 		}
