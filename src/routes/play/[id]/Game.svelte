@@ -374,6 +374,7 @@
 	<div class="board-wrap">
 		<Board
 			fen={session.fen}
+			line={shownLine}
 			{orientation}
 			movable={session.movable}
 			{lastMove}

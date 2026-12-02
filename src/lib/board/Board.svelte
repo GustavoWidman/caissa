@@ -29,10 +29,23 @@
 	import { arrowPath } from './arrows.ts';
 	import { draws, relayPress } from './drawing.ts';
 	import { premoveDests, virtualPlacement } from './premoves.ts';
+	import {
+		placementOf,
+		replaySchedule,
+		routeBetween,
+		stagedPiece,
+		type ReplayStep,
+		type Route
+	} from './replay.ts';
 	import { boardStyle } from './themes.ts';
 
 	interface Props {
 		fen: Fen;
+		/**
+		 * The positions from the start to `fen`, which ends it. A jump of more than one move
+		 * between two such lines replays the moves in between rather than jumping straight there.
+		 */
+		line?: readonly Fen[];
 		orientation: Color;
 		/** The colour the user moves by hand. Null blocks moves. */
 		movable: Color | 'both' | null;
@@ -73,6 +86,7 @@
 
 	let {
 		fen,
+		line,
 		orientation,
 		movable,
 		lastMove = null,
@@ -98,6 +112,7 @@
 	const placement = $derived(
 		side && queue.length ? virtualPlacement(fen, side, queue) : fen.split(' ')[0]!
 	);
+	const path = $derived(line?.at(-1) === fen ? line : [fen]);
 	const coordinates = $derived(coordinatesProp ?? settings.current.coordinates);
 	const showDests = $derived(showDestsProp ?? settings.current.showLegalMoves);
 	const animationMs = $derived(
@@ -196,6 +211,7 @@
 
 	function drawTap(event: MouseEvent) {
 		if (!api) return;
+		settle();
 		const square = squareAt(event);
 		if (!drawFrom) {
 			drawFrom = square;
@@ -247,6 +263,7 @@
 		});
 		api = board;
 		return () => {
+			stopReplay();
 			board.destroy();
 			api = undefined;
 		};
@@ -263,24 +280,110 @@
 		if (api && piece && piece.color !== side) api.state.pieces.set(from as Key, piece);
 	}
 
+	/** The line to the position chessground shows, behind `path` while a replay is on its way. */
+	let onScreen = untrack(() => path);
+	let replay: {
+		readonly route: Route;
+		readonly steps: readonly ReplayStep[];
+		/** How many steps have started. */
+		started: number;
+		timer?: ReturnType<typeof setTimeout>;
+	} | null = null;
+	/** Set while a replay runs, which hides the marks of the positions it passes through. */
+	let replaying = $state(false);
+
+	/**
+	 * Replays the moves of `route` step by step. Only the pieces move: the last move, check and
+	 * the shapes of the target come at the end, so those of the positions between never show.
+	 */
+	function startReplay(route: Route, steps: readonly ReplayStep[]) {
+		stopReplay();
+		replaying = true;
+		replay = { route, steps, started: 0 };
+		api?.selectSquare(null);
+		api?.set({
+			lastMove: undefined,
+			check: false,
+			highlight: { custom: new Map() },
+			drawable: { autoShapes: [] }
+		});
+		advance();
+	}
+
+	function advance() {
+		if (!api || !replay) return;
+		const { route, steps } = replay;
+		const step = steps[replay.started]!;
+		const from = replay.started ? steps[replay.started - 1]!.to : 0;
+		const staged =
+			step.to - from === 1 ? stagedPiece(route.positions[from]!, route.positions[step.to]!) : null;
+		if (staged) api.state.pieces.set(staged.square as Key, staged.piece);
+		api.set({
+			fen: placementOf(route.positions[step.to]!),
+			animation: { enabled: true, duration: step.ms }
+		});
+		onScreen = route.lineAt(step.to);
+		replay.started++;
+		replay.timer = setTimeout(replay.started < steps.length ? advance : finish, step.ms);
+	}
+
+	/** Shows the target in full once its pieces are in place. */
+	function finish() {
+		stopReplay();
+		if (!api) return;
+		const next = config();
+		api.set(api.getFen() === placement ? next : { ...next, fen: placement });
+		onScreen = path;
+	}
+
+	function stopReplay() {
+		if (!replay) return;
+		clearTimeout(replay.timer);
+		replay = null;
+		replaying = false;
+	}
+
+	/** Puts a replay straight on its target, so whatever comes next acts on the board as it will be. */
+	function settle() {
+		if (!replay || !api) return;
+		stopReplay();
+		api.state.animation.current = undefined;
+		api.set({ ...config(), fen: placement, animation: { enabled: false } });
+		api.set({ animation: { enabled: animationMs > 0, duration: animationMs } });
+		onScreen = path;
+	}
+
 	/** Brings chessground in line with the props, the pieces included. */
 	function sync() {
 		// An effect tracks only what it reads, so every input is read before the early return.
 		const next = config();
 		const target = placement;
+		const to = path;
 		const moved = fen !== shown.fen;
 		if (!api || promoting) return;
 		// Compared with the last props, not chessground's board: chessground reports a move on a
 		// timer, and redrawing from stale props in between would take the move back.
 		const redraw = target !== shown.placement;
-		if (redraw && moved && shown.virtual && lastMove) stageMover(lastMove[0]);
-		// Setting a fen wipes the user's arrows, so it is sent only when the pieces change.
-		api.set(redraw ? { ...next, fen: target } : next);
+		const turned = coordinates !== shown.coordinates || orientation !== shown.orientation;
 		if ((moved || redraw) && drawn.length) {
 			drawn = [];
 			api.setShapes([]);
 		}
-		if (coordinates !== shown.coordinates || orientation !== shown.orientation) api.redrawAll();
+		// A jump replays from wherever the board stands, even midway through another replay.
+		const route =
+			redraw && !turned && !queue.length && !shown.virtual ? routeBetween(onScreen, to) : null;
+		const steps = route ? replaySchedule(route.positions.length - 1, animationMs) : [];
+		if (route && steps.length) startReplay(route, steps);
+		else if (replay && turned) settle();
+		else if (!replay || redraw) {
+			const midway = replay !== null;
+			stopReplay();
+			if (redraw && moved && shown.virtual && lastMove) stageMover(lastMove[0]);
+			// Setting a fen wipes the user's arrows, so it is sent only when the pieces change.
+			api.set(redraw || midway ? { ...next, fen: target } : next);
+			onScreen = to;
+		}
+		if (turned) api.redrawAll();
 		shown = { fen, placement: target, coordinates, orientation, virtual: queue.length > 0 };
 	}
 
@@ -305,12 +408,14 @@
 
 	function onTouch(event: TouchEvent) {
 		remeasure();
+		settle();
 		const touch = event.touches[0];
 		if (event.touches.length === 1 && touch && dropsPremoves(touch)) oncancelpremoves?.();
 	}
 
 	function onPress(event: MouseEvent) {
 		remeasure();
+		settle();
 		if (!event.isTrusted) return;
 		const key = settings.current.drawKey;
 		const drawPress = draws(event, key);
@@ -350,6 +455,7 @@
 	class="board-frame"
 	class:hide-dests={!showDests}
 	class:classed={lastMoveClass !== null}
+	class:replaying
 	style={boardStyle(settings.current.board, settings.current.pieces)}
 	style:--move-class={lastMoveClass && MOVE_CLASSES[lastMoveClass].color}
 >
@@ -398,6 +504,10 @@
 		width: 100%;
 		height: 100%;
 		touch-action: none;
+	}
+
+	.replaying .arrows {
+		display: none;
 	}
 
 	.draw-layer {

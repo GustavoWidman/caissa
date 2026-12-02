@@ -88,6 +88,7 @@
 	let engine: Promise<Engine> | undefined;
 
 	const node = $derived(nodeOf(tree, selected));
+	const line = $derived(pathTo(tree, selected).map((n) => n.fen));
 	const evaluation = $derived(live?.fen === node.fen ? live : (evals.get(node.fen) ?? null));
 	const lastMove = $derived(
 		node.move
@@ -281,6 +282,7 @@
 			{/if}
 			<Board
 				fen={node.fen}
+				{line}
 				{orientation}
 				movable="both"
 				{lastMove}
@@ -357,7 +359,7 @@
 			{/if}
 		</section>
 
-		<OpeningName fens={pathTo(tree, selected).map((n) => n.fen)} />
+		<OpeningName fens={line} />
 		<TreeMoves {tree} {selected} {classOf} onselect={(id) => (selected = id)} />
 
 		<div class="node-actions">
