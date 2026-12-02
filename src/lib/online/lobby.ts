@@ -20,11 +20,16 @@ import {
  * acceptance of an older revision than the agreed one changes nothing, so two crossing
  * acceptances settle on the same terms on both sides.
  *
- * Ready names a revision and the hash of its terms. The host decides the lock: when both
- * sides are ready on the agreed revision, it sends `start` with its secret, and the guest,
- * which committed to the same revision, locks too and answers with its own. A guest that
- * changed its mind after saying ready is held to the revision it said ready on. Both secrets
- * decide a random colour; each side committed to its secret in its `ready`.
+ * A `hello` brings a peer's agreed terms. They become this side's only when it has none yet,
+ * as a guest that has just opened the link; otherwise terms that differ wait as the peer's
+ * proposal, for this side to accept.
+ *
+ * Ready names a revision and the hash of its terms, and any change to the agreed terms drops
+ * it. The host decides the lock: when both sides are ready on the agreed revision, it sends
+ * `start` with its secret, and the guest, which committed to the same revision and hash, locks
+ * too and answers with its own. A guest that changed its mind after saying ready is held to the
+ * terms it said ready on, and to nothing else. Both secrets decide a random colour; each side
+ * committed to its secret in its `ready`.
  *
  * The reducer is pure: it returns the next state and the messages to send.
  */
@@ -37,6 +42,11 @@ export interface ReadyMark {
 	readonly rev: number;
 	readonly hash: string;
 	readonly commit: string;
+}
+
+/** Terms this side said ready on, which the host may start. */
+export interface Readied extends Revision {
+	readonly hash: string;
 }
 
 export interface Lock {
@@ -61,8 +71,8 @@ export interface LobbyState {
 	readonly known: Readonly<Record<number, Terms>>;
 	readonly lastRev: number;
 	readonly ready: Readonly<Record<Role, ReadyMark | null>>;
-	/** Revisions this side has said ready on. */
-	readonly readied: readonly number[];
+	/** Every set of terms this side has said ready on. */
+	readonly readied: readonly Readied[];
 	/** This side's secret for the colour draw, revealed only in `start`. */
 	readonly secret: string;
 	readonly lock: Lock | null;
@@ -114,7 +124,7 @@ export function initLobby(options: {
 			agreed,
 			known: { [lock.rev]: lock.terms },
 			lastRev: lock.rev,
-			readied: [lock.rev],
+			readied: [{ ...agreed, hash: lock.hash }],
 			lock
 		};
 	}
@@ -178,9 +188,11 @@ function learn(state: LobbyState, { rev, terms }: Revision): LobbyState {
 	};
 }
 
-/** Makes a revision the agreed one and forgets readiness for any other. */
+/** Makes a revision the agreed one and forgets readiness for any other terms. */
 function agree(state: LobbyState, revision: Revision): LobbyState {
-	const keep = (mark: ReadyMark | null) => (mark?.rev === revision.rev ? mark : null);
+	const hash = termsHash(revision.terms);
+	const keep = (mark: ReadyMark | null) =>
+		mark?.rev === revision.rev && mark.hash === hash ? mark : null;
 	const drop = (p: Revision | null) => (p && p.rev <= revision.rev ? null : p);
 	return {
 		...learn(state, revision),
@@ -250,13 +262,19 @@ function receive(state: LobbyState, message: LobbyMessage): Step {
 		let next: LobbyState = { ...state, peer: message.profile, peerApp: message.app };
 		const theirs = message.agreed;
 		const mine = state.agreed;
-		const newer =
-			theirs &&
-			!state.lock &&
-			(!mine ||
-				theirs.rev > mine.rev ||
-				(theirs.rev === mine.rev && peer === 'host' && !sameTerms(theirs.terms, mine.terms)));
-		if (newer) next = agree(next, theirs);
+		if (!theirs || state.lock) return tryLock(step(next));
+		if (!mine) next = agree(next, theirs);
+		else if (
+			(theirs.rev > mine.rev ||
+				(theirs.rev === mine.rev && !sameTerms(theirs.terms, mine.terms))) &&
+			(next.proposals[peer]?.rev ?? -1) <= theirs.rev
+		)
+			// Terms this side never accepted, as after it reloaded: the peer's to propose.
+			next = {
+				...next,
+				lastRev: Math.max(next.lastRev, theirs.rev),
+				proposals: { ...next.proposals, [peer]: theirs }
+			};
 		return tryLock(step(next));
 	}
 
@@ -316,12 +334,13 @@ function started(state: LobbyState, message: Extract<LobbyMessage, { type: 'star
 		if (state.lock.rev === message.rev) return step(state);
 		return fail(state, { kind: 'protocol', detail: 'the host started twice' });
 	}
-	const terms = state.known[message.rev];
-	if (!terms || !state.readied.includes(message.rev) || termsHash(terms) !== message.hash)
+	const readied = state.readied.find((r) => r.rev === message.rev && r.hash === message.hash);
+	if (!readied)
 		return fail(state, {
 			kind: 'protocol',
 			detail: 'the host started terms this side never readied'
 		});
+	const { terms } = readied;
 	const hostColor = drawHostColor(terms, message.secret, state.secret);
 	const lock: Lock = { rev: message.rev, terms, hash: message.hash, hostColor };
 	return step(
@@ -396,12 +415,14 @@ export function reduceLobby(state: LobbyState, action: LobbyAction): Step {
 			const mark = readyMark(state);
 			if (state.lock || !mark) return step(state);
 			if (state.ready[me]?.rev === mark.rev) return step(state);
+			const readied = { ...state.agreed!, hash: mark.hash };
+			const known = state.readied.some((r) => r.rev === mark.rev && r.hash === mark.hash);
 			return tryLock(
 				step(
 					{
 						...state,
 						ready: { ...state.ready, [me]: mark },
-						readied: state.readied.includes(mark.rev) ? state.readied : [...state.readied, mark.rev]
+						readied: known ? state.readied : [...state.readied, readied]
 					},
 					{ type: 'ready', ...mark }
 				)
