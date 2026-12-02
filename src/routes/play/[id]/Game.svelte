@@ -598,7 +598,7 @@
 				<OpeningName fens={shownLine} />
 				<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
 			</div>
-			<div class="gap"></div>
+			{#if session.vsBot}<div class="gap"></div>{/if}
 			<div class="board-block">
 				{@render bar(other(orientation), 'top')}
 				{@render boardRow()}
@@ -946,7 +946,11 @@
 		border-top: 0;
 	}
 
-	/* The gap above the board and the coach area below it share the height left over. */
+	/*
+	 * Against a bot, the gap above the board, where the bot's words appear over its bar, and the
+	 * coach area below share the height left over. Against a person nothing appears above, so
+	 * the board follows the move strip and the coach area, where offers show, takes it all.
+	 */
 	.gap {
 		flex: 1 1 0;
 	}
