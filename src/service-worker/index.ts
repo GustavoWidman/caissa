@@ -2,7 +2,9 @@
  * Keeps caissa working offline on any static host.
  *
  * Each build precaches itself, static files included (the engine and the piece sets), under
- * its own cache, and every navigation gets the cached app shell. A new build installs in the
+ * its own cache, and every navigation gets the cached app shell. Maia, the model the human-like
+ * bots play with, is the exception: about 13 MB that only a game against one of them needs, so
+ * it is fetched on first use into a cache of its own that outlives builds. A new build installs in the
  * background and waits: it takes over at the next launch, once no window runs the old build,
  * or sooner when a page posts `skip-waiting`. Taking over at once would pull the old build's
  * cache from under an open tab, whose next lazily loaded chunk would then fail, possibly in
@@ -15,7 +17,14 @@ import { self } from '$app/service-worker';
 const PREFIX = 'caissa-';
 const CACHE = `${PREFIX}${version}`;
 const SHELL = '/';
-const PRECACHE = [SHELL, ...immutable.map((f) => `/${f.path}`), ...assets.map((f) => `/${f.path}`)];
+const LAZY = '/maia/';
+/** Rename it whenever a file under /maia/ changes: the model or onnxruntime's version. */
+const LAZY_CACHE = `${PREFIX}maia-3-5m-ort-1.23.2`;
+const PRECACHE = [
+	SHELL,
+	...immutable.map((f) => `/${f.path}`),
+	...assets.map((f) => `/${f.path}`).filter((path) => !path.startsWith(LAZY))
+];
 const KEEP = ['/engine/', '/pieces/'];
 
 self.addEventListener('install', (event) => {
@@ -31,7 +40,9 @@ self.addEventListener('activate', (event) => {
 });
 
 async function activate() {
-	const older = (await caches.keys()).filter((k) => k.startsWith(PREFIX) && k !== CACHE);
+	const older = (await caches.keys()).filter(
+		(k) => k.startsWith(PREFIX) && k !== CACHE && k !== LAZY_CACHE
+	);
 	await Promise.all(older.map((k) => caches.delete(k)));
 	if (older.length > 0) return;
 
@@ -51,11 +62,11 @@ self.addEventListener('fetch', (event) => {
 });
 
 async function serve(key: string, request: Request): Promise<Response> {
-	const cache = await caches.open(CACHE);
+	const cache = await caches.open(key.startsWith(LAZY) ? LAZY_CACHE : CACHE);
 	const cached = await cache.match(key);
 	if (cached) return cached;
 	const response = await fetch(request);
-	if (response.ok && KEEP.some((prefix) => key.startsWith(prefix))) {
+	if (response.ok && [...KEEP, LAZY].some((prefix) => key.startsWith(prefix))) {
 		await cache.put(key, response.clone());
 	}
 	return response;
