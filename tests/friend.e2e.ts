@@ -102,12 +102,18 @@ test('two friends agree on terms, play, reload and agree a draw', async ({ brows
 	await play(white, black, 'f1c4');
 	await play(black, white, 'g8f6');
 
-	if (narrow(white)) await white.getByRole('button', { name: 'More' }).click();
-	await white.getByRole('button', { name: 'Offer draw' }).click();
-	await expect(white.getByText('You offered a draw.')).toBeVisible();
-	const whiteName = white === ana ? 'Ana' : 'Bo';
-	await expect(black.getByText(`${whiteName} offers a draw.`)).toBeVisible();
-	await black.getByRole('button', { name: 'Accept' }).click();
+	// Black offers a draw on White's turn, by its shortcut where there is a keyboard.
+	if (narrow(black)) {
+		await black.getByRole('button', { name: 'More' }).click();
+		await black.getByRole('button', { name: 'Offer draw' }).click();
+	} else {
+		await black.keyboard.press('d');
+		await black.getByRole('dialog').getByRole('button', { name: 'Offer draw' }).click();
+	}
+	await expect(black.getByText('You offered a draw.')).toBeVisible();
+	const blackName = black === ana ? 'Ana' : 'Bo';
+	await expect(white.getByText(`${blackName} offers a draw.`)).toBeVisible();
+	await white.getByRole('button', { name: 'Accept' }).click();
 	for (const page of [ana, bo])
 		await expect(page.getByRole('dialog', { name: 'Draw' })).toBeVisible({ timeout: 10_000 });
 
