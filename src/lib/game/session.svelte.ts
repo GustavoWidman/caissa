@@ -799,6 +799,19 @@ export class GameSession {
 	}
 
 	/**
+	 * Lowers the saved clocks of a finished game against a remote player to `clocks` wherever
+	 * they are lower, as the two sides settled them. A clock is never raised.
+	 */
+	lowerClocks(clocks: readonly number[]): void {
+		if (this.phase.kind !== 'over' || !this.vsRemote) return;
+		const mine = this.record.clocks;
+		const lowered = mine.map((ms, i) => Math.min(ms, clocks[i] ?? ms));
+		if (lowered.every((ms, i) => ms === mine[i])) return;
+		this.record = { ...this.record, clocks: lowered, updatedAt: Date.now() };
+		this.#commit();
+	}
+
+	/**
 	 * Whether a copy of this game is a legal one whose result follows from its moves: the
 	 * outcome on the board, or null, when it is; false when it is not.
 	 */

@@ -811,6 +811,24 @@ describe('an online match whose two sides end it at once', () => {
 		return w!;
 	}
 
+	it('saves the same clocks on both sides after a move arrived late', async () => {
+		const { relay, white, black } = await opening({
+			clock: { initialMs: 60_000, incrementMs: 0 }
+		});
+		await play(white, black, ['e2e4', 'e7e5', 'g1f3']);
+		relay.disconnect('host');
+		black.match.move('b8c6' as Uci);
+		await new Promise((r) => setTimeout(r, 2_600));
+		relay.reconnect('host');
+		await until(() => white.match.session!.record.moves.length === 4);
+		await play(white, black, ['f1b5']);
+		black.match.resign();
+		await settled(white, black);
+		const [w, b] = [white, black].map((p) => p.saved.at(-1)!.clocks);
+		expect(w).toEqual(b);
+		expect(w).toHaveLength(5);
+	}, 10_000);
+
 	it('ends on the host’s copy when two resignations cross', async () => {
 		const { relay, white, black } = await opening();
 		await play(white, black, ['e2e4', 'e7e5']);
