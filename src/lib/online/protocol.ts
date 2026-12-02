@@ -86,9 +86,9 @@ export type GameMessage =
 			readonly ply: number;
 			readonly accept: boolean;
 	  }
-	| { readonly type: 'resign'; readonly game: number }
+	| { readonly type: 'resign'; readonly game: number; readonly ply: number }
 	/** Ends a game before both sides have moved. */
-	| { readonly type: 'abort'; readonly game: number }
+	| { readonly type: 'abort'; readonly game: number; readonly ply: number }
 	/** `color`'s time ran out with `ply` moves on the board: its own report, or the other side's claim. */
 	| { readonly type: 'flag'; readonly game: number; readonly ply: number; readonly color: Color }
 	/** Claims the game: the other side has been away for its whole turn too long. */
@@ -242,6 +242,7 @@ export function parseMessage(value: unknown): Message | undefined {
 				: undefined;
 		case 'resign':
 		case 'abort':
+			return count(v.ply) ? { type: v.type, game, ply: v.ply } : undefined;
 		case 'rematch':
 			return { type: v.type, game };
 		case 'rematchAnswer':

@@ -102,8 +102,22 @@ export function initLobby(options: {
 	readonly secret: string;
 	/** The host's opening terms. */
 	readonly terms?: Terms;
+	/** The lock of a match already under way, as when the page reloads mid-game. */
+	readonly lock?: Lock;
 }): LobbyState {
 	const host = options.role === 'host';
+	const { lock } = options;
+	if (lock) {
+		const agreed = { rev: lock.rev, terms: lock.terms };
+		return {
+			...initLobby({ ...options, lock: undefined }),
+			agreed,
+			known: { [lock.rev]: lock.terms },
+			lastRev: lock.rev,
+			readied: [lock.rev],
+			lock
+		};
+	}
 	const terms = options.terms ?? openingTerms();
 	return {
 		role: options.role,
@@ -280,6 +294,8 @@ function receive(state: LobbyState, message: LobbyMessage): Step {
 }
 
 function started(state: LobbyState, message: Extract<LobbyMessage, { type: 'start' }>): Step {
+	// A start repeated after a reconnect changes nothing.
+	if (state.lock?.hostColor && state.lock.rev === message.rev) return step(state);
 	const theirCommit = state.ready[otherRole(state.role)]?.commit;
 	if (commitmentOf(message.secret) !== theirCommit)
 		return fail(state, {
