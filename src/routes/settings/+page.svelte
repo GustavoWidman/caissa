@@ -473,6 +473,36 @@
 				{/if}
 				{#if status}<p class="note" role="status">{status}</p>{/if}
 			</section>
+
+			<section aria-labelledby="about">
+				<h2 id="about">About</h2>
+				<div class="group">
+					<div class="row">
+						<span class="text">
+							<span>Source code</span>
+							<span class="description">Free software under the GPL-3.0 or later.</span>
+						</span>
+						<a class="link" href="https://github.com/GustavoWidman/caissa">GitHub</a>
+					</div>
+					<div class="row">
+						<span class="text">
+							<span>Maia 3</span>
+							<span class="description">
+								The human-like bots' model, by the University of Toronto's CSSLab, under the
+								AGPL-3.0.
+							</span>
+						</span>
+						<a class="link" href="/maia/LICENSE.md">License</a>
+					</div>
+					<div class="row">
+						<span class="text">
+							<span>Stockfish and piece sets</span>
+							<span class="description">Stockfish is GPL-3.0; the piece sets carry their own.</span>
+						</span>
+						<a class="link" href="/pieces/LICENSES.md">Licenses</a>
+					</div>
+				</div>
+			</section>
 		</div>
 	</div>
 </Page>
@@ -582,6 +612,13 @@
 	.description {
 		color: var(--text-faint);
 		font-size: var(--text-sm);
+	}
+
+	.link {
+		flex: none;
+		color: var(--primary);
+		font-size: var(--text-sm);
+		font-weight: 600;
 	}
 
 	.buttons {
