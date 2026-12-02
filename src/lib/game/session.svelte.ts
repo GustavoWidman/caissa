@@ -635,8 +635,9 @@ export class GameSession {
 	 * Makes a game against a remote player match `copy`: the moves, clocks, takebacks and result
 	 * the game's log holds, with whatever this device is still waiting to hear back about on top.
 	 * Moves the two share stay as they are; moves past them are taken back or played, and the
-	 * clocks become the copy's. A turn that a move played here begins counts from
-	 * `turnStartedAt`, when given. The caller has checked the copy: this only applies it.
+	 * clocks become the copy's. A turn that this changes, by playing or taking back moves or by
+	 * taking a game up again, counts from `turnStartedAt`, when given. The caller has checked the
+	 * copy: this only applies it.
 	 */
 	follow(copy: GameCopy, turnStartedAt?: number): void {
 		if (!this.vsRemote) return;
@@ -662,7 +663,9 @@ export class GameSession {
 		if (common < mine.moves.length) this.#undo(mine.moves.length - common);
 		for (let i = common; i < copy.moves.length; i++)
 			this.#play(copy.moves[i]!, 0, timed ? copy.clocks[i] : undefined);
-		if (common < copy.moves.length && turnStartedAt !== undefined)
+		const resumed = mine.result !== null && copy.result === null;
+		const changed = common < copy.moves.length || common < mine.moves.length || resumed;
+		if (changed && turnStartedAt !== undefined)
 			this.turn = { startedAt: Math.min(turnStartedAt, Date.now()), stoppedAt: null };
 		this.record = {
 			...this.record,
