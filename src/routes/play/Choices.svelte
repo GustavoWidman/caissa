@@ -93,8 +93,6 @@
 		font-size: var(--text-md);
 		font-weight: 650;
 		text-align: center;
-		user-select: none;
-		-webkit-user-select: none;
 		transition:
 			background-color var(--dur-fast) var(--ease),
 			border-color var(--dur-fast) var(--ease),

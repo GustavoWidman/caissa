@@ -40,7 +40,6 @@
 		display: block;
 		border-radius: var(--radius-md);
 		background: light-dark(oklch(0.56 0.075 var(--hue)), oklch(0.52 0.075 var(--hue)));
-		user-select: none;
 	}
 
 	.small {

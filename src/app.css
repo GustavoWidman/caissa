@@ -190,10 +190,48 @@ body {
 }
 
 /*
+ * The app's chrome is not text. A double click or double tap on a button, a label, a tab, a
+ * player bar or the board selects nothing. Fields stay selectable, and with a mouse so does
+ * prose outside the controls and navigation, the paragraphs a person may want to copy.
+ *
  * Touch screens get an app's controls rather than a page's: no double-tap zoom, no callout,
- * link preview or drag on a long press, and no text selection outside fields. A press dims at
+ * link preview or drag on a long press, and text selection only in fields. A press dims at
  * once and fades back, and hover stays with the mouse.
  */
+html {
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+@media (pointer: fine) {
+	:where(p, blockquote, pre):not(
+		:where(
+				nav,
+				a[href],
+				button,
+				label,
+				summary,
+				[role='button'],
+				[role='link'],
+				[role='radio'],
+				[role='switch'],
+				[role='tab']
+			)
+			*
+	) {
+		-webkit-user-select: text;
+		user-select: text;
+	}
+}
+
+input,
+textarea,
+select,
+[contenteditable] {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
 * {
 	touch-action: manipulation;
 }
@@ -206,8 +244,6 @@ a {
 @media (pointer: coarse) {
 	html {
 		-webkit-touch-callout: none;
-		-webkit-user-select: none;
-		user-select: none;
 	}
 
 	input,
@@ -215,8 +251,6 @@ a {
 	select,
 	[contenteditable] {
 		-webkit-touch-callout: default;
-		-webkit-user-select: text;
-		user-select: text;
 	}
 }
 
