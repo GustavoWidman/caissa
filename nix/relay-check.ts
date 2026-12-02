@@ -1,15 +1,23 @@
 // Opens two sockets in one room of a running relay and passes a frame between them, then
-// checks that a page from another origin is refused. Usage: bun relay-check.ts <ws-base> <origin>
+// checks that a page from another origin, and a token for another room, are refused.
+// Usage: bun relay-check.ts <ws-base> <origin>
+import { createHash } from 'node:crypto';
+
 const [base, origin] = process.argv.slice(2) as [string, string];
 
-// Any well-formed token opens a fresh room; the relay holds the room to it from then on.
+// Any well-formed token names its own room: the first 16 bytes of its SHA-256.
 const TOKEN = 'vm-check-admission-token';
+const ROOM = createHash('sha256').update(TOKEN).digest().subarray(0, 16).toString('base64url');
 
-type WithHeaders = new (url: string, options?: { headers: Record<string, string> }) => WebSocket;
+type WithHeaders = new (
+	url: string,
+	options?: { headers: Record<string, string>; protocols: string[] }
+) => WebSocket;
 
-function open(from: string): Promise<WebSocket> {
-	const ws = new (WebSocket as unknown as WithHeaders)(`${base}/relay/vm-check-room?t=${TOKEN}`, {
-		headers: { Origin: from }
+function open(from: string, token = TOKEN): Promise<WebSocket> {
+	const ws = new (WebSocket as unknown as WithHeaders)(`${base}/relay/${ROOM}`, {
+		headers: { Origin: from },
+		protocols: ['caissa.v1', `t.${token}`]
 	});
 	ws.binaryType = 'arraybuffer';
 	return new Promise((resolve, reject) => {
@@ -39,6 +47,12 @@ const refused = await open('https://elsewhere.test').then(
 	() => true
 );
 if (!refused) throw new Error('a foreign origin was let in');
+
+const stranger = await open(origin, 'a-token-for-another-room').then(
+	() => false,
+	() => true
+);
+if (!stranger) throw new Error('a token for another room was let in');
 
 a.close();
 b.close();
