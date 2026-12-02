@@ -1,7 +1,13 @@
 import type { Color } from '#lib/chess/types.ts';
 import { ASSIST_LABELS } from '#lib/game/setup.ts';
 import type { LobbyState, Role, Terms } from '#lib/online/index.ts';
-import { ASSIST_KEYS, type AssistKey, type TimeControl } from '#lib/store/index.ts';
+import {
+	ASSIST_KEYS,
+	type AssistKey,
+	type GameRecord,
+	type OwnFace,
+	type TimeControl
+} from '#lib/store/index.ts';
 
 const other = (role: Role): Role => (role === 'host' ? 'guest' : 'host');
 const capital = (color: Color) => (color === 'white' ? 'White' : 'Black');
@@ -99,4 +105,14 @@ export function lobbyView(state: LobbyState): LobbyView {
 		alsoMine: !!theirs && !!mine,
 		settled: !!state.peer && !!state.agreed && !mine && !theirs && !state.failure
 	};
+}
+
+/** The game with the friend's face on their side, for the lists of games to draw. */
+export function withFriendFace(game: GameRecord, face: OwnFace | null): GameRecord {
+	if (!face) return game;
+	for (const side of ['white', 'black'] as const) {
+		const player = game[side];
+		if (player.kind === 'friend' && !player.face) return { ...game, [side]: { ...player, face } };
+	}
+	return game;
 }

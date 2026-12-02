@@ -9,7 +9,7 @@
 	import { coachShapes, marksToShapes } from '#lib/board/overlays.ts';
 	import { findMarks, type OverlayKind } from '#lib/chess/overlays.ts';
 	import { isCheck, sanOf, turnOf } from '#lib/chess/position.ts';
-	import type { Color, GameResult, Score, SquareName } from '#lib/chess/types.ts';
+	import type { Color, GameResult, Score, SquareName, Uci } from '#lib/chess/types.ts';
 	import { botFace } from '#lib/bots/faces.ts';
 	import { playerFace } from '#lib/faces/own.ts';
 	import { nextMood, type MoodState } from '#lib/game/mood.ts';
@@ -17,11 +17,13 @@
 	import { ASSIST_LABELS, newGame } from '#lib/game/setup.ts';
 	import TypedMove from '#lib/keys/TypedMove.svelte';
 	import { MoveTyping, useShortcuts, type Action } from '#lib/keys/shortcuts.svelte.ts';
+	import type { OnlineMatch } from '#lib/online/index.ts';
 	import { ASSIST_KEYS, type AssistKey } from '#lib/store/index.ts';
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Clock from '#lib/ui/Clock.svelte';
 	import CoachBubble from '#lib/ui/CoachBubble.svelte';
+	import ConnectionChip from '#lib/ui/ConnectionChip.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import EvalBar from '#lib/ui/EvalBar.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -33,11 +35,14 @@
 	import Toggle from '#lib/ui/Toggle.svelte';
 	import { annotationShape } from '#lib/ui/classes.ts';
 	import type { IconName } from '#lib/ui/icons.ts';
+	import { termRows } from '../../p/lobby.ts';
 	import { launch } from '../handoff.ts';
 	import ResultCard from './ResultCard.svelte';
 
 	interface Props {
 		session: GameSession;
+		/** The match, for a game against a friend on another device. */
+		match?: OnlineMatch;
 	}
 
 	let props: Props = $props();
@@ -46,6 +51,7 @@
 	 * code outside it, like the shortcuts sheet, may still call into it as the page moves on.
 	 */
 	const session = untrack(() => props.session);
+	const online = untrack(() => props.match ?? null);
 
 	const desktop = new MediaQuery('(min-width: 760px)');
 	const OVERLAYS: readonly OverlayKind[] = ['undefended', 'pinned', 'checkable', 'trapped'];
@@ -150,7 +156,8 @@
 			rating: p.kind === 'bot' ? p.rating : null,
 			face: playerFace(p, settings.current.face),
 			mood: p.kind === 'bot' ? (botMood?.mood ?? 'neutral') : 'neutral',
-			isBot: p.kind === 'bot'
+			isBot: p.kind === 'bot',
+			status: p.kind === 'friend' && online && !online.peerPresent && !over ? 'Away' : undefined
 		};
 	}
 
@@ -165,35 +172,71 @@
 		agreement: 'by agreement',
 		aborted: '',
 		abandoned: 'as the opponent left',
-		error: 'by a connection error'
+		error: ''
 	};
 
 	const resultTitle = $derived.by(() => {
 		if (!over) return '';
 		if (over.termination === 'aborted') return 'Game aborted';
+		if (over.termination === 'error') return 'Game stopped';
 		if (over.winner === null) return 'Draw';
 		if (session.humanColor === over.winner) return 'You won';
 		if (session.humanColor === 'both') return `${over.winner === 'white' ? 'White' : 'Black'} won`;
-		return `${session.bot?.name ?? 'Your opponent'} won`;
+		return `${session.opponentName ?? 'Your opponent'} won`;
 	});
 
 	function resign() {
 		menuOpen = false;
 		if (settings.current.confirmResign) confirmResign = true;
+		else resignNow();
+	}
+
+	function resignNow() {
+		if (online) online.resign();
 		else session.resign();
 	}
 
 	function offerDraw() {
 		menuOpen = false;
-		void session.offerDraw();
+		if (online) online.offerDraw();
+		else void session.offerDraw();
 	}
 
 	function abort() {
 		menuOpen = false;
-		session.abort();
+		if (online) online.abort();
+		else session.abort();
 	}
 
+	const play = (uci: Uci) => (online ? online.move(uci) : session.move(uci));
+
+	function takeback() {
+		if (online) online.requestTakeback();
+		else session.takeback();
+	}
+
+	const canTakeback = () => (online ? online.canRequestTakeback : session.takebackSize > 0);
+
+	/** The terms both players locked in, from this side, for a game against a friend. */
+	const locked = $derived.by(() => {
+		const lock = online?.lobby.lock;
+		if (!online || !lock) return [];
+		return termRows(lock.terms, lock.terms, online.role, session.opponentName ?? 'Friend');
+	});
+
+	const friendName = $derived(session.opponentName ?? 'Your friend');
+	const rematchLabel = $derived(
+		!online
+			? 'Rematch'
+			: online.offers.rematch === 'me'
+				? 'Rematch offered'
+				: online.offers.rematch === 'peer'
+					? 'Accept rematch'
+					: 'Rematch'
+	);
+
 	function rematch() {
+		if (online) return online.offerRematch();
 		void launch(
 			newGame({
 				bot: session.bot ?? null,
@@ -208,10 +251,12 @@
 
 	const typing = new MoveTyping(
 		() => (session.isLive && session.phase.kind === 'human' ? session.liveFen : null),
-		(uci) => session.move(uci)
+		(uci) => play(uci)
 	);
 	const toggle = (key: AssistKey): Action => ({
-		run: () => session.setAssist(key, !session.active[key])
+		run: () => session.setAssist(key, !session.active[key]),
+		// Each device runs the aids both players locked in, and nothing else.
+		when: () => !online
 	});
 	const playing = () => session.phase.kind === 'human' || session.phase.kind === 'bot';
 
@@ -228,7 +273,7 @@
 				run: () => void session.requestHint(),
 				when: () => session.canHint && !session.hintPending
 			},
-			takeback: { run: () => session.takeback(), when: () => session.takebackSize > 0 },
+			takeback: { run: takeback, when: canTakeback },
 			cancel: { run: () => session.cancelPremoves(), when: () => session.premoves.length > 0 },
 			aids: { run: () => (aidsOpen = true) },
 			evalBar: toggle('evalBar'),
@@ -265,15 +310,15 @@
 		{
 			icon: 'undo',
 			label: 'Takeback',
-			onclick: () => session.takeback(),
-			disabled: session.takebackSize === 0
+			onclick: takeback,
+			disabled: !canTakeback()
 		},
 		{ icon: 'flip', label: 'Flip', onclick: () => (orientation = other(orientation)) },
 		{
-			icon: 'analysis',
-			label: 'Aids',
+			icon: online ? 'lock' : 'analysis',
+			label: online ? 'Terms' : 'Aids',
 			onclick: () => (aidsOpen = true),
-			active: ASSIST_KEYS.some((key) => session.active[key])
+			active: !online && ASSIST_KEYS.some((key) => session.active[key])
 		}
 	]);
 </script>
@@ -291,6 +336,7 @@
 			rating={p.rating}
 			face={p.face}
 			mood={p.mood}
+			status={p.status}
 			{color}
 			fen={session.fen}
 			active={!over &&
@@ -326,11 +372,11 @@
 			{lastMoveClass}
 			{shapes}
 			premoves={session.premoves}
-			onpremove={session.vsBot && settings.current.premoves
+			onpremove={(session.vsBot || session.vsRemote) && settings.current.premoves
 				? (uci) => session.premove(uci)
 				: undefined}
 			oncancelpremoves={() => session.cancelPremoves()}
-			onmove={(uci) => session.move(uci)}
+			onmove={play}
 		/>
 		<TypedMove {typing} />
 		{#if !session.isLive}
@@ -358,6 +404,67 @@
 		{/if}
 		{@render board()}
 	</div>
+{/snippet}
+
+{#snippet prompt(text: string, actions?: { label: string; run: () => void; primary?: boolean }[])}
+	<div class="prompt" role="status">
+		<p>{text}</p>
+		{#if actions?.length}
+			<div class="prompt-actions">
+				{#each actions as action (action.label)}
+					<Button size="sm" variant={action.primary ? 'primary' : 'secondary'} onclick={action.run}>
+						{action.label}
+					</Button>
+				{/each}
+			</div>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet prompts()}
+	{#if online}
+		{@const { offers, claims } = online}
+		{#if over?.termination === 'error'}
+			{@render prompt(`Your board and ${friendName}’s stopped matching, so the game ended here.`)}
+		{:else if over}
+			{#if offers.rematch === 'peer'}
+				{@render prompt(`${friendName} wants a rematch.`, [
+					{ label: 'Play again', run: () => online.answerRematch(true), primary: true },
+					{ label: 'No thanks', run: () => online.answerRematch(false) }
+				])}
+			{:else if offers.rematch === 'me'}
+				{@render prompt(`Rematch offered. Waiting for ${friendName}.`)}
+			{/if}
+		{:else}
+			{#if claims.flag}
+				{@render prompt(`${friendName} ran out of time.`, [
+					{ label: 'Claim the win', run: () => online.claimFlag(), primary: true }
+				])}
+			{:else if claims.abandon}
+				{@render prompt(`${friendName} left the game.`, [
+					{ label: 'Claim the win', run: () => online.claimAbandon(), primary: true }
+				])}
+			{/if}
+			{#if offers.draw?.by === 'peer'}
+				{@render prompt(`${friendName} offers a draw.`, [
+					{ label: 'Accept', run: () => online.answerDraw(true), primary: true },
+					{ label: 'Decline', run: () => online.answerDraw(false) }
+				])}
+			{:else if offers.draw?.by === 'me'}
+				{@render prompt('You offered a draw.')}
+			{/if}
+			{#if offers.takeback?.by === 'peer'}
+				{@render prompt(`${friendName} asks to take back their last move.`, [
+					{ label: 'Allow', run: () => online.answerTakeback(true), primary: true },
+					{ label: 'Refuse', run: () => online.answerTakeback(false) }
+				])}
+			{:else if offers.takeback?.by === 'me'}
+				{@render prompt(`Waiting for ${friendName} to allow the takeback.`, [
+					{ label: 'Cancel', run: () => online.cancelTakeback() }
+				])}
+			{/if}
+		{/if}
+	{/if}
 {/snippet}
 
 {#snippet coachActions(size: 'sm' | 'md')}
@@ -407,7 +514,9 @@
 			Game review
 		</Button>
 	{/if}
-	<Button onclick={rematch} icon="flip">Rematch</Button>
+	<Button onclick={rematch} icon="flip" disabled={online?.offers.rematch === 'me'}>
+		{rematchLabel}
+	</Button>
 	<Button variant="ghost" onclick={() => goto(resolve('/play'))} icon="pawn">
 		{session.bot ? 'New bot' : 'New game'}
 	</Button>
@@ -431,11 +540,20 @@
 				{@render bar(orientation, 'bottom')}
 			</div>
 			<aside class="side card">
+				{#if online}
+					<div class="online-status">
+						<ConnectionChip state={online.connection} />
+						<button type="button" class="lock-chip" onclick={() => (aidsOpen = true)}>
+							<Icon name="lock" size={14} />
+							Terms locked
+						</button>
+					</div>
+				{/if}
 				<div class="moves">
 					<OpeningName fens={shownLine} />
 					<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
 				</div>
-				<div class="coach-area">{@render coach(true)}</div>
+				<div class="coach-area">{@render prompts()}{@render coach(true)}</div>
 				{#if over}
 					<div class="result-line">
 						<strong>{resultTitle}</strong>
@@ -465,7 +583,7 @@
 		<div
 			class="game phone"
 			class:with-eval={session.active.evalBar}
-			class:coached={session.active.coach || session.active.hints}
+			class:coached={session.active.coach || session.active.hints || online}
 		>
 			<div class="strip">
 				<OpeningName fens={shownLine} />
@@ -477,7 +595,7 @@
 				{@render boardRow()}
 				{@render bar(orientation, 'bottom')}
 			</div>
-			<div class="coach-area">{@render coach(false)}</div>
+			<div class="coach-area">{@render prompts()}{@render coach(false)}</div>
 			{#if over}
 				<div class="phone-end">
 					<p class="result-line"><strong>{resultTitle}</strong> {TERMINATION[over.termination]}</p>
@@ -509,17 +627,29 @@
 	{/if}
 </div>
 
-<Sheet bind:open={aidsOpen} title="Aids">
-	{#if session.rated}
+<Sheet bind:open={aidsOpen} title={online ? 'Terms' : 'Aids'}>
+	{#if online}
+		<p class="sheet-note"><Icon name="lock" size={14} /> Locked for the whole game.</p>
+		<dl class="locked">
+			{#each locked as row (row.key)}
+				<div>
+					<dt>{row.label}</dt>
+					<dd>{row.value}</dd>
+				</div>
+			{/each}
+		</dl>
+	{:else if session.rated}
 		<p class="sheet-note">Turning on any aid leaves this game unrated.</p>
 	{/if}
-	{#each ASSIST_KEYS as key (key)}
-		<Toggle
-			label={ASSIST_LABELS[key]}
-			checked={session.active[key]}
-			onchange={(on) => session.setAssist(key, on)}
-		/>
-	{/each}
+	{#if !online}
+		{#each ASSIST_KEYS as key (key)}
+			<Toggle
+				label={ASSIST_LABELS[key]}
+				checked={session.active[key]}
+				onchange={(on) => session.setAssist(key, on)}
+			/>
+		{/each}
+	{/if}
 </Sheet>
 
 <Sheet bind:open={menuOpen} title="Game">
@@ -531,7 +661,7 @@
 	title="Resign this game?"
 	confirmLabel="Resign"
 	danger
-	onconfirm={() => session.resign()}
+	onconfirm={resignNow}
 />
 
 <Dialog
@@ -547,6 +677,8 @@
 		headline={resultTitle}
 		how={TERMINATION[over.termination]}
 		onrematch={rematch}
+		{rematchLabel}
+		rematchDisabled={online?.offers.rematch === 'me'}
 	/>
 {/if}
 
@@ -884,7 +1016,85 @@
 		padding-bottom: var(--space-3);
 	}
 
+	.online-status {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+		padding: var(--space-2) var(--space-3);
+		border-bottom: 1px solid var(--border);
+	}
+
+	.lock-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		padding: 2px var(--space-2);
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: var(--surface-2);
+		color: var(--text-muted);
+		font-size: var(--text-xs);
+		font-weight: 650;
+		cursor: pointer;
+	}
+
+	@media (hover: hover) {
+		.lock-chip:hover {
+			color: var(--text);
+		}
+	}
+
+	.prompt {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2) var(--space-3);
+		padding: var(--space-2) var(--space-3);
+		border-radius: var(--radius-md);
+		background: var(--surface-2);
+		font-size: var(--text-sm);
+		font-weight: 600;
+	}
+
+	.prompt + .prompt,
+	.prompt + :global(*) {
+		margin-top: var(--space-2);
+	}
+
+	.prompt-actions {
+		display: flex;
+		gap: var(--space-2);
+	}
+
+	.locked {
+		display: grid;
+		margin: 0 0 var(--space-3);
+	}
+
+	.locked div {
+		display: flex;
+		justify-content: space-between;
+		gap: var(--space-3);
+		padding: var(--space-3) 0;
+		border-bottom: 1px solid var(--border);
+	}
+
+	.locked dt {
+		color: var(--text-muted);
+	}
+
+	.locked dd {
+		margin: 0;
+		font-weight: 650;
+		text-align: right;
+	}
+
 	.sheet-note {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
 		color: var(--text-muted);
 		font-size: var(--text-sm);
 		padding-bottom: var(--space-2);

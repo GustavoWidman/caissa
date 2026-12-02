@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NO_AIDS, openingTerms, type LobbyState, type Terms } from '#lib/online/index.ts';
-import { clockLabel, colorOf, lobbyView, termRows } from './lobby.ts';
+import { game } from '#lib/store/fixtures.ts';
+import { clockLabel, colorOf, lobbyView, termRows, withFriendFace } from './lobby.ts';
 
 const terms = (change: Partial<Terms> = {}): Terms => ({ ...openingTerms(), ...change });
 
@@ -100,5 +101,28 @@ describe('lobbyView', () => {
 			proposals: { host: { rev: 1, terms: clocked }, guest: null }
 		});
 		expect(view).toMatchObject({ shown: clocked, pending: 'me', settled: false });
+	});
+});
+
+describe('withFriendFace', () => {
+	const face = { piece: 'rook', hue: 200, prop: null } as const;
+	const played = game({
+		id: 'friendly',
+		white: { kind: 'human', name: 'Ana' },
+		black: { kind: 'friend', name: 'Bo' }
+	});
+
+	it('puts the face on the friend’s side', () => {
+		expect(withFriendFace(played, face).black).toEqual({ kind: 'friend', name: 'Bo', face });
+		expect(withFriendFace(played, face).white).toEqual(played.white);
+	});
+
+	it('keeps a face already there, and a game with no friend in it', () => {
+		const other = { ...face, hue: 10 };
+		const faced = withFriendFace(played, face);
+		expect(withFriendFace(faced, other)).toBe(faced);
+		const local = game({ id: 'local' });
+		expect(withFriendFace(local, face)).toBe(local);
+		expect(withFriendFace(played, null)).toBe(played);
 	});
 });
