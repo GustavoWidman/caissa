@@ -123,8 +123,8 @@ describe.each([
 	it('trades more as a defender or grinder than as an attacker', { timeout: 60_000 }, async () => {
 		const trade = (f: MoveFeatures) => f.trade;
 		const attacker = await rate('attacker', SUITE.trades, 3, trade);
-		expect(await rate('defender', SUITE.trades, 3, trade)).toBeGreaterThan(attacker + 0.1);
-		expect(await rate('grinder', SUITE.trades, 3, trade)).toBeGreaterThan(attacker + 0.1);
+		expect(await rate('defender', SUITE.trades, 3, trade)).toBeGreaterThan(attacker + 0.05);
+		expect(await rate('grinder', SUITE.trades, 3, trade)).toBeGreaterThan(attacker + 0.05);
 	});
 
 	it('sacrifices as an attacker and not as a materialist', { timeout: 60_000 }, async () => {

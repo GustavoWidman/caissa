@@ -285,9 +285,9 @@ const SACRIFICE_ODDS = 2;
 
 /**
  * Picks the move as Maia predicts a player of the bot's rating would, reweighted by the bot's
- * leanings. One engine search of TRAP_NODES rates Maia's six likeliest moves, which tells the
- * bot whether it is ahead or lost; a bot that sets traps then probes the best three of them as
- * the trap search does.
+ * leanings and, for a guided bot, the engine's values. One engine search rates Maia's six
+ * likeliest moves, at TRAP_NODES or a guided bot's node budget; it tells the bot whether it is
+ * ahead or lost, and a bot that sets traps then probes the best three as the trap search does.
  */
 async function maiaMove(
 	args: ChooseMoveArgs,
@@ -300,19 +300,26 @@ async function maiaMove(
 	const positions = args.positions?.at(-1) === fen ? args.positions : [fen];
 	const { moves } = await maia.predict(positions, human.elo, human.elo);
 	const kept = moves.filter(([, p], i) => i === 0 || (i < MAIA_CANDIDATES && p >= MAIA_FLOOR));
-	const rated = await rate(args, kept.slice(0, MAIA_RATED));
+	const guided = human.guide > 0;
+	const nodes = guided && style.search.kind === 'nodes' ? style.search.nodes : TRAP_NODES;
+	const rated = await rate(args, kept.slice(0, MAIA_RATED), Math.max(TRAP_NODES, nodes));
 	const best = Math.max(...rated.map((c) => c.value));
 	const trapLean = style.lean.trap + (best < SWINDLE_AT ? style.lean.swindle : 0);
 	const traps =
 		trapLean > 0
 			? await trapsAmong(args.engine, fen, rated, best, args.signal)
 			: new Map<Uci, number>();
-	const options = kept.map(([uci, p]) => {
+	const values = new Map(rated.map((c) => [c.uci, c.value]));
+	// A guided bot weighs only the moves the engine rated.
+	const options = kept.flatMap(([uci, p]) => {
+		const value = values.get(uci);
+		if (guided && value === undefined) return [];
 		const f = featuresOf(fen, uci);
 		const lean =
 			leanOdds(fen, f, style, best, traps.get(uci) ?? 0) +
 			(f.sacrifice ? SACRIFICE_ODDS * style.lean.sacrifice : 0);
-		return { uci, utility: Math.log(p) / human.temperature + MAIA_LEAN * lean };
+		const engine = guided ? human.guide * value! : 0;
+		return [{ uci, utility: (Math.log(p) + MAIA_LEAN * lean) / human.temperature + engine }];
 	});
 	const uci = sample(options, 1, args.random());
 	const candidates = kept.map(([uci, p]) => ({ uci, value: Math.log(p), mates: false }));
@@ -322,13 +329,14 @@ async function maiaMove(
 /** The engine's value of each of `moves`, from one search over them all. */
 async function rate(
 	args: ChooseMoveArgs,
-	moves: readonly (readonly [Uci, number])[]
+	moves: readonly (readonly [Uci, number])[],
+	nodes: number
 ): Promise<Candidate[]> {
 	const side = turnOf(args.fen);
 	const result = await args.engine.search(
 		{
 			fen: args.fen,
-			limit: { kind: 'nodes', nodes: TRAP_NODES },
+			limit: { kind: 'nodes', nodes },
 			multiPv: moves.length,
 			searchMoves: moves.map(([uci]) => uci)
 		},
