@@ -40,7 +40,11 @@ export type Termination =
 	| 'threefold'
 	| 'fifty-move'
 	| 'agreement'
-	| 'aborted';
+	| 'aborted'
+	/** Claimed by a player whose opponent stayed away through their own turn. */
+	| 'abandoned'
+	/** Ended because the other side's app sent something impossible. */
+	| 'error';
 
 export interface GameResult {
 	readonly winner: Color | null;

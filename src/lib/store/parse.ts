@@ -96,7 +96,9 @@ const TERMINATIONS: Record<Termination, true> = {
 	threefold: true,
 	'fifty-move': true,
 	agreement: true,
-	aborted: true
+	aborted: true,
+	abandoned: true,
+	error: true
 };
 const BOARDS: Record<BoardThemeId, true> = {
 	green: true,
@@ -147,6 +149,7 @@ function player(value: unknown, path: string): Player {
 	const v = object(value, path);
 	const name = string(v.name, `${path}.name`);
 	if (v.kind === 'human') return { kind: 'human', name };
+	if (v.kind === 'friend') return { kind: 'friend', name };
 	if (v.kind === 'bot') {
 		return {
 			kind: 'bot',
@@ -155,7 +158,7 @@ function player(value: unknown, path: string): Player {
 			rating: number(v.rating, `${path}.rating`)
 		};
 	}
-	throw new ImportError(`${path}.kind`, 'expected human or bot');
+	throw new ImportError(`${path}.kind`, 'expected human, bot or friend');
 }
 
 function timeControl(value: unknown, path: string): TimeControl | null {
@@ -209,6 +212,14 @@ export function parseGame(value: unknown, path: string): GameRecord {
 		clocks: array(v.clocks, `${path}.clocks`).map((c, i) => number(c, `${path}.clocks[${i}]`)),
 		timeControl: timeControl(v.timeControl, `${path}.timeControl`),
 		assists: assists(v.assists, `${path}.assists`),
+		...(v.aids === undefined
+			? {}
+			: {
+					aids: {
+						white: assists(object(v.aids, `${path}.aids`).white, `${path}.aids.white`),
+						black: assists(object(v.aids, `${path}.aids`).black, `${path}.aids.black`)
+					}
+				}),
 		takebacks: count(v.takebacks, `${path}.takebacks`),
 		hints: count(v.hints, `${path}.hints`),
 		result: result(v.result, `${path}.result`)
