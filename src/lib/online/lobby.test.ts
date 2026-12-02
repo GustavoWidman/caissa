@@ -254,6 +254,56 @@ describe('lobby', () => {
 		expect(d.state.host.rejected).toBe(1);
 	});
 
+	it('never starts terms the guest said unready on', () => {
+		const d = duo().connect();
+		d.act('guest', { type: 'ready' }).act('guest', { type: 'unready' }).flush();
+		d.act('host', { type: 'ready' }).flush();
+		expect(d.state.host.lock).toBeNull();
+		const start = {
+			type: 'start' as const,
+			rev: 0,
+			hash: termsHash(openingTerms()),
+			secret: 'host secret'
+		};
+		d.act('guest', { type: 'received', message: start });
+		expect(d.state.guest.lock).toBeNull();
+		expect(d.state.guest.failure).toBeNull();
+	});
+
+	it('unlocks when the guest’s unready crosses the start, and locks again on its next ready', () => {
+		const d = duo().connect();
+		d.act('host', { type: 'ready' }).flush();
+		d.act('guest', { type: 'ready' }).deliver('host');
+		expect(phaseOf(d.state.host)).toBe('starting');
+		d.act('guest', { type: 'unready' }).flush();
+		expect(d.state.guest.lock).toBeNull();
+		expect(d.state.host.lock).toBeNull();
+		expect(phaseOf(d.state.host)).toBe('agreeing');
+		expect(isReady(d.state.host, 'guest')).toBe(false);
+		d.act('guest', { type: 'ready' }).flush();
+		expect(phaseOf(d.state.host)).toBe('locked');
+		expect(d.state.guest.lock).toEqual(d.state.host.lock);
+	});
+
+	it('holds the guest to the secret it committed to once the host revealed its own', () => {
+		const d = duo().connect();
+		d.act('host', { type: 'ready' }).flush();
+		d.act('guest', { type: 'ready' }).deliver('host');
+		d.act('guest', { type: 'unready' }).flush();
+		const ready = {
+			type: 'ready' as const,
+			rev: 0,
+			hash: termsHash(openingTerms()),
+			commit: commitmentOf('a secret picked after seeing the host’s')
+		};
+		d.act('host', { type: 'received', message: ready });
+		expect(d.state.host.lock).toBeNull();
+		expect(d.state.host.failure).toEqual({
+			kind: 'protocol',
+			detail: 'the guest changed its secret'
+		});
+	});
+
 	it('rejects every terms message after the lock', () => {
 		const d = duo().connect();
 		d.act('host', { type: 'ready' }).act('guest', { type: 'ready' }).flush();

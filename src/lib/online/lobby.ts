@@ -33,9 +33,12 @@ import {
  * Ready names a revision and the hash of its terms, and any change to the agreed terms drops
  * it. The host decides the lock: when both sides are ready on the agreed revision, it sends
  * `start` with its secret, and the guest, which committed to the same revision and hash, locks
- * too and answers with its own. A guest that changed its mind after saying ready is held to the
- * terms it said ready on, and to nothing else. Both secrets decide a random colour; each side
- * committed to its secret in its `ready`, and that commitment stays fixed once the lobby locks.
+ * too and answers with its own. A guest whose change of terms crosses the lock is held to the
+ * terms it said ready on, and to nothing else. A guest that says unready is held to nothing:
+ * a start of the terms it withdrew is ignored, and the host, which hears the unready before the
+ * guest's answer to its start, unlocks again. Both secrets decide a random colour; each side
+ * committed to its secret in its `ready`, and once the host has revealed its secret against the
+ * guest's commitment, the guest is held to that commitment for good.
  *
  * The reducer is pure: it returns the next state and the messages to send. The state is plain
  * data, and a page that keeps it and passes it back after a reload picks the lobby up where it
@@ -75,8 +78,12 @@ export interface LobbyState {
 	readonly known: Readonly<Record<number, Terms>>;
 	readonly lastRev: number;
 	readonly ready: Readonly<Record<Role, ReadyMark | null>>;
-	/** Every set of terms this side has said ready on. */
+	/** Every set of terms this side has said ready on and not withdrawn. */
 	readonly readied: readonly Readied[];
+	/** Terms this side said ready on, then unready: a start of them is ignored. */
+	readonly withdrawn: readonly Readied[];
+	/** For the host, the guest's commitment it revealed its secret against, which then stays fixed. */
+	readonly pinned: string | null;
 	/** This side's secret for the colour draw, revealed only in `start`. */
 	readonly secret: string;
 	readonly lock: Lock | null;
@@ -131,6 +138,8 @@ export function initLobby(options: {
 		lastRev: 0,
 		ready: { host: null, guest: null },
 		readied: [],
+		withdrawn: [],
+		pinned: null,
 		secret: options.secret,
 		lock: null,
 		failure: null,
@@ -210,8 +219,10 @@ function tryLock(prev: Step): Step {
 	const hash = termsHash(agreed.terms);
 	if (ready.guest.hash !== hash)
 		return fail(state, { kind: 'protocol', detail: `the terms of revision ${agreed.rev} differ` });
+	if (state.pinned !== null && ready.guest.commit !== state.pinned)
+		return fail(state, { kind: 'protocol', detail: 'the guest changed its secret' });
 	const lock: Lock = { rev: agreed.rev, terms: agreed.terms, hash, hostColor: null };
-	return step({ ...state, lock }, ...prev.send, {
+	return step({ ...state, lock, pinned: ready.guest.commit }, ...prev.send, {
 		type: 'start',
 		rev: lock.rev,
 		hash,
@@ -271,6 +282,9 @@ function receive(state: LobbyState, message: LobbyMessage): Step {
 	}
 
 	if (message.type === 'start') return started(state, message);
+	// The guest withdrew before it heard the host's start, and so never answered it.
+	if (message.type === 'unready' && me === 'host' && state.lock && !state.lock.hostColor)
+		return step({ ...state, lock: null, ready: { ...state.ready, guest: null } });
 	if (state.lock) return step({ ...state, rejected: state.rejected + 1 });
 
 	switch (message.type) {
@@ -326,7 +340,10 @@ function started(state: LobbyState, message: Extract<LobbyMessage, { type: 'star
 		if (state.lock.rev === message.rev) return step(state);
 		return fail(state, { kind: 'protocol', detail: 'the host started twice' });
 	}
-	const readied = state.readied.find((r) => r.rev === message.rev && r.hash === message.hash);
+	const same = (r: Readied) => r.rev === message.rev && r.hash === message.hash;
+	const readied = state.readied.find(same);
+	// A start that crossed this side's unready: the host unlocks once the unready reaches it.
+	if (!readied && state.withdrawn.some(same)) return step(state);
 	if (!readied)
 		return fail(state, {
 			kind: 'protocol',
@@ -410,21 +427,34 @@ export function reduceLobby(state: LobbyState, action: LobbyAction): Step {
 			if (state.lock || !mark) return step(state);
 			if (state.ready[me]?.rev === mark.rev) return step(state);
 			const readied = { ...state.agreed!, hash: mark.hash };
-			const known = state.readied.some((r) => r.rev === mark.rev && r.hash === mark.hash);
+			const same = (r: Readied) => r.rev === mark.rev && r.hash === mark.hash;
+			const known = state.readied.some(same);
 			return tryLock(
 				step(
 					{
 						...state,
 						ready: { ...state.ready, [me]: mark },
-						readied: known ? state.readied : [...state.readied, readied]
+						readied: known ? state.readied : [...state.readied, readied],
+						withdrawn: state.withdrawn.filter((r) => !same(r))
 					},
 					{ type: 'ready', ...mark }
 				)
 			);
 		}
-		case 'unready':
-			if (state.lock || !state.ready[me]) return step(state);
-			return step({ ...state, ready: { ...state.ready, [me]: null } }, { type: 'unready' });
+		case 'unready': {
+			const mark = state.ready[me];
+			if (state.lock || !mark) return step(state);
+			const same = (r: Readied) => r.rev === mark.rev && r.hash === mark.hash;
+			return step(
+				{
+					...state,
+					ready: { ...state.ready, [me]: null },
+					readied: state.readied.filter((r) => !same(r)),
+					withdrawn: [...state.withdrawn, ...state.readied.filter(same)]
+				},
+				{ type: 'unready' }
+			);
+		}
 	}
 }
 
