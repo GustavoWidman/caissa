@@ -83,6 +83,8 @@ export interface Settings {
 	readonly showLegalMoves: boolean;
 	readonly highlightLastMove: boolean;
 	readonly animation: 'off' | 'fast' | 'normal' | 'slow';
+	/** The board plays a short flourish when a move's badge shows it brilliant. */
+	readonly celebrateBrilliant: boolean;
 	readonly premoves: boolean;
 	readonly drawKey: DrawKeyId;
 	readonly autoQueen: boolean;

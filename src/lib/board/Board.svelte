@@ -26,6 +26,7 @@
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import { MOVE_CLASSES } from '#lib/ui/classes.ts';
 	import Promotion from './Promotion.svelte';
+	import Flourishes from './flourishes/Flourishes.svelte';
 	import { arrowPath } from './arrows.ts';
 	import { draws, relayPress } from './drawing.ts';
 	import { premoveDests, virtualPlacement } from './premoves.ts';
@@ -50,7 +51,10 @@
 		/** The colour the user moves by hand. Null blocks moves. */
 		movable: Color | 'both' | null;
 		lastMove?: readonly [SquareName, SquareName] | null;
-		/** Tints the last move's squares in this class's colour instead of the plain highlight. */
+		/**
+		 * Tints the last move's squares in this class's colour instead of the plain highlight.
+		 * A class with a flourish, as brilliant has, plays it when the move first shows.
+		 */
 		lastMoveClass?: MoveClass | null;
 		/** Moves queued for the next turns of the colour in `movable`, shown played out. */
 		premoves?: readonly Uci[];
@@ -473,6 +477,7 @@
 			/>
 		{/each}
 	</svg>
+	<Flourishes {fen} {lastMove} moveClass={lastMoveClass} {orientation} {animationMs} />
 	{#if drawMode}
 		<button class="draw-layer" aria-label="Draw on the board" onclick={drawTap}></button>
 	{/if}

@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	showLegalMoves: true,
 	highlightLastMove: true,
 	animation: 'normal',
+	celebrateBrilliant: true,
 	premoves: true,
 	drawKey: 'alt',
 	autoQueen: false,
