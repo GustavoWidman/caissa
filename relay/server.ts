@@ -1,4 +1,5 @@
 import type { Server, ServerWebSocket } from 'bun';
+import { createHash } from 'node:crypto';
 
 /**
  * The relay pairs two browsers by room and forwards their binary frames to each other
@@ -15,10 +16,12 @@ import type { Server, ServerWebSocket } from 'bun';
  * switches networks and its old socket has not yet timed out. A room counts as active only
  * while it forwards frames between two sockets, and a room with one socket lasts minutes.
  *
- * Each socket names an admission token in its URL, `/relay/<room>?t=<token>`, which the clients
- * derive from the key in the invite link. A room holds to the first token it sees: a socket with
- * another one is refused, so someone who learns a room's name but not its key can neither join
- * it nor take the place of a socket gone silent. The room forgets its token once it is empty.
+ * Each socket asks for two subprotocols in its `Sec-WebSocket-Protocol` header: `caissa.v1`,
+ * which the relay echoes, and `t.<token>`, the room's admission token, which the clients derive
+ * from the key in the invite link. The room's name is the first 16 bytes of the SHA-256 of the
+ * token, in URL-safe base64, and the relay admits a socket only to the room its token names. So
+ * someone who learns a room's name but not its key can neither join it nor take the place of a
+ * socket gone silent, and the token never appears in a URL, where access logs would keep it.
  *
  * Each client may hold a few sockets at once, counted from the request on, so that many
  * upgrades at once cannot all pass the check. An IPv6 client is its /64, the block one home or
@@ -38,8 +41,6 @@ export const CLOSE = {
 	idle: 4408,
 	/** No frame forwarded in the room for `idleRoomMs`, or no other socket for `loneRoomMs`. */
 	expired: 4410,
-	/** The socket's admission token is not the room's. */
-	forbidden: 4403,
 	/** The relay is shutting down. */
 	goingAway: 1001
 } as const;
@@ -88,11 +89,31 @@ export const DEFAULTS = {
 } as const;
 
 const ROOM = /^\/relay\/([A-Za-z0-9_-]{8,64})$/;
-const TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
+const TOKEN = /^t\.([A-Za-z0-9_-]{16,64})$/;
+
+/** The subprotocol the relay speaks, which it echoes to a socket it admits. */
+export const PROTOCOL = 'caissa.v1';
+
+/** The room a token admits to: the first 16 bytes of the SHA-256 of its text, URL-safe base64. */
+export function roomOf(token: string): string {
+	return createHash('sha256').update(token).digest().subarray(0, 16).toString('base64url');
+}
+
+/** The admission token among a request's subprotocols, if it asks for the relay's own as well. */
+function tokenOf(request: Request): string | null {
+	const offered = (request.headers.get('sec-websocket-protocol') ?? '')
+		.split(',')
+		.map((p) => p.trim());
+	if (!offered.includes(PROTOCOL)) return null;
+	for (const p of offered) {
+		const token = TOKEN.exec(p)?.[1];
+		if (token) return token;
+	}
+	return null;
+}
 
 interface Peer {
 	readonly room: string;
-	readonly token: string;
 	readonly client: string;
 	/** Whether the socket still holds its place in its client's count. */
 	counted: boolean;
@@ -103,8 +124,6 @@ interface Peer {
 
 interface Room {
 	readonly sockets: Set<ServerWebSocket<Peer>>;
-	/** The admission token of the room's first socket, which every other must match. */
-	readonly token: string;
 	/** When a frame was last forwarded. */
 	activeAt: number;
 	/** Since when the room has held one socket, or null while it holds two. */
@@ -207,12 +226,10 @@ export function startRelay(options: RelayOptions): Relay {
 			if (!allowed(request.headers.get('origin')))
 				return new Response('origin not allowed', { status: 403 });
 			const room = match[1]!;
-			const token = url.searchParams.get('t') ?? '';
-			if (!TOKEN.test(token)) return new Response('no admission token', { status: 403 });
-			const existing = rooms.get(room);
-			if (existing && existing.token !== token)
-				return new Response('wrong admission token', { status: 403 });
-			if (!existing && rooms.size >= o.maxRooms)
+			const token = tokenOf(request);
+			if (token === null) return new Response('no admission token', { status: 403 });
+			if (roomOf(token) !== room) return new Response('wrong admission token', { status: 403 });
+			if (!rooms.has(room) && rooms.size >= o.maxRooms)
 				return new Response('too many rooms', { status: 503 });
 			const client = clientOf(request, server);
 			const held = perClient.get(client) ?? 0;
@@ -220,7 +237,6 @@ export function startRelay(options: RelayOptions): Relay {
 			const now = Date.now();
 			const data: Peer = {
 				room,
-				token,
 				client,
 				counted: true,
 				tokens: o.rateBurst,
@@ -229,7 +245,8 @@ export function startRelay(options: RelayOptions): Relay {
 			};
 			// The place is taken now, before the upgrade completes.
 			perClient.set(client, held + 1);
-			if (server.upgrade(request, { data })) return undefined;
+			const headers = { 'Sec-WebSocket-Protocol': PROTOCOL };
+			if (server.upgrade(request, { data, headers })) return undefined;
 			uncount(data);
 			return new Response('expected a websocket', { status: 426 });
 		},
@@ -242,16 +259,14 @@ export function startRelay(options: RelayOptions): Relay {
 			idleTimeout: 0,
 			sendPings: false,
 			open(ws) {
-				const { room: name, token } = ws.data;
+				const name = ws.data.room;
 				const now = Date.now();
 				let room = rooms.get(name);
 				if (!room) {
 					if (rooms.size >= o.maxRooms) return ws.close(CLOSE.busy, 'too many rooms');
-					room = { sockets: new Set(), token, activeAt: now, aloneSince: now };
+					room = { sockets: new Set(), activeAt: now, aloneSince: now };
 					rooms.set(name, room);
 				}
-				// Another socket may have opened the room between this one's request and now.
-				if (room.token !== token) return ws.close(CLOSE.forbidden, 'wrong admission token');
 				if (room.sockets.size >= 2)
 					for (const s of room.sockets)
 						if (now - s.data.seenAt > staleSocketMs && leave(room, s))
