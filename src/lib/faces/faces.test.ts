@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BOTS } from '#lib/bots/roster.ts';
 import { FACES, faceOf, pieceForRating } from '#lib/bots/faces.ts';
 import { faceFrom, ownFaceSpec, playerFace } from './own.ts';
+import { OWN_FACES, OWN_HUES, ownProps, randomOwnFace } from './pick.ts';
 import {
 	FACE_PIECES,
 	FACE_PROPS,
@@ -124,5 +125,42 @@ describe('faceFrom', () => {
 			expect(faceFrom(bad)).toBeNull();
 		expect(faceFrom({ piece: 'rook', hue: '1', prop: null })).toBeNull();
 		expect(faceFrom({ piece: 'rook', hue: 1, prop: 'cape' })).toBeNull();
+	});
+});
+
+describe('the faces a player can pick', () => {
+	it('are every piece, bare or with one prop that fits it, on every hue', () => {
+		const keys = new Set(OWN_FACES.map((f) => `${f.piece} ${f.hue} ${f.prop}`));
+		expect(keys.size).toBe(OWN_FACES.length);
+		let count = 0;
+		for (const piece of FACE_PIECES)
+			for (const prop of [null, ...FACE_PROPS])
+				for (const hue of OWN_HUES) {
+					const fits = prop === null || (prop !== 'laurel' && propFits(prop, piece));
+					expect(keys.has(`${piece} ${hue} ${prop}`)).toBe(fits);
+					if (fits) count++;
+				}
+		expect(OWN_FACES).toHaveLength(count);
+		expect(OWN_FACES).toHaveLength(948);
+		expect(ownProps('queen')).not.toContain('laurel');
+	});
+
+	it('are each as likely to be drawn as any other', () => {
+		const n = OWN_FACES.length;
+		expect(randomOwnFace(() => 0)).toEqual(OWN_FACES[0]);
+		expect(randomOwnFace(() => (n - 1) / n)).toEqual(OWN_FACES[n - 1]);
+		for (let i = 0; i < n; i++) expect(randomOwnFace(() => (i + 0.5) / n)).toBe(OWN_FACES[i]);
+	});
+
+	it('show their prop at both levels of detail', () => {
+		for (const face of OWN_FACES)
+			for (const detail of ['full', 'simple'] as const) {
+				const markup = faceMarkup(ownFaceSpec(face), 'neutral', detail);
+				expect(markup).not.toContain('NaN');
+				if (face.prop)
+					expect(markup, `${face.piece} ${face.prop} ${detail}`).not.toBe(
+						faceMarkup(ownFaceSpec({ ...face, prop: null }), 'neutral', detail)
+					);
+			}
 	});
 });

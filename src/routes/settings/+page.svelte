@@ -7,7 +7,8 @@
 	import { findMarks, type OverlayKind } from '#lib/chess/overlays.ts';
 	import Face from '#lib/faces/Face.svelte';
 	import { ownFaceSpec } from '#lib/faces/own.ts';
-	import { FACE_PIECES, FACE_PROPS, propFits, type FaceProp } from '#lib/faces/render.ts';
+	import { OWN_HUES, ownProps, randomOwnFace } from '#lib/faces/pick.ts';
+	import { FACE_PIECES, propFits, type FaceProp } from '#lib/faces/render.ts';
 	import { play } from '#lib/chess/position.ts';
 	import type { Fen, SquareName, Uci } from '#lib/chess/types.ts';
 	import { playSound, soundForMove } from '#lib/sound/index.ts';
@@ -80,7 +81,6 @@
 		{ value: 'off', label: 'Off' }
 	] as const;
 
-	const FACE_HUES = [0, 30, 60, 95, 140, 175, 200, 230, 260, 290, 320, 345] as const;
 	const PROP_NAMES: Readonly<Record<FaceProp, string>> = {
 		roundGlasses: 'Round glasses',
 		squareGlasses: 'Square glasses',
@@ -99,8 +99,7 @@
 		laurel: 'Laurel'
 	};
 	const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-	/** The laurel stays Caissa's. */
-	const props = $derived(FACE_PROPS.filter((p) => p !== 'laurel' && propFits(p, s.face.piece)));
+	const props = $derived(ownProps(s.face.piece));
 
 	const THEME_OPTIONS = [
 		{ value: 'system', label: 'System' },
@@ -145,7 +144,7 @@
 		const games = await store.games.list();
 		await Promise.all(games.map((g) => store?.games.remove(g.id)));
 		const { updatedAt: _, ...defaults } = DEFAULT_SETTINGS;
-		settings.update(defaults);
+		settings.update({ ...defaults, face: randomOwnFace() });
 		resetPreview();
 		status = 'All data erased.';
 	}
@@ -380,7 +379,7 @@
 						</div>
 						<span id="face-hue-label" class="sub">Colour</span>
 						<div class="swatches hues" role="radiogroup" aria-labelledby="face-hue-label">
-							{#each FACE_HUES as hue (hue)}
+							{#each OWN_HUES as hue (hue)}
 								<button
 									type="button"
 									class="hue"
