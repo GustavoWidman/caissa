@@ -81,7 +81,7 @@
 		gap: var(--space-2);
 		font-weight: 600;
 		line-height: 1.3;
-		color: var(--accent);
+		color: color-mix(in srgb, var(--accent) 55%, var(--text));
 	}
 
 	.body {
