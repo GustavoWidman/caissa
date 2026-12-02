@@ -604,7 +604,7 @@
 
 	@media (min-width: 760px) {
 		.analysis {
-			grid-template-columns: minmax(0, min(100%, calc(100dvh - 7rem))) minmax(20rem, 24rem);
+			grid-template-columns: minmax(0, min(100%, calc(100dvh - 7rem))) min(24rem, max(20rem, 30vw));
 			justify-content: center;
 			align-items: start;
 			gap: var(--space-5);

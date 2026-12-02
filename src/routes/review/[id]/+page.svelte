@@ -605,7 +605,10 @@
 
 	@media (min-width: 760px) {
 		.review {
-			grid-template-columns: minmax(0, min(100%, calc(100dvh - 8.5rem))) minmax(20rem, 24rem);
+			grid-template-columns: minmax(0, min(100%, calc(100dvh - 8.5rem))) min(
+					24rem,
+					max(20rem, 30vw)
+				);
 			justify-content: center;
 			align-items: start;
 			gap: var(--space-5);
