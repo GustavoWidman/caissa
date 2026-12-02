@@ -25,9 +25,12 @@
 	class="sheet"
 	aria-label={title}
 	onclose={() => {
+		// The close event arrives a task after closing, by which time a key may have reopened it.
+		if (dialog.open) return;
 		open = false;
 		onclose?.();
 	}}
+	oncancel={() => (open = false)}
 	onclick={(e) => e.target === dialog && dialog.close()}
 >
 	<div class="panel">

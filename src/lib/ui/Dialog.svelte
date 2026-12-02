@@ -51,10 +51,13 @@
 	tabindex="-1"
 	aria-labelledby="{uid}-title"
 	onclose={() => {
+		// The close event arrives a task after closing, by which time a key may have reopened it.
+		if (dialog.open) return;
 		open = false;
 		if (confirmed) onconfirm();
 		else oncancel?.();
 	}}
+	oncancel={() => (open = false)}
 	onclick={(e) => e.target === dialog && dialog.close()}
 	onkeydown={(e) => {
 		if (e.key === 'Enter' && e.target === dialog) {
