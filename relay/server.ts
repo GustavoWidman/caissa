@@ -46,6 +46,8 @@ export interface RelayOptions {
 	/** A socket silent this long gives its place in a full room to a newcomer. */
 	readonly staleSocketMs?: number;
 	readonly idleRoomMs?: number;
+	/** Bytes queued for a socket that reads too slowly before the relay closes it. */
+	readonly backpressureBytes?: number;
 }
 
 export const DEFAULTS = {
@@ -58,7 +60,8 @@ export const DEFAULTS = {
 	idleSocketMs: 70_000,
 	// A live client answers every ping within a few seconds.
 	staleSocketMs: 30_000,
-	idleRoomMs: 2 * 60 * 60 * 1000
+	idleRoomMs: 2 * 60 * 60 * 1000,
+	backpressureBytes: 128 * 1024
 } as const;
 
 const ROOM = /^\/relay\/([A-Za-z0-9_-]{8,64})$/;
@@ -139,6 +142,9 @@ export function startRelay(options: RelayOptions): Relay {
 		},
 		websocket: {
 			maxPayloadLength: o.maxFrameBytes,
+			// A socket that stops reading is closed before its queue grows past this.
+			backpressureLimit: o.backpressureBytes,
+			closeOnBackpressureLimit: true,
 			// The relay runs its own liveness check below.
 			idleTimeout: 0,
 			sendPings: false,
