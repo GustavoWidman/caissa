@@ -3,8 +3,8 @@
  * its rating played in the same position. It reads rated blitz and rapid games from a Lichess
  * PGN export, takes positions past the opening from players in each rating band, and has a bot
  * with no personality at the band's middle rating choose a move there, once picking among the
- * engine's lines and once with Maia. It also prints how often Maia's single likeliest move is
- * the one played.
+ * engine's lines and once with Maia, at the temperature and engine guide the bots of that
+ * strength use. It also prints how often Maia's single likeliest move is the one played.
  *
  *   bun scripts/humanness-check.ts <games.pgn> [--positions 400] [--seed 1]
  *
@@ -23,11 +23,10 @@ import { parsePgn, startingPosition } from 'chessops/pgn';
 import { parseSan } from 'chessops/san';
 import { chooseWithStyle } from '#lib/bots/choose.ts';
 import { BOTS } from '#lib/bots/roster.ts';
-import { baseStyle } from '#lib/bots/styles.ts';
+import { baseStyle, maiaAt } from '#lib/bots/styles.ts';
 import { uciOf } from '#lib/chess/position.ts';
 import type { Fen, Uci } from '#lib/chess/types.ts';
 import { createNodeEngine } from '#lib/engine/node.ts';
-import { MAIA_RANGE } from '#lib/maia/index.ts';
 import { createNodeMaia } from '#lib/maia/node.ts';
 import { mulberry32 } from '#lib/random.ts';
 
@@ -100,8 +99,8 @@ for (const band of BANDS) {
 		chosen.push(pool.splice(Math.floor(pick() * pool.length), 1)[0]!);
 	const rating = Math.round((band.low + band.high) / 2);
 	const engineStyle = { ...baseStyle(rating), maia: null };
-	const elo = Math.min(MAIA_RANGE[1], Math.max(MAIA_RANGE[0], rating));
-	const humanStyle = { ...baseStyle(rating), maia: { elo, temperature: 1 } };
+	const humanStyle = { ...baseStyle(rating), maia: maiaAt(rating) };
+	const { elo } = humanStyle.maia;
 	let byEngine = 0;
 	let byMaia = 0;
 	let maiaTop = 0;

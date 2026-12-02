@@ -77,11 +77,17 @@ export interface Style {
 	readonly paceSpread: number;
 	/**
 	 * Human-like move choice. When set, Maia 3 proposes the moves, as a player rated `elo` would
-	 * play them, and the leanings reweight its probabilities; the search knobs above then only
-	 * serve the book and the trap search. `temperature` below 1 sharpens Maia toward its
-	 * favourite move, which plays stronger.
+	 * play them, and the leanings reweight its probabilities. `temperature` below 1 sharpens Maia
+	 * toward its favourite move. `guide` adds that many times the engine's value of each of
+	 * Maia's likeliest moves, searched with this style's node budget: the 5M model alone plays
+	 * well below the masters' ratings, and the guide makes up the difference among moves people
+	 * actually play.
 	 */
-	readonly maia: { readonly elo: number; readonly temperature: number } | null;
+	readonly maia: {
+		readonly elo: number;
+		readonly temperature: number;
+		readonly guide: number;
+	} | null;
 }
 
 /** The smallest temperature leans are scaled by, so a near-perfect bot still shows its taste. */
@@ -142,6 +148,37 @@ function ladderAt(rating: number): number[] {
 	});
 }
 
+/**
+ * Maia's settings by strength, one row per tuned rating: rating, temperature, engine guide. The
+ * 5M model sampled as it is plays near its rating input up to about 1300 and ever further below
+ * it above, so stronger bots sharpen it and lean on the engine more.
+ */
+const MAIA_LADDER = [
+	[600, 1, 0],
+	[1300, 1, 0],
+	[1600, 0.5, 4],
+	[2200, 0.5, 6],
+	[2600, 0.5, 14],
+	[3000, 0.5, 24]
+] as const;
+
+/** Maia's settings for a bot of this strength. */
+export function maiaAt(rating: number): NonNullable<Style['maia']> {
+	const i = Math.max(
+		0,
+		MAIA_LADDER.findLastIndex((row) => row[0] <= rating)
+	);
+	const low = MAIA_LADDER[i]!;
+	const high = MAIA_LADDER[Math.min(i + 1, MAIA_LADDER.length - 1)]!;
+	const t =
+		high[0] === low[0] ? 0 : Math.min(1, Math.max(0, (rating - low[0]) / (high[0] - low[0])));
+	return {
+		elo: Math.min(MAIA_RANGE[1], Math.max(MAIA_RANGE[0], rating)),
+		temperature: Number((low[1] + (high[1] - low[1]) * t).toFixed(3)),
+		guide: Number((low[2] + (high[2] - low[2]) * t).toFixed(3))
+	};
+}
+
 /** The style of a bot with no personality at the given strength. */
 export function baseStyle(rating: number): Style {
 	const [
@@ -199,8 +236,6 @@ interface Flavour {
 	/** Multiplies the base pace. */
 	readonly pace?: number;
 	readonly paceSpread?: number;
-	/** Maia's temperature, for a bot that plays with Maia. */
-	readonly maiaTemperature?: number;
 }
 
 /** How each personality bends the base style. */
@@ -354,7 +389,7 @@ export function styleFor(
 		openingSense: add('openingSense'),
 		paceMs: Math.round(base.paceMs * (flavour.pace ?? 1) * (extra.pace ?? 1)),
 		paceSpread: extra.paceSpread ?? flavour.paceSpread ?? base.paceSpread,
-		maia: human ? { elo: rating, temperature: extra.maiaTemperature ?? 1 } : null
+		maia: human ? maiaAt(rating) : null
 	};
 }
 
