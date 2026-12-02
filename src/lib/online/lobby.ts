@@ -90,6 +90,11 @@ export interface LobbyState {
 	readonly failure: LobbyFailure | null;
 	/** Lobby messages that arrived after the lock and were refused. */
 	readonly rejected: number;
+	/**
+	 * Whether this side has said hello to a run of the peer's app, which then knows its terms.
+	 * Absent in a state kept before it was recorded, which counts as greeted.
+	 */
+	readonly greeted?: boolean;
 }
 
 export type LobbyPhase = 'waiting' | 'agreeing' | 'starting' | 'locked' | 'failed';
@@ -99,6 +104,8 @@ export type LobbyAction =
 	| { readonly type: 'connected'; readonly restarted: boolean }
 	| { readonly type: 'received'; readonly message: LobbyMessage }
 	| { readonly type: 'propose'; readonly terms: Terms }
+	/** Replaces the host's opening terms before the guest has heard them. */
+	| { readonly type: 'setOpening'; readonly terms: Terms }
 	| { readonly type: 'setHostColor'; readonly hostColor: Color | 'random' }
 	| { readonly type: 'setClock'; readonly clock: TimeControl | null }
 	/** Sets one player's aids, or both players' at once. */
@@ -143,8 +150,21 @@ export function initLobby(options: {
 		secret: options.secret,
 		lock: null,
 		failure: null,
-		rejected: 0
+		rejected: 0,
+		greeted: false
 	};
+}
+
+/** Whether the host may still change its opening terms outright: no guest has heard them. */
+export function isOpening(state: LobbyState): boolean {
+	return (
+		state.role === 'host' &&
+		state.greeted === false &&
+		!state.peer &&
+		!state.lock &&
+		state.lastRev === 0 &&
+		!state.ready.host
+	);
 }
 
 export function phaseOf(state: LobbyState): LobbyPhase {
@@ -365,7 +385,7 @@ export function reduceLobby(state: LobbyState, action: LobbyAction): Step {
 	switch (action.type) {
 		case 'connected': {
 			// The peer's hello brings its readiness; its proposal it sends again.
-			let next = state;
+			let next: LobbyState = state.greeted ? state : { ...state, greeted: true };
 			if (action.restarted && !state.lock)
 				next = { ...next, proposals: { ...next.proposals, [peer]: null } };
 			const send: LobbyMessage[] = [
@@ -389,6 +409,11 @@ export function reduceLobby(state: LobbyState, action: LobbyAction): Step {
 			return receive(state, action.message);
 		case 'propose':
 			return propose(state, action.terms);
+		case 'setOpening': {
+			if (!isOpening(state)) return step(state);
+			const { terms } = action;
+			return step({ ...state, agreed: { rev: 0, terms }, known: { 0: terms } });
+		}
 		case 'setHostColor':
 			return edit(state, (t) => ({ ...t, hostColor: action.hostColor }));
 		case 'setClock':

@@ -35,7 +35,7 @@ export async function openLink(options: {
 
 export { inviteUrl, newInvite, parseInvite, type Invite, type Role } from './crypto.ts';
 export type { Link, LinkState } from './link.ts';
-export { phaseOf, draftOf, isReady, type LobbyPhase, type LobbyState } from './lobby.ts';
+export { phaseOf, draftOf, isOpening, isReady, type LobbyPhase, type LobbyState } from './lobby.ts';
 export {
 	OnlineMatch,
 	friendGame,
