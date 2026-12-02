@@ -55,7 +55,9 @@ export interface SocketLike {
 
 export interface RelaySocketOptions {
 	readonly url: string;
-	readonly connect?: (url: string) => SocketLike;
+	/** The subprotocols the socket asks for, which carry the room's admission token. */
+	readonly protocols?: readonly string[];
+	readonly connect?: (url: string, protocols: readonly string[]) => SocketLike;
 	/** The first reconnect waits this long, doubling up to `maxBackoffMs`. */
 	readonly backoffMs?: number;
 	readonly maxBackoffMs?: number;
@@ -92,7 +94,8 @@ export class RelaySocket implements RelayPath {
 
 	constructor(options: RelaySocketOptions) {
 		this.#o = {
-			connect: (url) => new WebSocket(url) as SocketLike,
+			connect: (url, protocols) => new WebSocket(url, [...protocols]) as SocketLike,
+			protocols: [],
 			backoffMs: 500,
 			maxBackoffMs: 15_000,
 			silenceMs: 60_000,
@@ -134,7 +137,7 @@ export class RelaySocket implements RelayPath {
 	}
 
 	#dial() {
-		const socket = this.#o.connect(this.#o.url);
+		const socket = this.#o.connect(this.#o.url, this.#o.protocols);
 		socket.binaryType = 'arraybuffer';
 		this.#socket = socket;
 		socket.onopen = () => {

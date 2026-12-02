@@ -88,3 +88,33 @@ export function sha256(data: Uint8Array): Uint8Array {
 }
 
 export const sha256Hex = (text: string): string => toHex(sha256(utf8.encode(text)));
+
+/** HMAC-SHA-256 (RFC 2104), synchronous like `sha256`. */
+export function hmacSha256(key: Uint8Array, data: Uint8Array): Uint8Array {
+	const block = new Uint8Array(64);
+	block.set(key.length > 64 ? sha256(key) : key);
+	const inner = new Uint8Array(64 + data.length);
+	const outer = new Uint8Array(64 + 32);
+	for (let i = 0; i < 64; i++) {
+		inner[i] = block[i]! ^ 0x36;
+		outer[i] = block[i]! ^ 0x5c;
+	}
+	inner.set(data, 64);
+	outer.set(sha256(inner), 64);
+	return sha256(outer);
+}
+
+/** HKDF-SHA-256 (RFC 5869), synchronous; at most 32 bytes of output, which is all it is used for. */
+export function hkdfSha256(
+	ikm: Uint8Array,
+	salt: Uint8Array,
+	info: Uint8Array,
+	length: number
+): Uint8Array {
+	if (length > 32) throw new Error('hkdfSha256 gives at most 32 bytes');
+	const prk = hmacSha256(salt, ikm);
+	const input = new Uint8Array(info.length + 1);
+	input.set(info);
+	input[info.length] = 1;
+	return hmacSha256(prk, input).slice(0, length);
+}

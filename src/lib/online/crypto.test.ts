@@ -1,13 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { fromBase64Url, randomBytes, sha256, toBase64Url, toHex, utf8 } from './bytes.ts';
+import {
+	fromBase64Url,
+	hkdfSha256,
+	hmacSha256,
+	randomBytes,
+	sha256,
+	toBase64Url,
+	toHex,
+	utf8
+} from './bytes.ts';
 import {
 	REPLAY_WINDOW,
 	createCipher,
 	inviteUrl,
 	newInvite,
 	parseInvite,
+	relayProtocols,
 	relayToken,
 	relayUrl,
+	roomOf,
 	type Invite
 } from './crypto.ts';
 
@@ -41,6 +52,27 @@ describe('bytes', () => {
 			expect(sha256(data)).toEqual(reference);
 		}
 	});
+
+	it('derives HMAC and HKDF exactly as WebCrypto does', async () => {
+		for (const length of [1, 16, 64, 100]) {
+			const key = randomBytes(length);
+			const data = randomBytes(37);
+			const hmac = { name: 'HMAC', hash: 'SHA-256' };
+			const k = await crypto.subtle.importKey('raw', key, hmac, false, ['sign']);
+			const reference = new Uint8Array(await crypto.subtle.sign('HMAC', k, data));
+			expect(hmacSha256(key, data)).toEqual(reference);
+		}
+		const ikm = randomBytes(32);
+		const salt = utf8.encode('salt');
+		const info = utf8.encode('info');
+		const master = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+		const bits = await crypto.subtle.deriveBits(
+			{ name: 'HKDF', hash: 'SHA-256', salt, info },
+			master,
+			128
+		);
+		expect(hkdfSha256(ikm, salt, info, 16)).toEqual(new Uint8Array(bits));
+	});
 });
 
 describe('invites', () => {
@@ -52,31 +84,34 @@ describe('invites', () => {
 		expect(fromBase64Url(invite.key)).toHaveLength(32);
 	});
 
-	it('refuses links without a well-formed room and a 32-byte key', () => {
+	it('refuses links without a 32-byte key and the room that key names', () => {
 		const { room, key } = newInvite();
 		expect(parseInvite(`https://x.test/p/${room}`)).toBeUndefined();
 		expect(parseInvite(`https://x.test/p/${room}#${key.slice(1)}`)).toBeUndefined();
 		expect(parseInvite(`https://x.test/p/short#${key}`)).toBeUndefined();
+		expect(parseInvite(`https://x.test/p/${newInvite().room}#${key}`)).toBeUndefined();
 		expect(parseInvite(`https://x.test/review/${room}#${key}`)).toBeUndefined();
 		expect(parseInvite('not a link')).toBeUndefined();
 	});
 
-	it('points the relay socket at the same host, with the room’s token', () => {
-		expect(relayUrl('https://caissa.example.com/p/x', 'abcdefgh', 'tok')).toBe(
-			'wss://caissa.example.com/relay/abcdefgh?t=tok'
+	it('points the relay socket at the same host, and carries the token as a subprotocol', () => {
+		expect(relayUrl('https://caissa.example.com/p/x', 'abcdefgh')).toBe(
+			'wss://caissa.example.com/relay/abcdefgh'
 		);
-		expect(relayUrl('http://localhost:5173', 'abcdefgh', 'tok')).toBe(
-			'ws://localhost:5173/relay/abcdefgh?t=tok'
+		expect(relayUrl('http://localhost:5173', 'abcdefgh')).toBe(
+			'ws://localhost:5173/relay/abcdefgh'
 		);
+		expect(relayProtocols('tok')).toEqual(['caissa.v1', 't.tok']);
 	});
 
-	it('derives the same relay token from the same invite, and another from any other', async () => {
+	it('derives the token from the key, and the room from the token', () => {
 		const invite = newInvite();
-		const token = await relayToken(invite);
+		const token = relayToken(invite.key);
 		expect(token).toMatch(/^[A-Za-z0-9_-]{22}$/);
-		expect(await relayToken({ ...invite })).toBe(token);
-		expect(await relayToken({ ...invite, key: newInvite().key })).not.toBe(token);
-		expect(await relayToken({ ...invite, room: newInvite().room })).not.toBe(token);
+		expect(relayToken(invite.key)).toBe(token);
+		expect(relayToken(newInvite().key)).not.toBe(token);
+		expect(invite.room).toBe(roomOf(token));
+		expect(invite.room).toBe(toBase64Url(sha256(utf8.encode(token)).slice(0, 16)));
 	});
 });
 
