@@ -23,6 +23,8 @@ async function startAgainst(page: Page, bot: string) {
 	await page.getByRole('button', { name: `Play ${bot}` }).click();
 	await expect(page).toHaveURL(/\/play\/[^/]+$/);
 	await expect(page.locator('cg-board')).toBeVisible();
+	// The board takes input once the screen has finished sliding in.
+	await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
 }
 
 const moveCount = (page: Page) => page.locator('.move-list button.move').count();
