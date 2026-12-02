@@ -99,7 +99,8 @@
 		laurel: 'Laurel'
 	};
 	const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-	const props = $derived(FACE_PROPS.filter((p) => propFits(p, s.face.piece)));
+	/** The laurel stays Caissa's. */
+	const props = $derived(FACE_PROPS.filter((p) => p !== 'laurel' && propFits(p, s.face.piece)));
 
 	const THEME_OPTIONS = [
 		{ value: 'system', label: 'System' },
