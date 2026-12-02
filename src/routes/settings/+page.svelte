@@ -235,6 +235,12 @@
 						checked={s.confirmResign}
 						onchange={(confirmResign) => set({ confirmResign })}
 					/>
+					<Toggle
+						label="Type moves with the keyboard"
+						description={`Letter shortcuts then need ${keyName('alt')}.`}
+						checked={s.typeMoves}
+						onchange={(typeMoves) => set({ typeMoves })}
+					/>
 					<div class="row stacked">
 						<span class="text">
 							<span>Draw with left click while holding</span>

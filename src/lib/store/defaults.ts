@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	drawKey: 'alt',
 	autoQueen: false,
 	confirmResign: true,
+	typeMoves: false,
 	sound: { enabled: true, volume: 0.7 },
 	assists: DEFAULT_ASSISTS
 };

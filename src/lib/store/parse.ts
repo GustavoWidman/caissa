@@ -229,6 +229,7 @@ export function parseSettings(value: unknown, path: string): Settings {
 		drawKey: field('drawKey', (x, p) => oneOf(x, p, DRAW_KEYS), d.drawKey),
 		autoQueen: field('autoQueen', boolean, d.autoQueen),
 		confirmResign: field('confirmResign', boolean, d.confirmResign),
+		typeMoves: field('typeMoves', boolean, d.typeMoves),
 		sound: {
 			enabled:
 				sound.enabled === undefined

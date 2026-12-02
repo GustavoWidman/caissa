@@ -69,6 +69,8 @@ export interface Settings {
 	readonly drawKey: DrawKeyId;
 	readonly autoQueen: boolean;
 	readonly confirmResign: boolean;
+	/** Typing a move on the keyboard plays it. */
+	readonly typeMoves: boolean;
 	readonly sound: { readonly enabled: boolean; readonly volume: number };
 	/** The assists a new game starts with. */
 	readonly assists: Assists;
