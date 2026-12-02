@@ -535,6 +535,23 @@ describe('analysis', () => {
 		expect(session.record.moves).toEqual(['h1h2']);
 	});
 
+	it('drops the analysis of positions a takeback leaves behind', async () => {
+		const h = harness();
+		const deps = { ...h.deps, startEngine: async () => slowEngine(new Map()) };
+		const assists = { ...OFF, annotations: true, takebacks: true };
+		const session = new GameSession(record({ assists }), deps);
+		sessions.push(session);
+		session.start();
+		session.move('e2e4' as Uci);
+		while (session.record.moves.length < 2) await vi.advanceTimersByTimeAsync(10);
+		session.takeback();
+		session.move('d2d4' as Uci);
+		await vi.advanceTimersByTimeAsync(60);
+		expect(session.judgements.has(0)).toBe(true);
+		await vi.advanceTimersByTimeAsync(2_000);
+		for (const evaluation of session.evaluations.values())
+			expect(evaluation.depth).toBe(ANALYSIS_DEPTH);
+	});
 });
 
 describe('draw offers', () => {

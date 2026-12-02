@@ -125,6 +125,8 @@ export class GameSession {
 	#held: Uci | null = null;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#analysing = false;
+	/** The position under analysis, dropped once the game no longer needs it. */
+	#analysis: { readonly fen: Fen; readonly controller: AbortController } | undefined;
 	#disposed = false;
 	readonly #urgent = new Set<Fen>();
 	readonly #coached = new Set<number>();
@@ -684,10 +686,10 @@ export class GameSession {
 	}
 
 	#kick() {
-		if (this.#analysing || this.#disposed) return;
-		const first = this.#wanted()[0];
-		if (!first) return;
-		void this.#analyse();
+		if (this.#disposed) return;
+		const wanted = this.#wanted();
+		if (this.#analysis && !wanted.includes(this.#analysis.fen)) this.#analysis.controller.abort();
+		if (!this.#analysing && wanted.length) void this.#analyse();
 	}
 
 	async #analyse() {
@@ -698,18 +700,25 @@ export class GameSession {
 			const analyser = await this.#analyser;
 			let failed: Fen | undefined;
 			for (let fen = this.#wanted()[0]; fen && !this.#disposed; fen = this.#wanted()[0]) {
+				const controller = new AbortController();
+				this.#analysis = { fen, controller };
 				try {
 					const evaluation = await analyser.evaluate(fen, {
 						depth: ANALYSIS_DEPTH,
-						multiPv: 2
+						multiPv: 2,
+						signal: controller.signal
 					});
+					if (controller.signal.aborted) continue;
 					this.evaluations.set(fen, evaluation);
 					this.#judge();
 					this.#notify();
 				} catch (error) {
+					if (controller.signal.aborted) continue;
 					if (this.#disposed || failed === fen) break;
 					failed = fen;
 					console.error(error);
+				} finally {
+					this.#analysis = undefined;
 				}
 			}
 		} finally {
