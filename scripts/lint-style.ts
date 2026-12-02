@@ -4,7 +4,8 @@
  *
  * - no `gradient(` in a Svelte or CSS file other than src/app.css;
  * - no raw hex or rgb colour outside the files that define colours;
- * - no `border-radius` (or `--radius-*` token) above 8px, except 50% and 999px.
+ * - no `border-radius` (or `--radius-*` token) above 8px, except 50% and 999px;
+ * - no `:hover` outside `@media (hover: hover)`, since a tap on a touch screen leaves it on.
  *
  * Prints `file:line  rule  text` for each hit and exits 1 when there is any.
  */
@@ -46,9 +47,19 @@ const hits: string[] = [];
 for (const file of sources) {
 	const styled = /\.(svelte|css)$/.test(file);
 	const lines = readFileSync(file, 'utf8').split('\n');
+	/** The open CSS blocks, true for each `@media (hover: hover)`. */
+	const blocks: boolean[] = [];
+	let css = file.endsWith('.css');
 	lines.forEach((line, i) => {
 		const report = (rule: string) => hits.push(`${file}:${i + 1}  ${rule}  ${line.trim()}`);
 		if (styled && file !== 'src/app.css' && line.includes('gradient(')) report('no-gradient');
+		if (line.startsWith('<style')) css = true;
+		if (line.startsWith('</style')) css = false;
+		if (css && line.includes(':hover') && !blocks.includes(true)) report('hover-query');
+		if (css)
+			for (const char of line.match(/[{}]/g) ?? [])
+				if (char === '{') blocks.push(line.includes('@media (hover: hover)'));
+				else blocks.pop();
 		if (!COLOUR_HOMES.has(file) && (HEX.test(line) || RGB.test(line))) report('no-raw-colour');
 		for (const [, value] of line.matchAll(RADIUS))
 			if (value && radiusTooLarge(value)) report('max-radius');

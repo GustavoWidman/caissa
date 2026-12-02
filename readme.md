@@ -147,7 +147,7 @@ that a link to `/review/<id>` reaches the app.
 │   ├── openings.ts      # builds the opening book from lichess's cc0 dataset
 │   ├── pieces.ts        # fetches piece sets
 │   ├── calibrate.ts     # bot matches and the rating fit
-│   ├── lint-style.ts    # no gradients, no raw colours, no big corners
+│   ├── lint-style.ts    # no gradients, no raw colours, no big corners, hover only with a mouse
 │   └── icons.ts         # renders the app icons
 ├── src/
 │   ├── lib/
