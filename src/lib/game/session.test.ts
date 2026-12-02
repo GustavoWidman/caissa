@@ -492,6 +492,27 @@ describe('assists', () => {
 	});
 });
 
+describe('the bot’s lines', () => {
+	it('react to the player’s blunder once the coach’s analysis judges it', async () => {
+		const scores = new Map([[epdOf(play(ENDGAME, 'h1h2' as Uci)), -900]]);
+		const session = open(
+			record({ startFen: ENDGAME, assists: { ...OFF, annotations: true } }),
+			harness(scores)
+		);
+		session.move('h1h2' as Uci);
+		await vi.advanceTimersByTimeAsync(10);
+		expect(session.speech).toBe('Did you mean to do that?');
+	});
+
+	it('announce the bot’s check with every aid off', async () => {
+		const forcedCheck = parseFenText('7k/5Q2/8/8/8/3p4/8/4K3 b - - 0 1')!;
+		const session = open(record({ startFen: forcedCheck }), harness());
+		await botMoves();
+		expect(session.record.moves).toEqual(['d3d2']);
+		expect(session.speech).toBe('Check! I think.');
+	});
+});
+
 describe('analysis', () => {
 	it('judges only from full-depth evaluations while the game moves on', async () => {
 		const h = harness();
