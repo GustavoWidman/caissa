@@ -7,14 +7,13 @@
 	import { afterNavigate, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { BOTS, botById } from '#lib/bots/roster.ts';
+	import { BOTS } from '#lib/bots/roster.ts';
 	import { replay, turnOf } from '#lib/chess/position.ts';
 	import type { Fen, SquareName } from '#lib/chess/types.ts';
 	import { ownFaceSpec, playerFace } from '#lib/faces/own.ts';
-	import { newGame } from '#lib/game/setup.ts';
 	import ShortcutsSheet from '#lib/keys/ShortcutsSheet.svelte';
 	import Sidebar, { type NavItem, type OpenGame } from '#lib/shell/Sidebar.svelte';
-	import { ratingTrend, rematches, unfinished, type Rematch } from '#lib/shell/summary.ts';
+	import { ratingTrend, rematches, unfinished } from '#lib/shell/summary.ts';
 	import { unlockAudioOnGesture } from '#lib/sound/index.ts';
 	import { writeLocal } from '#lib/local.ts';
 	import { playerRating } from '#lib/store/rating.ts';
@@ -23,7 +22,7 @@
 	import { summarize } from '#lib/ui/games.ts';
 	import type { IconName } from '#lib/ui/icons.ts';
 	import { library } from './library.svelte.ts';
-	import { launch } from './play/handoff.ts';
+	import { rematchOf } from './play/rematch.ts';
 
 	let { children } = $props();
 
@@ -153,21 +152,6 @@
 		rating: rating && rating.games > 0 ? Math.round(rating.rating) : null
 	});
 
-	/** A new game against the same bot, on the same side and clock as the last one. */
-	function rematch({ botId, game }: Rematch) {
-		const bot = botById(botId);
-		if (!bot) return;
-		void launch(
-			newGame({
-				bot,
-				color: summarize(game).you,
-				timeControl: game.timeControl,
-				assists: $state.snapshot(settings.current.assists),
-				playerName: settings.current.playerName
-			})
-		);
-	}
-
 	const systemDark = new MediaQuery('(prefers-color-scheme: dark)');
 	const dark = $derived(
 		settings.current.theme === 'system' ? systemDark.current : settings.current.theme === 'dark'
@@ -216,7 +200,7 @@
 				{open}
 				{trend}
 				rematches={recent}
-				onrematch={rematch}
+				onrematch={(r) => rematchOf(r.game)}
 				{you}
 				{offline}
 				{dark}
