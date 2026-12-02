@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import { onMount } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import ShortcutsSheet from '#lib/keys/ShortcutsSheet.svelte';
@@ -55,6 +56,13 @@
 		return routes.some((r) => id === r || (r !== '/' && id.startsWith(`${r}/`)));
 	};
 
+	/** A tap on the tab of the screen already at its root scrolls it back to the top. */
+	function retap(event: MouseEvent, href: string) {
+		if (page.url.pathname !== href || page.url.search) return;
+		event.preventDefault();
+		window.scrollTo({ top: 0, behavior: prefersReducedMotion.current ? 'instant' : 'smooth' });
+	}
+
 	$effect(() => {
 		const { theme } = settings.current;
 		const root = document.documentElement;
@@ -100,7 +108,12 @@
 
 	<nav class="tabbar" aria-label="Main">
 		{#each NAV as item (item.href)}
-			<a href={item.href} class="tab" aria-current={isCurrent(item.routes) ? 'page' : undefined}>
+			<a
+				href={item.href}
+				class="tab"
+				aria-current={isCurrent(item.routes) ? 'page' : undefined}
+				onclick={(event) => retap(event, item.href)}
+			>
 				<Icon name={item.icon} />
 				<span>{item.label}</span>
 			</a>
