@@ -433,6 +433,73 @@ async function forge(from: Player, message: Message) {
 	await until(() => from.link.pending === 0);
 }
 
+describe('an online match across a reload', () => {
+	async function reloaded(kept: Kept[], host: Player, invite: Invite, relay: MemoryRelay) {
+		const { lobby, game, pending } = kept.at(-1)!;
+		const record = host.saved.at(-1)!;
+		host.match.close();
+		relay.replace('host');
+		return () =>
+			player(invite, 'host', relay, undefined, { resume: { lobby, game, record, pending } });
+	}
+
+	it('holds this side to a draw offer whose acceptance reaches the reloaded page', async () => {
+		const kept: Kept[] = [];
+		const { invite, relay, host, guest } = await setup({
+			terms: { ...openingTerms(), hostColor: 'white' },
+			keep: (k) => void kept.push(k)
+		});
+		await start(host, guest);
+		await play(host, guest, ['e2e4', 'e7e5']);
+		host.match.offerDraw();
+		await until(() => guest.match.offers.draw?.by === 'peer');
+		const reopen = await reloaded(kept, host, invite, relay);
+		guest.match.answerDraw(true);
+		const again = await reopen();
+		relay.reconnect('host');
+		await until(() => again.match.session!.phase.kind === 'over');
+		const agreed = { winner: null, termination: 'agreement' };
+		expect(again.match.session!.record.result).toEqual(agreed);
+		expect(guest.match.session!.record.result).toEqual(agreed);
+	});
+
+	it('starts the next game when the acceptance of its offer reaches the reloaded page', async () => {
+		const kept: Kept[] = [];
+		const { invite, relay, host, guest } = await setup({ keep: (k) => void kept.push(k) });
+		const { white, black } = await start(host, guest);
+		white.match.resign();
+		await until(() => black.match.session!.phase.kind === 'over');
+		host.match.offerRematch();
+		await until(() => guest.match.offers.rematch === 'peer');
+		const reopen = await reloaded(kept, host, invite, relay);
+		guest.match.answerRematch(true);
+		const again = await reopen();
+		relay.reconnect('host');
+		await until(() => again.match.game === 1);
+		expect(again.match.color).not.toBe(guest.match.color);
+		const [w, b] = again.match.color === 'white' ? [again, guest] : [guest, again];
+		await play(w, b, ['e2e4', 'e7e5']);
+	});
+
+	it('takes a message about the next game as the acceptance of its offer of one', async () => {
+		const { host, guest } = await setup();
+		await start(host, guest);
+		host.match.resign();
+		await until(() => guest.match.session!.phase.kind === 'over');
+		host.match.offerRematch();
+		await forge(guest, {
+			type: 'sync',
+			game: 1,
+			moves: [],
+			clocks: [],
+			takebacks: 0,
+			result: null
+		});
+		expect(host.match.game).toBe(1);
+		expect(host.match.session!.phase.kind).not.toBe('over');
+	});
+});
+
 describe('an online match against a modified app', () => {
 	async function opening(terms: Partial<Terms> = {}) {
 		const all = { ...openingTerms(), hostColor: 'white' as const, ...terms };

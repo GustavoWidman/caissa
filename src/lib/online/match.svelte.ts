@@ -72,6 +72,17 @@ interface Keeps {
 	readonly request: string | null;
 }
 
+/** This side's offers that an answer may still come for, as a reload keeps them. */
+export interface Pending {
+	readonly draws: readonly Spot[];
+	/** Takeback requests, cancelled ones too. */
+	readonly takebacks: readonly Request[];
+	/** Whether this side offered the next game. */
+	readonly rematch: boolean;
+}
+
+const NOTHING_PENDING: Pending = { draws: [], takebacks: [], rematch: false };
+
 /**
  * What a page keeps for a room, so that a reload picks the match up where it was. The lobby
  * carries this side's secret and its commitments, which must outlive the page once it has
@@ -83,6 +94,8 @@ export interface Kept {
 	readonly game: number;
 	/** The record of that game, once it has begun. */
 	readonly gameId: string | null;
+	/** This side's offers in that game that an answer may still come for. */
+	readonly pending: Pending;
 }
 
 /** A match to pick up again, as when the page reloads. */
@@ -91,6 +104,7 @@ export interface Resume {
 	readonly game: number;
 	/** The latest saved copy of the game named by `Kept.gameId`. */
 	readonly record: GameRecord | null;
+	readonly pending?: Pending;
 }
 
 export interface MatchOptions {
@@ -267,7 +281,10 @@ export class OnlineMatch {
 		// A page that reloads was away since it last saved the game.
 		this.#gone = [{ from: resume?.record?.updatedAt ?? Date.now(), to: null }];
 		this.game = resume?.game ?? 0;
-		if (resume?.record) this.#begin(resume.game, resume.record);
+		if (resume?.record) {
+			this.#begin(resume.game, resume.record);
+			this.#restore(resume.pending ?? NOTHING_PENDING);
+		}
 		this.#off.push(
 			this.lobbyStore.subscribe((state) => {
 				this.lobby = state;
@@ -333,8 +350,23 @@ export class OnlineMatch {
 		this.#o.keep?.({
 			lobby: this.lobby,
 			game: this.game,
-			gameId: this.session?.record.id ?? null
+			gameId: this.session?.record.id ?? null,
+			pending: {
+				draws: [...this.#drawsOffered.values()],
+				takebacks: [...this.#takebacksAsked.values()],
+				rematch: this.offers.rematch === 'me'
+			}
 		});
+	}
+
+	/** Takes up again the offers this side had made before the page reloaded. */
+	#restore({ draws, takebacks, rematch }: Pending) {
+		for (const spot of draws) this.#drawsOffered.set(keyOf(spot), spot);
+		for (const request of takebacks) this.#takebacksAsked.set(keyOf(request), request);
+		const here = keyOf(this.#spot);
+		const draw = this.#drawsOffered.has(here) ? { by: 'me' as const, ply: this.#moves } : null;
+		this.offers = { ...this.offers, draw, rematch: rematch ? 'me' : null };
+		this.#keep();
 	}
 
 	/** Starts game `index`, or picks up `record` for it. */
@@ -453,8 +485,17 @@ export class OnlineMatch {
 	}
 
 	#onGame(m: GameMessage) {
+		// The other side moved on to the next game: it took this side's offer of one.
+		const ended = this.session?.phase.kind === 'over';
+		if (m.game === this.game + 1 && ended && this.offers.rematch === 'me')
+			this.#begin(this.game + 1, null);
 		const s = this.session;
 		if (!s || m.game !== this.game) return;
+		this.#handle(s, m);
+		this.#keep();
+	}
+
+	#handle(s: GameSession, m: GameMessage) {
 		const remote = s.remoteColor!;
 		const moves = s.record.moves.length;
 		switch (m.type) {
@@ -840,6 +881,7 @@ export class OnlineMatch {
 		const spot = this.#spot;
 		this.offers = { ...this.offers, draw: { by: 'me', ply: spot.ply } };
 		this.#drawsOffered.set(keyOf(spot), spot);
+		this.#keep();
 		this.#send({ type: 'draw', game: this.game, ply: spot.ply });
 	}
 
@@ -868,6 +910,7 @@ export class OnlineMatch {
 		const to = ply - s.takebackSize;
 		this.offers = { ...this.offers, takeback: { by: 'me', ply, to } };
 		this.#takebacksAsked.set(keyOf(spot), { ...spot, to });
+		this.#keep();
 		this.#send({ type: 'takeback', game: this.game, ply, to });
 	}
 
@@ -921,6 +964,7 @@ export class OnlineMatch {
 		if (this.offers.rematch === 'peer') return this.answerRematch(true);
 		if (this.offers.rematch) return;
 		this.offers = { ...this.offers, rematch: 'me' };
+		this.#keep();
 		this.#send({ type: 'rematch', game: this.game });
 	}
 
