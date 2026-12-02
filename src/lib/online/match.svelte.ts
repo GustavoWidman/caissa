@@ -1,14 +1,14 @@
-import { positionOf, replay, START_FEN } from '#lib/chess/position.ts';
-import type { Color, Fen, Uci } from '#lib/chess/types.ts';
+import { START_FEN } from '#lib/chess/position.ts';
+import type { Color, Uci } from '#lib/chess/types.ts';
 import {
 	GameSession,
-	type GameCopy,
+	REMOTE_LATENCY_MS,
 	type PlayedMove,
-	type SessionDeps,
-	type Settlement
+	type SessionDeps
 } from '#lib/game/session.svelte.ts';
 import { newGameId, type GameRecord } from '#lib/store/index.ts';
-import { canClaimAbandon, canClaimFlag, FLAG_GRACE_MS, ABANDON_MS } from './clock.ts';
+import { randomBytes, toBase64Url } from './bytes.ts';
+import { ABANDON_MS, FLAG_GRACE_MS, canClaimAbandon, canClaimFlag } from './clock.ts';
 import { otherRole, type Role } from './crypto.ts';
 import type { Link, LinkState } from './link.ts';
 import {
@@ -18,6 +18,18 @@ import {
 	type LobbyState,
 	type LobbyStore
 } from './lobby.ts';
+import {
+	advance,
+	banked,
+	initial,
+	moverAt,
+	step,
+	type Body,
+	type Entry,
+	type GameState,
+	type Rules,
+	type Spot
+} from './log.ts';
 import {
 	LOBBY_TYPES,
 	parseMessage,
@@ -49,39 +61,30 @@ export interface Offers {
 
 const NO_OFFERS: Offers = { draw: null, takeback: null, rematch: null };
 
+/** An act of the guest's that the host has not answered yet. */
+export interface Proposal {
+	readonly pid: string;
+	/** How many entries of the log the guest had when it made the proposal. */
+	readonly after: number;
+	readonly body: Body;
+	/** When it was made, by this device's clock. */
+	readonly at: number;
+}
+
 /**
- * Where an offer or a request was made: the takebacks agreed before it and the moves on the
- * board. A takeback can bring the same number of moves back with other moves on the board, so
- * the takebacks keep an old offer from matching the new position.
+ * What a side holds of the game in play beyond its saved record, which a reload must keep: the
+ * game's log as far as it has it, and for the guest its proposals still unanswered and its
+ * dispute of the game, if it made one. The host also keeps the previous game's log, which a
+ * guest that missed its end still asks for.
  */
-export interface Spot {
-	readonly takebacks: number;
-	readonly ply: number;
-}
-
-/** A takeback request of this side's, from its spot back to `to` moves. */
-export interface Request extends Spot {
-	readonly to: number;
-}
-
-const keyOf = ({ takebacks, ply }: Spot) => `${takebacks}:${ply}`;
-
-/** How many of this side's moves a copy of the game keeps, and the request of this side's it answers. */
-interface Keeps {
-	readonly moves: number;
-	readonly request: string | null;
-}
-
-/** This side's offers that an answer may still come for, as a reload keeps them. */
 export interface Pending {
-	readonly draws: readonly Spot[];
-	/** Takeback requests, cancelled ones too. */
-	readonly takebacks: readonly Request[];
-	/** Whether this side offered the next game. */
-	readonly rematch: boolean;
+	readonly log: readonly Entry[];
+	readonly proposals: readonly Proposal[];
+	readonly previous: { readonly game: number; readonly log: readonly Entry[] } | null;
+	readonly dispute: { readonly at: number; readonly reason: string } | null;
 }
 
-const NOTHING_PENDING: Pending = { draws: [], takebacks: [], rematch: false };
+const NOTHING_PENDING: Pending = { log: [], proposals: [], previous: null, dispute: null };
 
 /**
  * What a page keeps for a room, so that a reload picks the match up where it was. The lobby
@@ -94,7 +97,7 @@ export interface Kept {
 	readonly game: number;
 	/** The record of that game, once it has begun. */
 	readonly gameId: string | null;
-	/** This side's offers in that game that an answer may still come for. */
+	/** That game's log, and what this side waits to hear back about in it. */
 	readonly pending: Pending;
 }
 
@@ -124,6 +127,10 @@ export interface MatchOptions {
 	readonly keep?: (kept: Kept) => void;
 	/** How often claims are reconsidered. */
 	readonly tickMs?: number;
+	/**
+	 * How far past zero the other side's clock must run here before a claim, and how near zero
+	 * this side's own clock must be for it to stand behind the other side's claim.
+	 */
 	readonly flagGraceMs?: number;
 	readonly abandonMs?: number;
 }
@@ -161,57 +168,64 @@ export function friendGame(options: {
 	};
 }
 
-/** Orders two unfinished copies of a game: positive when `a` is further along, NaN when they disagree. */
-function compareCopies(a: GameCopy, b: GameCopy): number {
-	if (a.takebacks !== b.takebacks) return a.takebacks - b.takebacks;
-	const n = Math.min(a.moves.length, b.moves.length);
-	for (let i = 0; i < n; i++) if (a.moves[i] !== b.moves[i]) return NaN;
-	return a.moves.length - b.moves.length;
+/** A stretch of time; the last one of a list may still be open. */
+interface Span {
+	readonly from: number;
+	to: number | null;
 }
 
-const copyOf = ({ moves, clocks, takebacks, result }: GameCopy): GameCopy => ({
-	moves: [...moves],
-	clocks: [...clocks],
-	takebacks,
-	result: result && { ...result }
-});
+const SPANS_KEPT = 256;
 
-/** Whether two finished copies of a game ended alike: the same moves, takebacks and result. */
-function sameEnding(a: GameCopy, b: GameCopy): boolean {
-	return (
-		a.takebacks === b.takebacks &&
-		a.moves.length === b.moves.length &&
-		a.moves.every((uci, i) => b.moves[i] === uci) &&
-		a.result?.winner === b.result?.winner &&
-		a.result?.termination === b.result?.termination
-	);
+/** Opens or closes the last span of a list. */
+function mark(spans: Span[], on: boolean, now = Date.now()) {
+	const last = spans.at(-1);
+	if (on && (!last || last.to !== null)) spans.push({ from: now, to: null });
+	else if (!on && last && last.to === null) last.to = now;
+	if (spans.length > SPANS_KEPT) spans.splice(0, spans.length - SPANS_KEPT);
 }
+
+/** How much of `[from, to]` the spans cover. */
+function within(spans: readonly Span[], from: number, to: number): number {
+	let ms = 0;
+	for (const span of spans)
+		ms += Math.max(0, Math.min(span.to ?? to, to) - Math.max(span.from, from));
+	return ms;
+}
+
+/** Whether two flat objects hold the same values under the same keys. */
+function same(a: object, b: object): boolean {
+	const x = a as Record<string, unknown>;
+	const y = b as Record<string, unknown>;
+	const keys = Object.keys(x);
+	return keys.length === Object.keys(y).length && keys.every((k) => Object.is(x[k], y[k]));
+}
+
+const newPid = () => toBase64Url(randomBytes(9));
+
+const ERROR = { winner: null, termination: 'error' } as const;
+
+const isUp = (state: LinkState) => state === 'relayed' || state === 'direct';
 
 /**
  * A match against a friend on another device: the lobby, then one game after another in the
- * same room, each rematch with colours swapped. The match turns local actions into messages
- * and messages into changes to the game, and checks every remote move with chessops through
- * the game session; anything impossible ends the game with an error.
+ * same room, each rematch with colours swapped.
  *
- * Offers stand until answered, or until the other side's next move: the other side answers an
- * offer before it moves, and the link keeps order, so an answer that comes later is no honest
- * one. An acceptance binds even when the side that offered has moved since: that move is
- * dropped, so both copies of the game end alike. The same holds for a claim, a resignation or
- * an abort that crosses a move. After any reconnect both sides send their copy of the game, and
- * the one further along (more agreed takebacks, then more moves) wins, but only as far as the
- * side behind agreed to it.
+ * Each game is a log the host orders (see `log.ts`). The host appends its own acts, and the
+ * guest's proposals as they arrive, and sends every entry it appends; both sides make their
+ * game, the moves, clocks, takebacks and result they save, from that log alone, so two honest
+ * sides always save the same game. A race, as two resignations or an acceptance crossing a
+ * move, is settled by the order the host gave the log.
  *
- * Whichever way a game ends on one side, that side sends its finished copy once. A side still
- * playing takes it if it stands behind its ending. When both copies are finished and differ,
- * and each side stands behind the other's ending, the one with fewer moves wins, and on as many
- * moves the host's: both sides apply the same rule, so both keep the same game. A side that
- * refuses the other's ending, or finds a message impossible, sends a dispute, and the game ends
- * with an error on both sides, replacing any result.
+ * The guest shows its own acts at once and rolls them back if the log puts something else
+ * first, or the host refuses them. It checks every entry: its own acts must be ones it
+ * proposed, the host's moves legal and their reported time no longer than the turn allowed, and
+ * an ending must follow from the board, from the host's own act, or from an act of the guest's;
+ * a claim against the guest stands only if the guest's own clock or absences bear it out. An
+ * entry that fails ends the game with an error on the guest's side, which tells the host with a
+ * dispute; the host voids the game when the dispute is one it could have earned.
  *
- * The other side's app is trusted with nothing it could not do through its own player: it may
- * end the game in its own loss, but a claim against this side is checked against this side's
- * clock, an acceptance counts only for an offer this side made, and its copy of the game never
- * changes this side's moves or clock.
+ * The host checks the guest's proposals the same way, against its own clock and absences, and
+ * refuses what fails; the game goes on.
  */
 export class OnlineMatch {
 	lobby: LobbyState = $state.raw()!;
@@ -234,32 +248,34 @@ export class OnlineMatch {
 	readonly #o: MatchOptions;
 	readonly #off: (() => void)[] = [];
 	#ticker: ReturnType<typeof setInterval>;
-	#awaySince: number | null = Date.now();
-	/**
-	 * When this side could not reach the other: its link down, or its page gone before a reload.
-	 * The last span is open while it lasts.
-	 */
-	#gone: { readonly from: number; to: number | null }[];
 	#closed = false;
+	/** Since when the other side has been away, for this player's claims; null while it is here. */
+	#awaySince: number | null = Date.now();
+	/** When this side was off the link: its relay socket and direct path down, or its page gone. */
+	readonly #down: Span[] = [];
+	/** When the two sides could not hear each other: either one off the link. */
+	readonly #apart: Span[] = [];
+
+	#rules: Rules | null = null;
+	/** The game's log, as far as this side has it. */
+	#log: Entry[] = [];
+	#state: GameState | null = null;
+	#previous: Pending['previous'] = null;
+	/** The guest's proposals the host has not answered. */
+	#proposals: Proposal[] = [];
+	/** The guest's dispute of an entry, which ended the game with an error on its side. */
+	#dispute: Pending['dispute'] = null;
+	/** When the turn on the board in the log began, by this device's clock. */
+	#turnAt = Date.now();
+	/** This side's takeback request it stopped waiting on. */
+	#cancelled: string | null = null;
 	/**
-	 * Where this side offered a draw in this game, while an answer may still come. An acceptance
-	 * of any of them binds.
+	 * The guest's wish for the next game, held back until the log has ended this one: a rematch
+	 * is taken only by a side that has the game's end.
 	 */
-	#drawsOffered = new Map<string, Spot>();
-	/** Where this side accepted the other side's draw offer. */
-	#drawsAccepted = new Set<string>();
-	/** This side's takeback requests in this game that may still be answered, cancelled ones too. */
-	#takebacksAsked = new Map<string, Request>();
-	/**
-	 * Takebacks this side granted since the other side last moved, with the moves on the board
-	 * before each: the other side may have ended the game before it heard of one.
-	 */
-	#granted = new Map<string, Request & { readonly moves: readonly Uci[] }>();
-	/** This side's copy of the game as it sent it when the game ended. */
-	#final: GameCopy | null = null;
-	/** The other side's copy of the game once it ended there. */
-	#theirs: GameCopy | null = null;
-	#converging = false;
+	#wish = false;
+	/** The game as it stood before the entry the guest disputed. */
+	#voided: { readonly at: number; readonly state: GameState } | null = null;
 
 	constructor(options: MatchOptions) {
 		this.#o = options;
@@ -279,12 +295,10 @@ export class OnlineMatch {
 		);
 		this.lobby = this.lobbyStore.state;
 		// A page that reloads was away since it last saved the game.
-		this.#gone = [{ from: resume?.record?.updatedAt ?? Date.now(), to: null }];
+		this.#down.push({ from: resume?.record?.updatedAt ?? Date.now(), to: null });
+		this.#apart.push({ from: resume?.record?.updatedAt ?? Date.now(), to: null });
 		this.game = resume?.game ?? 0;
-		if (resume?.record) {
-			this.#begin(resume.game, resume.record);
-			this.#restore(resume.pending ?? NOTHING_PENDING);
-		}
+		if (resume?.record) this.#begin(resume.game, resume.record, resume.pending ?? NOTHING_PENDING);
 		this.#off.push(
 			this.lobbyStore.subscribe((state) => {
 				this.lobby = state;
@@ -294,26 +308,26 @@ export class OnlineMatch {
 			this.#link.on('message', (body) => this.#receive(body)),
 			this.#link.on('session', ({ restarted }) => {
 				this.lobbyStore.dispatch({ type: 'connected', restarted });
-				this.#sync();
+				this.#catchUp();
 			}),
 			this.#link.on('state', (state) => {
 				const was = this.connection;
 				this.connection = state;
-				if (was === 'reconnecting' && (state === 'relayed' || state === 'direct')) this.#sync();
+				mark(this.#down, !isUp(state));
+				if (was === 'reconnecting' && isUp(state)) this.#catchUp();
 			}),
 			this.#link.on('peer', (present) => {
 				this.peerPresent = present;
 				this.#awaySince = present ? null : (this.#awaySince ?? Date.now());
-				this.#away(!present);
+				mark(this.#apart, !present);
 				this.#tick();
 			})
 		);
 		this.connection = this.#link.state;
+		mark(this.#down, !isUp(this.connection));
 		this.peerPresent = this.#link.peerPresent;
-		if (this.peerPresent) {
-			this.#awaySince = null;
-			this.#away(false);
-		}
+		mark(this.#apart, !this.peerPresent);
+		if (this.peerPresent) this.#awaySince = null;
 		this.#ticker = setInterval(() => this.#tick(), options.tickMs ?? 500);
 	}
 
@@ -322,18 +336,17 @@ export class OnlineMatch {
 		this.lobbyStore.dispatch(action);
 	}
 
-	get #moves(): number {
-		return this.session?.record.moves.length ?? 0;
-	}
-
-	/** Where the game stands now, for an offer made or answered here. */
-	get #spot(): Spot {
-		return { takebacks: this.session?.record.takebacks ?? 0, ply: this.#moves };
-	}
-
 	get #playing(): GameSession | null {
 		const s = this.session;
 		return s && s.phase.kind !== 'over' && !this.#closed ? s : null;
+	}
+
+	get #grace(): number {
+		return this.#o.flagGraceMs ?? FLAG_GRACE_MS;
+	}
+
+	get #abandonMs(): number {
+		return this.#o.abandonMs ?? ABANDON_MS;
 	}
 
 	#send(message: Message) {
@@ -343,7 +356,7 @@ export class OnlineMatch {
 	#maybeStart() {
 		const lock = this.lobby.lock;
 		if (this.session || !lock?.hostColor) return;
-		this.#begin(this.game, null);
+		this.#begin(this.game, null, NOTHING_PENDING);
 	}
 
 	#keep() {
@@ -352,509 +365,488 @@ export class OnlineMatch {
 			game: this.game,
 			gameId: this.session?.record.id ?? null,
 			pending: {
-				draws: [...this.#drawsOffered.values()],
-				takebacks: [...this.#takebacksAsked.values()],
-				rematch: this.offers.rematch === 'me'
+				log: [...this.#log],
+				proposals: [...this.#proposals],
+				previous: this.#previous,
+				dispute: this.#dispute
 			}
 		});
 	}
 
-	/** Takes up again the offers this side had made before the page reloaded. */
-	#restore({ draws, takebacks, rematch }: Pending) {
-		for (const spot of draws) this.#drawsOffered.set(keyOf(spot), spot);
-		for (const request of takebacks) this.#takebacksAsked.set(keyOf(request), request);
-		const here = keyOf(this.#spot);
-		const draw = this.#drawsOffered.has(here) ? { by: 'me' as const, ply: this.#moves } : null;
-		this.offers = { ...this.offers, draw, rematch: rematch ? 'me' : null };
-		this.#keep();
+	/** What the terms fix for game `index`: colours swap from one game to the next. */
+	#rulesFor(index: number): Rules {
+		const lock = this.lobby.lock!;
+		const hostColor = index % 2 === 0 ? lock.hostColor! : other(lock.hostColor!);
+		const { aids } = lock.terms;
+		return {
+			startFen: START_FEN,
+			clock: lock.terms.clock,
+			colors: colorsOf(hostColor),
+			takebacks: { host: aids.host.takebacks, guest: aids.guest.takebacks }
+		};
 	}
 
-	/** Starts game `index`, or picks up `record` for it. */
-	#begin(index: number, record: GameRecord | null) {
-		const lock = this.lobby.lock!;
-		const base = colorsOf(lock.hostColor!)[this.role];
-		const color = index % 2 === 0 ? base : other(base);
+	/** Starts game `index`, or picks up `record` for it with what was kept of its log. */
+	#begin(index: number, record: GameRecord | null, pending: Pending) {
+		const rules = this.#rulesFor(index);
+		const color = rules.colors[this.role];
 		const game =
 			record ??
 			friendGame({
 				color,
 				me: this.#o.me.name,
 				friend: this.lobby.peer?.name ?? 'Friend',
-				terms: lock.terms,
+				terms: this.lobby.lock!.terms,
 				role: this.role
 			});
 		this.session?.dispose();
 		this.game = index;
 		this.color = color;
 		this.offers = NO_OFFERS;
-		this.error = null;
-		this.#drawsOffered = new Map();
-		this.#drawsAccepted = new Set();
-		this.#takebacksAsked = new Map();
-		this.#granted = new Map();
-		this.#final = null;
-		this.#theirs = null;
+		this.#rules = rules;
+		// The log as kept, as far as it follows the rules: a page never keeps more than it checked.
+		this.#log = [];
+		this.#state = initial(rules);
+		for (const entry of pending.log) {
+			const next = advance(this.#log, this.#state, entry, rules);
+			if (typeof next === 'string') break;
+			this.#log.push(entry);
+			this.#state = next;
+		}
+		this.#previous = pending.previous;
+		const guest = this.role === 'guest';
+		this.#proposals = guest ? [...pending.proposals] : [];
+		this.#dispute = guest ? pending.dispute : null;
+		this.#voided = null;
+		this.error =
+			this.#dispute?.reason ??
+			(this.#state.result?.termination === 'error' ? this.#voidReason() : null);
+		this.#cancelled = null;
+		this.#wish = false;
 		const session = new GameSession(game, {
 			...this.#o.deps,
 			remote: {
-				moved: (move) => this.#moved(move),
-				flagged: () => this.#send({ type: 'flag', game: this.game, ply: this.#moves, color }),
-				ended: () => this.#later(() => this.#ended())
+				moved: (move) => this.#moved(session, move),
+				flagged: () => this.#flagged(session)
 			}
 		});
 		this.session = session;
-		this.#keep();
+		// A turn picked up after a reload began before the page went away.
+		this.#turnAt = record ? session.turn.startedAt : Date.now();
+		this.#show();
 		session.start();
+		this.#keep();
+		this.#tick();
+		if (this.#state.next) this.#next();
+	}
+
+	/** Moves on to the next game, which both sides took in this one's log. */
+	#next() {
+		const previous = { game: this.game, log: this.#log };
+		this.#begin(this.game + 1, null, { ...NOTHING_PENDING, previous });
+	}
+
+	/** The game as this side shows it: the log, and the guest's proposals on top. */
+	#projection(): GameState {
+		const state = this.#state!;
+		if (this.#dispute) {
+			const before = this.#before(this.#dispute.at);
+			return {
+				...before,
+				result: ERROR,
+				draw: null,
+				takeback: null,
+				rematch: state.result ? state.rematch : null
+			};
+		}
+		let shown = state;
+		for (const { body } of this.#proposals) {
+			const next = step(shown, 'guest', body, this.#rules!);
+			if (typeof next !== 'string') shown = next;
+		}
+		return shown;
+	}
+
+	#voidReason(): string {
+		return this.role === 'host'
+			? 'the other side could not follow the game'
+			: 'this side disputed the game';
+	}
+
+	/** The game as the log had it before entry `at`. */
+	#before(at: number): GameState {
+		if (this.#voided?.at === at) return this.#voided.state;
+		let state = initial(this.#rules!);
+		for (const entry of this.#log.slice(0, at)) {
+			const next = advance(this.#log.slice(0, entry.seq), state, entry, this.#rules!);
+			if (typeof next === 'string') break;
+			state = next;
+		}
+		this.#voided = { at, state };
+		return state;
+	}
+
+	/** Makes the session and the offers show the game as it stands. */
+	#show() {
+		const s = this.session;
+		if (!s || !this.#state) return;
+		const p = this.#projection();
+		s.follow(
+			{ moves: p.moves, clocks: p.clocks, takebacks: p.takebacks, result: p.result },
+			this.#turnAt
+		);
+		const whose = (by: Role) => (by === this.role ? 'me' : 'peer');
+		const { draw, takeback, rematch } = p;
+		const cancelled = takeback && this.#cancelled === `${p.takebacks}:${takeback.ply}`;
+		this.offers = {
+			draw: draw && { by: whose(draw.by), ply: draw.ply },
+			takeback:
+				takeback && !cancelled
+					? { by: whose(takeback.by), ply: takeback.ply, to: takeback.to }
+					: null,
+			rematch: this.#wish ? 'me' : rematch && whose(rematch.by)
+		};
 		this.#tick();
 	}
 
-	#moved(move: PlayedMove) {
-		const s = this.session!;
-		this.#send({
-			type: 'move',
-			game: this.game,
-			...move,
-			takebacks: s.record.takebacks
-		});
-		// The position the other side's offers were made in is gone.
-		const { draw, takeback } = this.offers;
-		if (draw?.by === 'peer')
-			this.#send({ type: 'drawAnswer', game: this.game, ply: draw.ply, accept: false });
-		if (takeback?.by === 'peer')
-			this.#send({
-				type: 'takebackAnswer',
-				game: this.game,
-				ply: takeback.ply,
-				to: takeback.to,
-				accept: false
-			});
-		this.offers = {
-			...this.offers,
-			draw: draw?.by === 'peer' ? null : draw,
-			takeback: takeback?.by === 'peer' ? null : takeback
-		};
-		// A move made after the other side ended the game answers its ending.
-		if (this.#theirs) this.#later(() => this.#converge());
+	/** Where the game on the board stands, for an act made here. */
+	get #spot(): Spot {
+		const p = this.#projection();
+		return { ply: p.moves.length, takebacks: p.takebacks };
 	}
 
-	/** Runs `then` once the change in progress is done, on the game in play now. */
-	#later(then: () => void) {
-		const session = this.session;
-		queueMicrotask(() => {
-			if (this.session === session && !this.#closed) then();
-		});
+	/**
+	 * Does `body` as this side: the host appends it to the log; the guest proposes it and shows
+	 * it at once. False when the rules refuse it as the game stands.
+	 */
+	#act(body: Body): boolean {
+		if (!this.session || !this.#state || this.#closed) return false;
+		if (this.role === 'host') return this.#append('host', body) === null;
+		if (body.t === 'rematch' && (!this.#state.result || this.#dispute)) {
+			this.#wish = true;
+			this.#show();
+			return true;
+		}
+		if (typeof step(this.#projection(), 'guest', body, this.#rules!) === 'string') {
+			this.#show();
+			return false;
+		}
+		const proposal: Proposal = { pid: newPid(), after: this.#log.length, body, at: Date.now() };
+		this.#proposals.push(proposal);
+		this.#keep();
+		this.#send({ type: 'act', game: this.game, pid: proposal.pid, after: proposal.after, body });
+		this.#show();
+		return true;
+	}
+
+	/** A move made on the session, premoves included. */
+	#moved(session: GameSession, { ply, uci, clockMs }: PlayedMove) {
+		if (this.session !== session) return;
+		const { takebacks } = session.record;
+		if (!this.#act({ t: 'move', ply, takebacks, uci, clockMs })) this.#show();
+	}
+
+	/** This side's own flag fell on the session. */
+	#flagged(session: GameSession) {
+		if (this.session !== session || !this.color) return;
+		const { moves, takebacks } = session.record;
+		const body = { t: 'flag', ply: moves.length, takebacks, color: this.color } as const;
+		if (!this.#act(body)) this.#show();
+	}
+
+	/** The host appends an entry, keeps the log and sends it: null, or why the rules refuse it. */
+	#append(by: Role, body: Body, pid: string | null = null, after: number | null = null) {
+		const entry: Entry = { seq: this.#log.length, by, pid, after, body };
+		const next = advance(this.#log, this.#state!, entry, this.#rules!);
+		if (typeof next === 'string') return next;
+		this.#apply(entry, next);
+		// Kept before it is sent, so the guest never holds an entry a reload here would lose.
+		this.#keep();
+		this.#send({ type: 'entry', game: this.game, entry });
+		this.#show();
+		if (next.next) this.#next();
+		return null;
+	}
+
+	/** Takes an entry into the log. */
+	#apply(entry: Entry, next: GameState) {
+		const before = this.#state!;
+		const now = Date.now();
+		this.#log.push(entry);
+		this.#state = next;
+		if (entry.body.t === 'void') this.error = this.#dispute?.reason ?? this.#voidReason();
+		if (next.moves.length === before.moves.length && next.takebacks === before.takebacks) return;
+		this.#turnAt = now;
+		const rules = this.#rules!;
+		const inc = rules.clock?.incrementMs ?? 0;
+		if (next.takebacks > before.takebacks && rules.clock) {
+			// The turn taken back to resumes with the time it had already used.
+			const index = next.moves.length;
+			const after = before.clocks[index];
+			if (index >= 2 && after !== undefined) {
+				const color = moverAt(rules, index);
+				this.#turnAt = now - Math.max(0, banked(next, rules, color) + inc - after);
+			}
+		} else if (entry.by === 'host' && this.role === 'guest' && entry.body.t === 'move') {
+			// The host's move may have reached this side late because this side was off the link:
+			// that time was this side's turn too, but never more of it than the host's report leaves.
+			const host = rules.colors.host;
+			const spent =
+				rules.clock && entry.body.clockMs !== null
+					? Math.max(0, banked(before, rules, host) + inc - entry.body.clockMs)
+					: 0;
+			const reported = this.#turnAt + spent;
+			const away = now - within(this.#down, this.#turnAt, now);
+			this.#turnAt = Math.min(now, Math.max(reported, away));
+		}
 	}
 
 	#receive(body: unknown) {
 		const message = parseMessage(body);
-		if (!message) return this.#fail('the other side sent an unreadable message');
+		if (!message) {
+			if (this.role === 'guest' && this.#playing && !this.#dispute)
+				this.#disputeAt(this.#log.length, 'the other side sent an unreadable message');
+			return;
+		}
 		if (LOBBY_TYPES.has(message.type))
 			return this.lobbyStore.dispatch({ type: 'received', message: message as LobbyMessage });
-		this.#onGame(message as GameMessage);
+		const m = message as GameMessage;
+		if (this.role === 'host') {
+			if (m.type === 'act') this.#onAct(m);
+			else if (m.type === 'since') this.#onSince(m);
+			else if (m.type === 'dispute') this.#onDispute(m);
+		} else {
+			if (m.type === 'entry') this.#onEntry(m);
+			else if (m.type === 'refuse') this.#onRefuse(m);
+		}
 	}
 
-	/** Ends the game in play with an error on both sides. */
-	#fail(detail: string) {
-		if (!this.#playing) return;
-		this.#dispute(detail);
+	/** The guest asks for what it may have missed and sends again what it has not heard back about. */
+	#catchUp() {
+		if (this.role !== 'guest' || !this.session) return;
+		this.#send({ type: 'since', game: this.game, seq: this.#log.length });
+		for (const { pid, after, body } of this.#proposals)
+			this.#send({ type: 'act', game: this.game, pid, after, body });
+		if (this.#dispute) this.#send({ type: 'dispute', game: this.game, ...this.#dispute });
 	}
 
-	/**
-	 * Ends the game with an error on both sides, replacing any result it had. Each side drops
-	 * its own moves past the other's, so the two copies keep the same moves.
-	 */
-	#dispute(detail: string) {
-		const s = this.session;
-		if (!s) return;
-		this.error = detail;
-		s.annul(Math.min(s.record.moves.length, this.#theirs?.moves.length ?? Infinity));
-		this.#send({ type: 'dispute', game: this.game, ply: s.record.moves.length });
-		this.#tick();
+	// The host's side.
+
+	#onAct(m: Extract<GameMessage, { type: 'act' }>) {
+		const previous = this.#previous;
+		if (previous && m.game === previous.game) {
+			// An act sent again after its game ended: answered already, or now too late.
+			if (!previous.log.some((e) => e.pid === m.pid))
+				this.#send({ type: 'refuse', game: m.game, pid: m.pid, reason: 'the game is over' });
+			return;
+		}
+		if (m.game !== this.game || !this.#state || this.#closed) return;
+		if (this.#log.some((e) => e.pid === m.pid)) return;
+		const reason = this.#admit(m);
+		if (reason !== null) this.#send({ type: 'refuse', game: m.game, pid: m.pid, reason });
 	}
 
-	/**
-	 * Ends the game as the other side's message says. A message this side cannot apply, as one
-	 * about a position it never had, changes nothing: the other side's copy of the game follows
-	 * every ending, and settles it.
-	 */
-	#settle(ply: number, settlement: Settlement) {
-		const s = this.#playing;
-		if (!s || ply > s.record.moves.length || !s.settle(ply, settlement)) return;
-		this.offers = { ...this.offers, draw: null, takeback: null };
-		this.#tick();
-	}
-
-	#onGame(m: GameMessage) {
-		// The other side moved on to the next game: it took this side's offer of one.
-		const ended = this.session?.phase.kind === 'over';
-		if (m.game === this.game + 1 && ended && this.offers.rematch === 'me')
-			this.#begin(this.game + 1, null);
-		const s = this.session;
-		if (!s || m.game !== this.game) return;
-		this.#handle(s, m);
-		this.#keep();
-	}
-
-	#handle(s: GameSession, m: GameMessage) {
-		const remote = s.remoteColor!;
-		const moves = s.record.moves.length;
-		switch (m.type) {
-			case 'move': {
-				if (!this.#playing) return;
-				if (m.takebacks !== s.record.takebacks || m.ply > moves) return this.#sync();
-				if (m.ply < moves) {
-					if (s.record.moves[m.ply] !== m.uci) this.#fail('the two games disagree on a move');
-					return;
-				}
-				const result = s.receive(m.uci, m.clockMs);
-				if (result === 'turn') return this.#fail('the other side moved out of turn');
-				if (result === 'illegal') return this.#fail('the other side played an illegal move');
-				// The other side answers an offer before its next move, and the link keeps order,
-				// so whatever this side offered or asked at this ply or before has had its answer.
-				this.#drawsOffered.clear();
-				this.#takebacksAsked.clear();
-				this.#granted.clear();
-				const { draw, takeback } = this.offers;
-				this.offers = {
-					...this.offers,
-					draw: draw?.by === 'peer' ? null : draw,
-					takeback: takeback?.by === 'peer' ? null : takeback
-				};
-				return this.#tick();
-			}
-			case 'takeback': {
-				const theirs = this.lobby.lock!.terms.aids[otherRole(this.role)];
-				let last = -1;
-				for (let i = moves - 1; i >= 0 && last < 0; i--) if (s.moverAt(i) === remote) last = i;
-				const valid =
-					!!this.#playing &&
-					theirs.takebacks &&
-					m.ply === moves &&
-					m.to === last &&
-					last >= moves - 2;
-				if (!valid)
-					return this.#send({
-						type: 'takebackAnswer',
-						game: m.game,
-						ply: m.ply,
-						to: m.to,
-						accept: false
-					});
-				this.offers = { ...this.offers, takeback: { by: 'peer', ply: m.ply, to: m.to } };
-				return;
-			}
-			case 'takebackAnswer': {
-				const mine = this.offers.takeback;
-				if (mine?.by === 'me' && mine.ply === m.ply)
-					this.offers = { ...this.offers, takeback: null };
-				// Only an answer to a request of this side's counts, and only for the moves it asked.
-				const key = keyOf({ takebacks: s.record.takebacks, ply: m.ply });
-				const asked = this.#takebacksAsked.get(key);
-				if (asked?.to !== m.to) return;
-				this.#takebacksAsked.delete(key);
-				if (!m.accept || !this.#playing) return;
-				// An acceptance binds even if this side gave up waiting for it and moved: the request
-				// stands only until the other side moves, so every move since it is this side's own.
-				s.takeBackTo(asked.to);
-				return this.#tick();
-			}
-			case 'draw': {
-				if (!this.#playing) return;
-				if (m.ply !== moves)
-					return this.#send({ type: 'drawAnswer', game: m.game, ply: m.ply, accept: false });
-				// Two offers that cross are an agreement.
-				if (this.#drawsOffered.has(keyOf(this.#spot)))
-					return this.#settle(m.ply, { type: 'drawAgreed' });
-				this.offers = { ...this.offers, draw: { by: 'peer', ply: m.ply } };
-				return;
-			}
-			case 'drawAnswer': {
-				const mine = this.offers.draw;
-				if (mine?.by === 'me' && mine.ply === m.ply) this.offers = { ...this.offers, draw: null };
-				// Only an answer to an offer of this side's counts.
-				const key = keyOf({ takebacks: s.record.takebacks, ply: m.ply });
-				if (!this.#drawsOffered.has(key)) return;
-				if (!m.accept) return void this.#drawsOffered.delete(key);
-				return this.#settle(m.ply, { type: 'drawAgreed' });
-			}
-			case 'resign':
-				return this.#settle(m.ply, { type: 'resign', color: remote });
-			case 'abort':
-				if (m.ply >= 2) return this.#fail('the other side aborted a game under way');
-				return this.#settle(m.ply, { type: 'abort' });
+	/** Appends the guest's proposal if it holds against the log and this side's own clock and absences. */
+	#admit({ pid, after, body }: Extract<GameMessage, { type: 'act' }>): string | null {
+		const rules = this.#rules!;
+		if (after > this.#log.length) return 'a proposal from the future';
+		let admitted = body;
+		switch (body.t) {
+			case 'void':
+				return 'a dispute is no act';
+			case 'move':
+				if (rules.clock && body.ply >= 2 && body.clockMs !== null)
+					admitted = { ...body, clockMs: this.#bound(body.clockMs) };
+				break;
 			case 'flag':
-				// A claim on this side's time stands only if this side's own clock agrees.
-				if (m.color === this.color && !this.#outOfTime(m.ply)) return;
-				return this.#settle(m.ply, { type: 'timeout', color: m.color });
+				if (body.color === this.color && !this.#outOfTime(body))
+					return 'this side’s clock had time left';
+				break;
 			case 'abandon':
-				if (!this.#awayOnTurn(m.ply)) return;
-				return this.#settle(m.ply, { type: 'abandoned', winner: remote });
-			case 'rematch':
-				if (s.phase.kind !== 'over') return;
-				if (this.offers.rematch === 'me') return this.#begin(this.game + 1, null);
-				this.offers = { ...this.offers, rematch: 'peer' };
-				return;
-			case 'rematchAnswer':
-				if (this.offers.rematch !== 'me') return;
-				if (m.accept) return this.#begin(this.game + 1, null);
-				this.offers = { ...this.offers, rematch: null };
-				return;
-			case 'dispute':
-				// Once both sides sent the same ending, neither has anything left to dispute.
-				if (this.#final && this.#theirs && sameEnding(this.#final, this.#theirs)) return;
-				this.error = 'the two sides could not agree how the game ended';
-				s.annul(m.ply);
-				return this.#tick();
-			case 'sync':
-				if (!m.result) return this.#reconcile(m);
-				this.#theirs = copyOf(m);
-				return this.#converge();
+				if (!this.#awayOnTurn(body)) return 'this side was here for its turn';
+				break;
 		}
+		return this.#append('guest', admitted, pid, after);
 	}
 
 	/**
-	 * Takes the other side's unfinished copy when it is further along, but only as far as this
-	 * side agreed: a copy that rewrites moves without an agreement ends the game with an error.
-	 * Neither side answers a copy it refuses, so the two never trade copies forever.
+	 * Cuts the guest's reported time left to what the turn could have left it: no more than it
+	 * had, and no more than this side saw pass while the two could hear each other, give or take
+	 * `REMOTE_LATENCY_MS`.
 	 */
-	#reconcile(theirs: GameCopy) {
-		const s = this.#playing;
-		if (!s) return;
-		const order = compareCopies(theirs, s.record);
-		if (Number.isNaN(order)) return this.#fail('the two games differ');
-		if (order < 0) return this.#sync();
-		if (order === 0) return;
-		const kept = this.#kept(theirs);
-		if (kept === null) return this.#fail('the two games differ');
-		if (!s.adopt(theirs, kept.moves)) return this.#fail('the other side’s game is not a legal one');
-		if (kept.request !== null) this.#takebacksAsked.delete(kept.request);
-		this.offers = { ...this.offers, draw: null, takeback: null };
-		this.#tick();
+	#bound(reported: number): number {
+		const rules = this.#rules!;
+		const had = banked(this.#state!, rules, rules.colors.guest);
+		const now = Date.now();
+		const seen = now - this.#turnAt - within(this.#apart, this.#turnAt, now);
+		const ceiling = Math.min(had, had - Math.max(0, seen - REMOTE_LATENCY_MS));
+		return Math.min(Math.max(0, reported), ceiling + (rules.clock?.incrementMs ?? 0));
 	}
 
-	/** Sends this side's copy once its game ends, and settles it against the other side's. */
-	#ended() {
-		const s = this.session!;
-		if (!this.#final) {
-			this.#final = copyOf(s.record);
-			this.#send({ type: 'sync', game: this.game, ...this.#final });
+	#onSince(m: Extract<GameMessage, { type: 'since' }>) {
+		const sends: [number, readonly Entry[]][] = [];
+		if (m.game === this.game) sends.push([this.game, this.#log.slice(m.seq)]);
+		else if (this.#previous?.game === m.game)
+			sends.push([m.game, this.#previous.log.slice(m.seq)], [this.game, this.#log]);
+		for (const [game, entries] of sends)
+			for (const entry of entries) this.#send({ type: 'entry', game, entry });
+	}
+
+	#onDispute(m: Extract<GameMessage, { type: 'dispute' }>) {
+		if (m.game !== this.game || !this.#state) return;
+		this.#append('guest', { t: 'void', at: m.at });
+	}
+
+	// The guest's side.
+
+	#onRefuse(m: Extract<GameMessage, { type: 'refuse' }>) {
+		if (m.game !== this.game) return;
+		const before = this.#proposals.length;
+		this.#proposals = this.#proposals.filter((p) => p.pid !== m.pid);
+		if (this.#proposals.length === before) return;
+		this.#keep();
+		this.#show();
+	}
+
+	#onEntry(m: Extract<GameMessage, { type: 'entry' }>) {
+		if (m.game !== this.game || !this.#state || this.#closed) return;
+		const { entry } = m;
+		// An entry this side has stays as it was, whatever another copy of it says.
+		if (this.#log[entry.seq]) return;
+		const dispute = this.#dispute;
+		// An entry this side refused stays out of its log, and so does everything after it.
+		if (dispute && this.#log.length <= dispute.at) return;
+		if (entry.seq > this.#log.length) {
+			if (!dispute) this.#send({ type: 'since', game: this.game, seq: this.#log.length });
+			return;
 		}
-		this.offers = { ...this.offers, draw: null, takeback: null };
-		this.#converge();
+		const own = dispute && entry.body.t === 'void' && entry.body.at === dispute.at;
+		const reason = own ? null : this.#check(entry);
+		const next = advance(this.#log, this.#state, entry, this.#rules!);
+		// Once the log has ended the game, nothing it says changes how the game ended here.
+		const over = this.#state.result !== null && !own;
+		if (over && (typeof next === 'string' || reason !== null)) return;
+		// An entry this side cannot even apply stays out, and the game stops here.
+		if (typeof next === 'string') return this.#disputeAt(entry.seq, `the other side sent ${next}`);
+		if (entry.by === 'guest') this.#proposals = this.#proposals.filter((p) => p.pid !== entry.pid);
+		this.#apply(entry, next);
+		if (own) {
+			this.#dispute = null;
+			this.#voided = null;
+		}
+		if (reason !== null) return this.#disputeAt(entry.seq, reason);
+		this.#keep();
+		this.#show();
+		if (next.next) this.#next();
+		else this.#rematchIfWished();
+	}
+
+	/** Sends the guest's wish for the next game once the log has ended this one beyond dispute. */
+	#rematchIfWished() {
+		if (!this.#wish || !this.#state?.result || this.#dispute) return;
+		this.#wish = false;
+		this.#act({ t: 'rematch' });
 	}
 
 	/**
-	 * Settles the game against the other side's finished copy, so that two honest sides end
-	 * with the same saved game. While this side plays on, it takes that copy if it stands behind
-	 * its ending, waits while a claim on its time may still come true on its own clock, and
-	 * otherwise disputes it. Once both copies are finished and differ, and this side stands
-	 * behind the other's ending, the ending at fewer moves wins, and on as many the host's: both
-	 * sides apply the same rule and arrive at the same copy. Any ending a side refuses ends the
-	 * game with an error on both.
+	 * Whether the guest stands behind an entry beyond the rules: its own acts must be ones it
+	 * proposed, the host's moves no longer than the turn allowed, and a claim against it borne
+	 * out by its own clock or absences. Null when it does; otherwise why not.
 	 */
-	#converge() {
-		const s = this.session;
-		const theirs = this.#theirs;
-		if (!s || !theirs?.result || this.#closed) return;
-		if (theirs.result.termination === 'error') {
-			if (this.#final && sameEnding(this.#final, theirs)) return;
-			this.error ??= 'the two sides could not agree how the game ended';
-			s.annul(theirs.moves.length);
-			return this.#tick();
+	#check(entry: Entry): string | null {
+		const rules = this.#rules!;
+		const now = Date.now();
+		if (entry.by === 'guest') {
+			if (entry.body.t === 'void') return 'a dispute this side never made';
+			const proposal = this.#proposals.find((p) => p.pid === entry.pid);
+			if (!proposal || proposal.after !== entry.after)
+				return 'an act of this side’s that it never proposed';
+			const [mine, theirs] = [proposal.body, entry.body];
+			if (mine.t !== 'move' || theirs.t !== 'move')
+				return same(mine, theirs) ? null : 'an act of this side’s changed on the way';
+			if (!same({ ...mine, clockMs: null }, { ...theirs, clockMs: null }))
+				return 'a move of this side’s changed on the way';
+			if (mine.clockMs === null || theirs.clockMs === null)
+				return mine.clockMs === theirs.clockMs ? null : 'a clock of this side’s changed';
+			// The host may cut this side's time by what the network took beyond the allowance,
+			// which this side sees as the time the proposal took to come back.
+			const allowance = now - proposal.at + REMOTE_LATENCY_MS;
+			return theirs.clockMs <= mine.clockMs && theirs.clockMs >= mine.clockMs - allowance
+				? null
+				: 'a clock of this side’s cut by more than the network took';
 		}
-		if (s.record.result?.termination === 'error') return;
-		const verdict = this.#verdict(theirs);
-		if (s.phase.kind !== 'over') {
-			if (verdict === 'wait') return;
-			if (verdict === null || !s.adopt(theirs, verdict.moves))
-				return this.#dispute('the other side ended the game in a way this side does not accept');
-			if (verdict.request !== null) this.#takebacksAsked.delete(verdict.request);
-			return this.#tick();
+		if (this.#dispute) return null;
+		const { body } = entry;
+		const state = this.#state!;
+		switch (body.t) {
+			case 'move': {
+				if (!rules.clock || body.ply < 2 || body.clockMs === null) return null;
+				const had = banked(state, rules, rules.colors.host);
+				const seen = now - this.#turnAt - within(this.#apart, this.#turnAt, now);
+				const ceiling = had + rules.clock.incrementMs - Math.max(0, seen - REMOTE_LATENCY_MS);
+				return body.clockMs <= ceiling ? null : 'a move reporting more time than the turn left';
+			}
+			case 'flag':
+				return body.color !== this.color || this.#outOfTime(body)
+					? null
+					: 'a claim on this side’s time while its clock had time left';
+			case 'abandon':
+				return this.#awayOnTurn(body) ? null : 'a claim of abandonment while this side was here';
+			default:
+				return null;
 		}
-		if (!sameEnding(s.record, theirs)) {
-			if (verdict === null || verdict === 'wait')
-				return this.#dispute('the two sides ended the game differently');
-			const fewer = theirs.moves.length - s.record.moves.length;
-			const theirsWins = fewer < 0 || (fewer === 0 && this.role === 'guest');
-			if (theirsWins && !s.rewrite(theirs, verdict.moves))
-				return this.#dispute('the other side’s game is not a legal one');
-		}
-		this.#settleClocks(theirs);
 	}
 
-	/**
-	 * Lowers the saved clocks to the lower of the two finished copies' wherever both copies
-	 * share the moves up to that point. Each side bounds the other's reported time by what it
-	 * saw pass, so the two copies' clocks may differ; both sides apply the same rule to the same
-	 * two copies, so both keep the same clocks.
-	 */
-	#settleClocks(theirs: GameCopy) {
-		const s = this.session!;
-		const mine = this.#final ?? s.record;
-		const { moves, clocks } = s.record;
-		let shared = 0;
-		while (
-			shared < moves.length &&
-			mine.moves[shared] === moves[shared] &&
-			theirs.moves[shared] === moves[shared]
-		)
-			shared++;
-		s.lowerClocks(
-			clocks.map((ms, i) =>
-				i < shared ? Math.min(mine.clocks[i] ?? ms, theirs.clocks[i] ?? ms) : ms
-			)
+	/** Ends the game with an error on the guest's side and tells the host why. */
+	#disputeAt(at: number, reason: string) {
+		if (this.#dispute) return;
+		this.#dispute = { at, reason };
+		this.error = reason;
+		this.#keep();
+		this.#send({ type: 'dispute', game: this.game, at, reason });
+		this.#show();
+	}
+
+	// Both sides.
+
+	/** This side's own move at `spot`, still waiting on the host. */
+	#movedAt(spot: Spot): Proposal | undefined {
+		return this.#proposals.find(
+			({ body }) => body.t === 'move' && body.ply === spot.ply && body.takebacks === spot.takebacks
 		);
 	}
 
 	/**
-	 * Whether this side stands behind the other side's finished copy: its result, and the moves
-	 * it keeps of this side's. Null when it does not; 'wait' for a claim on this side's time that
-	 * its own clock does not show yet, on the turn it is still playing.
+	 * Whether this side's own time, as its own clock runs it, was out at `spot`: on the turn on
+	 * the board in the log, give or take the grace a claim waits, or in the move this side made
+	 * there before the claim reached it.
 	 */
-	#verdict(theirs: GameCopy): Keeps | 'wait' | null {
-		const kept = this.#kept(theirs);
-		if (!kept) return null;
-		const agreed = this.#agreedResult(theirs);
-		return agreed === true ? kept : agreed === 'wait' ? 'wait' : null;
+	#outOfTime(spot: Spot): boolean {
+		const rules = this.#rules!;
+		const state = this.#state!;
+		if (!rules.clock || spot.ply !== state.moves.length || spot.takebacks !== state.takebacks)
+			return false;
+		if (moverAt(rules, spot.ply) !== this.color) return false;
+		const moved = this.#movedAt(spot);
+		const left =
+			moved?.body.t === 'move'
+				? (moved.body.clockMs ?? 0) - rules.clock.incrementMs
+				: banked(state, rules, this.color) - (Date.now() - this.#turnAt);
+		return left <= this.#grace;
 	}
 
 	/**
-	 * Whether this side stands behind the result of the other side's finished copy: one the
-	 * board decides (the session checks it against the moves), a loss the other side owns up
-	 * to, an abort before the second move, a draw this side offered or accepted at that point,
-	 * or a claim against this side that its own clock or absence bears out. Once this side's
-	 * game is over too, an ending with the same winner as its own differs only in how the game
-	 * ended, and stands as well. 'wait' for a claim on this side's time that its clock does not
-	 * show yet, on the turn it is still playing.
+	 * Whether this side spent long enough of its turn at `spot` off the link, or with its page
+	 * gone, to lose it. Waiting on a turn while connected is never abandonment, and the other
+	 * side's absence never counts as this side's.
 	 */
-	#agreedResult({ result, moves, takebacks }: GameCopy): boolean | 'wait' {
-		const s = this.session!;
-		const me = this.color!;
-		const own = s.record.result;
-		if (own && result!.winner === own.winner) return true;
-		const playing = s.phase.kind !== 'over';
-		switch (result!.termination) {
-			case 'checkmate':
-			case 'stalemate':
-			case 'insufficient':
-			case 'threefold':
-			case 'fifty-move':
-				return true;
-			case 'resignation':
-				return result!.winner === me;
-			case 'abandoned':
-				if (result!.winner === me) return true;
-				return playing && this.#awayOnTurn(moves.length);
-			case 'timeout': {
-				if (s.moverAt(moves.length) === me) {
-					if (!playing) return false;
-					if (this.#outOfTime(moves.length)) return true;
-					return moves.length === s.record.moves.length ? 'wait' : false;
-				}
-				// Their own flag: they were to move, and this side wins if it has mating material.
-				let fen: Fen;
-				try {
-					fen = replay(s.record.startFen, moves).at(-1)!;
-				} catch {
-					return false;
-				}
-				const canWin = !positionOf(fen).hasInsufficientMaterial(me);
-				return result!.winner === (canWin ? me : null);
-			}
-			case 'aborted':
-				return moves.length < 2;
-			case 'agreement': {
-				const key = keyOf({ takebacks, ply: moves.length });
-				return this.#drawsOffered.has(key) || this.#drawsAccepted.has(key);
-			}
-			case 'error':
-				return false;
-		}
-	}
-
-	/**
-	 * How many of this side's moves the other side's copy keeps, and the takeback request it
-	 * answers, if any; null when it keeps too few. With as many takebacks as this side, it keeps
-	 * every move but this side's own that crossed its result. With one more, it answers one of
-	 * this side's takeback requests and keeps exactly the moves before it. With one fewer, it
-	 * ended the game before it heard that this side granted its takeback: it keeps every move
-	 * this side had before granting it, and adds only its own.
-	 */
-	#kept(theirs: GameCopy): Keeps | null {
-		const s = this.session!;
-		const mine = s.record;
-		if (theirs.takebacks === mine.takebacks) {
-			let common = 0;
-			while (common < mine.moves.length && theirs.moves[common] === mine.moves[common]) common++;
-			for (let i = common; i < mine.moves.length; i++) if (s.moverAt(i) !== this.color) return null;
-			return { moves: common, request: null };
-		}
-		if (theirs.takebacks === mine.takebacks - 1) {
-			for (const { takebacks, to, moves } of this.#granted.values()) {
-				if (takebacks !== theirs.takebacks || mine.moves.length !== to) continue;
-				if (moves.some((uci, i) => theirs.moves[i] !== uci)) continue;
-				const added = theirs.moves.slice(moves.length).map((_, i) => s.moverAt(moves.length + i));
-				if (added.every((color) => color === s.remoteColor)) return { moves: to, request: null };
-			}
-			return null;
-		}
-		if (theirs.takebacks !== mine.takebacks + 1) return null;
-		for (const [key, { takebacks, to }] of this.#takebacksAsked) {
-			if (takebacks !== mine.takebacks) continue;
-			if (to > mine.moves.length || to > theirs.moves.length) continue;
-			if (mine.moves.slice(0, to).every((uci, i) => theirs.moves[i] === uci))
-				return { moves: to, request: key };
-		}
-		return null;
-	}
-
-	/**
-	 * Whether this side's time, as its own clock runs it, was out when `ply` moves were on the
-	 * board. A move this side made with time left beats a claim that crossed it. A turn still in
-	 * progress is lost only at zero: a claim that comes a moment early is refused, and this
-	 * side's own flag falls when its clock reaches zero.
-	 */
-	#outOfTime(ply: number): boolean {
-		const s = this.session!;
-		const tc = s.record.timeControl;
-		const moves = s.record.moves.length;
-		if (!tc || ply < 2 || ply > moves || s.moverAt(ply) !== this.color) return false;
-		const left = ply === moves ? s.remainingMs(this.color) : s.record.clocks[ply]! - tc.incrementMs;
-		return left !== null && left <= 0;
-	}
-
-	/** Opens or closes a span of this side's absence. */
-	#away(gone: boolean) {
-		const last = this.#gone.at(-1);
-		const now = Date.now();
-		if (gone && last?.to !== null) this.#gone.push({ from: now, to: null });
-		else if (!gone && last && last.to === null) last.to = now;
-		// Spans over before the turn on the board began no longer count.
-		const since = this.session?.turn.startedAt ?? now;
-		this.#gone = this.#gone.filter((span) => span.to === null || span.to >= since);
-	}
-
-	/**
-	 * Whether this side's turn at `ply` moves is the one on the board, and this side spent long
-	 * enough of it away to lose it: its link to the other side down, or its page gone. Waiting
-	 * on a turn while connected is never abandonment.
-	 */
-	#awayOnTurn(ply: number): boolean {
-		const s = this.session!;
-		if (ply !== s.record.moves.length || s.moverAt(ply) !== this.color) return false;
-		const now = Date.now();
-		const start = s.turn.startedAt;
-		let away = 0;
-		for (const { from, to } of this.#gone) away += Math.max(0, (to ?? now) - Math.max(from, start));
-		return away >= (this.#o.abandonMs ?? ABANDON_MS);
-	}
-
-	/** Sends this side's copy of the game, so a reconnect can reconcile the two. */
-	#sync() {
-		const s = this.session;
-		if (!s) return;
-		const { moves, clocks, takebacks, result } = s.record;
-		this.#send({ type: 'sync', game: this.game, moves, clocks, takebacks, result });
+	#awayOnTurn(spot: Spot): boolean {
+		const rules = this.#rules!;
+		const state = this.#state!;
+		if (spot.ply !== state.moves.length || spot.takebacks !== state.takebacks) return false;
+		if (moverAt(rules, spot.ply) !== this.color) return false;
+		const to = this.#movedAt(spot)?.at ?? Date.now();
+		return within(this.#down, this.#turnAt, to) >= this.#abandonMs - this.#grace;
 	}
 
 	#tick() {
@@ -863,15 +855,10 @@ export class OnlineMatch {
 			if (this.claims.flag || this.claims.abandon) this.claims = { flag: false, abandon: false };
 			return;
 		}
-		const flag = canClaimFlag(s.remainingMs(s.remoteColor!), this.#o.flagGraceMs ?? FLAG_GRACE_MS);
+		const flag = canClaimFlag(s.remainingMs(s.remoteColor!), this.#grace);
 		const abandon =
 			!this.peerPresent &&
-			canClaimAbandon(
-				this.#awaySince,
-				s.turn.startedAt,
-				Date.now(),
-				this.#o.abandonMs ?? ABANDON_MS
-			);
+			canClaimAbandon(this.#awaySince, s.turn.startedAt, Date.now(), this.#abandonMs);
 		if (flag !== this.claims.flag || abandon !== this.claims.abandon)
 			this.claims = { flag, abandon };
 	}
@@ -884,42 +871,22 @@ export class OnlineMatch {
 	}
 
 	resign(): void {
-		const s = this.#playing;
-		if (!s) return;
-		const ply = this.#moves;
-		if (s.settle(ply, { type: 'resign', color: this.color! }))
-			this.#send({ type: 'resign', game: this.game, ply });
+		if (this.#playing) this.#act({ t: 'resign' });
 	}
 
 	abort(): void {
-		const s = this.#playing;
-		if (!s?.canAbort) return;
-		const ply = this.#moves;
-		if (s.settle(ply, { type: 'abort' })) this.#send({ type: 'abort', game: this.game, ply });
+		if (this.#playing?.canAbort) this.#act({ t: 'abort' });
 	}
 
 	offerDraw(): void {
-		const s = this.#playing;
-		if (!s || this.offers.draw) {
-			if (this.offers.draw?.by === 'peer') this.answerDraw(true);
-			return;
-		}
-		const spot = this.#spot;
-		this.offers = { ...this.offers, draw: { by: 'me', ply: spot.ply } };
-		this.#drawsOffered.set(keyOf(spot), spot);
-		this.#keep();
-		this.#send({ type: 'draw', game: this.game, ply: spot.ply });
+		if (!this.#playing) return;
+		if (this.offers.draw?.by === 'peer') return this.answerDraw(true);
+		if (!this.offers.draw) this.#act({ t: 'draw', ...this.#spot });
 	}
 
 	answerDraw(accept: boolean): void {
-		const offer = this.offers.draw;
-		if (offer?.by !== 'peer') return;
-		const agreed = accept && !!this.#playing && offer.ply === this.#moves;
-		this.offers = { ...this.offers, draw: null };
-		this.#send({ type: 'drawAnswer', game: this.game, ply: offer.ply, accept: agreed });
-		if (!agreed) return;
-		this.#drawsAccepted.add(keyOf(this.#spot));
-		this.#settle(offer.ply, { type: 'drawAgreed' });
+		const draw = this.#playing && this.#projection().draw;
+		if (draw && draw.by !== this.role) this.#act({ t: 'answer', of: draw.seq, accept });
 	}
 
 	/** Whether this player's aids allow asking for a takeback, and there is a move to take back. */
@@ -932,73 +899,44 @@ export class OnlineMatch {
 		const s = this.#playing;
 		if (!s || !this.canRequestTakeback) return;
 		const spot = this.#spot;
-		const { ply } = spot;
-		const to = ply - s.takebackSize;
-		this.offers = { ...this.offers, takeback: { by: 'me', ply, to } };
-		this.#takebacksAsked.set(keyOf(spot), { ...spot, to });
-		this.#keep();
-		this.#send({ type: 'takeback', game: this.game, ply, to });
+		this.#cancelled = null;
+		this.#act({ t: 'takeback', ...spot, to: spot.ply - s.takebackSize });
 	}
 
 	/** Stops waiting for an answer. An acceptance already on its way still applies. */
 	cancelTakeback(): void {
-		if (this.offers.takeback?.by === 'me') this.offers = { ...this.offers, takeback: null };
+		const p = this.#projection();
+		if (p.takeback?.by !== this.role) return;
+		this.#cancelled = `${p.takebacks}:${p.takeback.ply}`;
+		this.#show();
 	}
 
 	answerTakeback(accept: boolean): void {
-		const offer = this.offers.takeback;
-		const s = this.#playing;
-		if (offer?.by !== 'peer') return;
-		const agreed = accept && !!s && offer.ply === this.#moves;
-		this.offers = { ...this.offers, takeback: null };
-		if (agreed) {
-			const spot = this.#spot;
-			this.#granted.set(keyOf(spot), { ...spot, to: offer.to, moves: [...s!.record.moves] });
-		}
-		this.#send({
-			type: 'takebackAnswer',
-			game: this.game,
-			ply: offer.ply,
-			to: offer.to,
-			accept: agreed
-		});
-		if (agreed) s!.takeBackTo(offer.to);
+		const takeback = this.#playing && this.#projection().takeback;
+		if (takeback && takeback.by !== this.role) this.#act({ t: 'answer', of: takeback.seq, accept });
 	}
 
 	claimFlag(): void {
 		const s = this.#playing;
 		if (!s || !this.claims.flag) return;
-		const ply = this.#moves;
-		const color = s.remoteColor!;
-		if (s.settle(ply, { type: 'timeout', color }))
-			this.#send({ type: 'flag', game: this.game, ply, color });
-		this.#tick();
+		this.#act({ t: 'flag', ...this.#spot, color: s.remoteColor! });
 	}
 
 	claimAbandon(): void {
-		const s = this.#playing;
-		if (!s || !this.claims.abandon) return;
-		const ply = this.#moves;
-		if (s.settle(ply, { type: 'abandoned', winner: this.color! }))
-			this.#send({ type: 'abandon', game: this.game, ply });
-		this.#tick();
+		if (this.#playing && this.claims.abandon) this.#act({ t: 'abandon', ...this.#spot });
 	}
 
 	/** Offers the next game with colours swapped, or accepts the other side's offer. */
 	offerRematch(): void {
 		if (this.session?.phase.kind !== 'over' || this.#closed) return;
 		if (this.offers.rematch === 'peer') return this.answerRematch(true);
-		if (this.offers.rematch) return;
-		this.offers = { ...this.offers, rematch: 'me' };
-		this.#keep();
-		this.#send({ type: 'rematch', game: this.game });
+		if (!this.offers.rematch) this.#act({ t: 'rematch' });
 	}
 
 	answerRematch(accept: boolean): void {
-		if (this.offers.rematch !== 'peer') return;
-		this.#send({ type: 'rematchAnswer', game: this.game, accept });
-		if (accept) this.#begin(this.game + 1, null);
-		else this.offers = { ...this.offers, rematch: null };
+		const rematch = this.#projection().rematch;
+		if (!rematch || rematch.by === this.role) return;
+		this.#act(accept ? { t: 'rematch' } : { t: 'answer', of: rematch.seq, accept: false });
 	}
 
 	/** Leaves the room. The game in progress stays saved and runs on for the other side. */

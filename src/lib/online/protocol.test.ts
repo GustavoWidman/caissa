@@ -27,42 +27,43 @@ describe('protocol', () => {
 			{ type: 'unready' },
 			{ type: 'start', rev: 4, hash: 'a'.repeat(64), secret: 'xyz' },
 			{
-				type: 'move',
+				type: 'act',
 				game: 0,
-				ply: 0,
-				uci: 'e2e4' as Uci,
-				clockMs: 59_000,
-				thinkMs: 1_200,
-				takebacks: 0
+				pid: 'p1',
+				after: 0,
+				body: { t: 'move', ply: 0, takebacks: 0, uci: 'e2e4' as Uci, clockMs: 59_000 }
 			},
 			{
-				type: 'move',
+				type: 'entry',
 				game: 1,
-				ply: 7,
-				uci: 'e7e8q' as Uci,
-				clockMs: null,
-				thinkMs: 0,
-				takebacks: 2
+				entry: {
+					seq: 7,
+					by: 'guest',
+					pid: 'p2',
+					after: 6,
+					body: { t: 'move', ply: 7, takebacks: 2, uci: 'e7e8q' as Uci, clockMs: null }
+				}
 			},
-			{ type: 'takeback', game: 0, ply: 6, to: 4 },
-			{ type: 'takebackAnswer', game: 0, ply: 6, to: 4, accept: true },
-			{ type: 'draw', game: 0, ply: 30 },
-			{ type: 'drawAnswer', game: 0, ply: 30, accept: false },
-			{ type: 'resign', game: 0, ply: 12 },
-			{ type: 'abort', game: 0, ply: 1 },
-			{ type: 'flag', game: 0, ply: 31, color: 'black' },
-			{ type: 'abandon', game: 0, ply: 31 },
-			{ type: 'dispute', game: 0, ply: 31 },
-			{ type: 'rematch', game: 0 },
-			{ type: 'rematchAnswer', game: 0, accept: true },
-			{
-				type: 'sync',
+			...(
+				[
+					{ t: 'draw', ply: 30, takebacks: 0 },
+					{ t: 'takeback', ply: 6, takebacks: 1, to: 4 },
+					{ t: 'answer', of: 12, accept: true },
+					{ t: 'resign' },
+					{ t: 'abort' },
+					{ t: 'flag', ply: 31, takebacks: 0, color: 'black' },
+					{ t: 'abandon', ply: 31, takebacks: 0 },
+					{ t: 'rematch' },
+					{ t: 'void', at: 9 }
+				] as const
+			).map((body, seq): Message => ({
+				type: 'entry',
 				game: 0,
-				moves: ['e2e4', 'e7e5'] as Uci[],
-				clocks: [60_000, 60_000],
-				takebacks: 0,
-				result: { winner: 'white', termination: 'checkmate' }
-			}
+				entry: { seq, by: 'host', pid: null, after: null, body }
+			})),
+			{ type: 'refuse', game: 0, pid: 'p1', reason: 'an illegal move' },
+			{ type: 'since', game: 2, seq: 14 },
+			{ type: 'dispute', game: 0, at: 9, reason: 'a clock that could not be' }
 		];
 		for (const m of messages) expect(roundTrip(m)).toEqual(m);
 	});
@@ -72,22 +73,37 @@ describe('protocol', () => {
 			null,
 			[],
 			{ type: 'teleport', game: 0 },
-			{ type: 'move', game: 0, ply: 0, uci: 'e2e9', clockMs: 1, thinkMs: 0, takebacks: 0 },
-			{ type: 'move', game: -1, ply: 0, uci: 'e2e4', clockMs: 1, thinkMs: 0, takebacks: 0 },
-			{ type: 'move', game: 0, ply: 0.5, uci: 'e2e4', clockMs: 1, thinkMs: 0, takebacks: 0 },
-			{ type: 'takeback', game: 0, ply: 4, to: 4 },
-			{ type: 'flag', game: 0, ply: 4, color: 'red' },
+			{
+				type: 'act',
+				game: 0,
+				pid: 'p',
+				after: 0,
+				body: { t: 'move', ply: 0, takebacks: 0, uci: 'e2e9', clockMs: 1 }
+			},
+			{ type: 'act', game: -1, pid: 'p', after: 0, body: { t: 'resign' } },
+			{ type: 'act', game: 0, pid: 'no spaces', after: 0, body: { t: 'resign' } },
+			{ type: 'act', game: 0, pid: 'p', after: 0.5, body: { t: 'resign' } },
+			{
+				type: 'act',
+				game: 0,
+				pid: 'p',
+				after: 0,
+				body: { t: 'flag', ply: 4, takebacks: 0, color: 'red' }
+			},
+			{ type: 'act', game: 0, pid: 'p', after: 0, body: { t: 'teleport' } },
+			{
+				type: 'entry',
+				game: 0,
+				entry: { seq: 0, by: 'referee', pid: null, after: null, body: { t: 'resign' } }
+			},
+			{
+				type: 'entry',
+				game: 0,
+				entry: { seq: 0, by: 'host', pid: 3, after: null, body: { t: 'resign' } }
+			},
+			{ type: 'since', game: 0, seq: -1 },
 			{ type: 'ready', rev: 1, hash: 'nothex', commit: 'b'.repeat(64) },
 			{ type: 'start', rev: 1, hash: 'a'.repeat(64), secret: 'x'.repeat(500) },
-			{ type: 'sync', game: 0, moves: ['e2e4'], clocks: [-1], takebacks: 0, result: null },
-			{
-				type: 'sync',
-				game: 0,
-				moves: [],
-				clocks: [],
-				takebacks: 0,
-				result: { winner: null, termination: 'boredom' }
-			},
 			{ type: 'hello', v: 1, app: '1', profile: { name: 'A', face: 'smile' }, agreed: null },
 			{
 				type: 'hello',

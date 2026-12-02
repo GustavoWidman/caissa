@@ -28,7 +28,6 @@ export type GameEvent =
 			readonly reply: 'bot' | 'remote' | null;
 	  }
 	| { readonly type: 'botMoved'; readonly outcome: GameResult | null }
-	| { readonly type: 'remoteMoved'; readonly outcome: GameResult | null }
 	| {
 			readonly type: 'coachFlagged';
 			readonly note: CoachNote;
@@ -39,8 +38,7 @@ export type GameEvent =
 	| { readonly type: 'retry' }
 	/** Keep the flagged move and let the bot answer. */
 	| { readonly type: 'continue' }
-	/** Moves were taken back; `remote` when it is then the remote player's turn. */
-	| { readonly type: 'takeback'; readonly remote?: boolean }
+	| { readonly type: 'takeback' }
 	| { readonly type: 'resign'; readonly color: Color }
 	| {
 			readonly type: 'timeout';
@@ -49,25 +47,12 @@ export type GameEvent =
 			readonly opponentCanWin: boolean;
 	  }
 	| { readonly type: 'drawAgreed' }
-	| { readonly type: 'abort' }
-	/** A player claimed the game because the other stayed away through their own turn. */
-	| { readonly type: 'abandoned'; readonly winner: Color }
-	/** The remote player's app sent something impossible. */
-	| { readonly type: 'failed' };
+	| { readonly type: 'abort' };
 
 type EventType = GameEvent['type'];
 
 const ACCEPTS: Readonly<Record<Phase['kind'], ReadonlySet<EventType>>> = {
-	human: new Set([
-		'humanMoved',
-		'takeback',
-		'resign',
-		'timeout',
-		'drawAgreed',
-		'abort',
-		'abandoned',
-		'failed'
-	]),
+	human: new Set(['humanMoved', 'takeback', 'resign', 'timeout', 'drawAgreed', 'abort']),
 	bot: new Set([
 		'botMoved',
 		'coachFlagged',
@@ -77,16 +62,8 @@ const ACCEPTS: Readonly<Record<Phase['kind'], ReadonlySet<EventType>>> = {
 		'drawAgreed',
 		'abort'
 	]),
-	remote: new Set([
-		'remoteMoved',
-		'takeback',
-		'resign',
-		'timeout',
-		'drawAgreed',
-		'abort',
-		'abandoned',
-		'failed'
-	]),
+	// A remote player's moves, and every ending, come from the game's log: see `follow`.
+	remote: new Set(),
 	coach: new Set(['retry', 'continue', 'resign', 'abort']),
 	over: new Set()
 };
@@ -101,14 +78,12 @@ export function transition(phase: Phase, event: GameEvent): Phase {
 			if (event.outcome) return { kind: 'over', result: event.outcome };
 			return { kind: event.reply ?? 'human' };
 		case 'botMoved':
-		case 'remoteMoved':
 			return event.outcome ? { kind: 'over', result: event.outcome } : { kind: 'human' };
 		case 'coachFlagged':
 			return { kind: 'coach', note: event.note, move: event.move, moveClass: event.moveClass };
 		case 'retry':
-			return { kind: 'human' };
 		case 'takeback':
-			return { kind: event.remote ? 'remote' : 'human' };
+			return { kind: 'human' };
 		case 'continue':
 			return { kind: 'bot' };
 		case 'resign':
@@ -125,9 +100,5 @@ export function transition(phase: Phase, event: GameEvent): Phase {
 			return { kind: 'over', result: { winner: null, termination: 'agreement' } };
 		case 'abort':
 			return { kind: 'over', result: { winner: null, termination: 'aborted' } };
-		case 'abandoned':
-			return { kind: 'over', result: { winner: event.winner, termination: 'abandoned' } };
-		case 'failed':
-			return { kind: 'over', result: { winner: null, termination: 'error' } };
 	}
 }

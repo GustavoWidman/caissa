@@ -19,9 +19,9 @@ export const COACH_HOLD_MS = 1500;
 export const DRAW_MIN_PLIES = 40;
 export const DRAW_LEVEL_CP = 50;
 /**
- * How much less of a remote player's turn the player may report than this device saw pass: the
- * network's share, since this device starts their clock when it sends its move and stops it when
- * theirs arrives.
+ * How much less of a remote player's turn the player may report than the other device saw pass:
+ * the network's share, since each device starts the other's clock when it hears a move and the
+ * mover starts its own when the move before arrives.
  */
 export const REMOTE_LATENCY_MS = 2_000;
 
@@ -75,20 +75,9 @@ export interface RemoteHooks {
 	moved(move: PlayedMove): void;
 	/** This device's player ran out of time. */
 	flagged(): void;
-	/** The game ended, however it ended. */
-	ended(): void;
 }
 
-/** How a game against a remote player ends when the two sides settle it. */
-export type Settlement =
-	| { readonly type: 'resign'; readonly color: Color }
-	| { readonly type: 'timeout'; readonly color: Color }
-	| { readonly type: 'drawAgreed' }
-	| { readonly type: 'abort' }
-	| { readonly type: 'abandoned'; readonly winner: Color }
-	| { readonly type: 'failed' };
-
-/** The other side's copy of the game, as a reconnect brings it. */
+/** A game against a remote player as the code that talks to the network keeps it. */
 export interface GameCopy {
 	readonly moves: readonly Uci[];
 	readonly clocks: readonly number[];
@@ -368,23 +357,6 @@ export class GameSession {
 	}
 
 	/**
-	 * Plays the remote player's move, with the time they report left after it. A report of
-	 * more time than they could have is cut to what they could have: no more than they had
-	 * before the move, and no more than the turn left them as this device saw it pass, give or
-	 * take `REMOTE_LATENCY_MS`. Returns why a move was refused: not their turn, or not a legal
-	 * move.
-	 */
-	receive(uci: Uci, clockMs: number | null): 'ok' | 'turn' | 'illegal' {
-		if (this.phase.kind !== 'remote' || !this.#isRemoteTurn()) return 'turn';
-		if (!legalMoves(this.liveFen).includes(uci)) return 'illegal';
-		this.#play(uci, this.#elapsed(), clockMs);
-		this.#dispatch({ type: 'remoteMoved', outcome: outcomeOf(this.fens) });
-		this.#commit();
-		if (this.premoves.length) void this.#playPremove();
-		return 'ok';
-	}
-
-	/**
 	 * Queues a move for the human's next turn while the bot thinks. Ignored outside the bot's
 	 * turn, while looking back, and when it is no premove.
 	 */
@@ -416,22 +388,14 @@ export class GameSession {
 		if (this.move(turn.uci)) this.premoves = turn.rest;
 	}
 
-	/** `reported` is a remote mover's own account of its time left, which stands if it is possible. */
-	#play(uci: Uci, spent: number, reported?: number | null) {
+	/** `clock`, when given, is the mover's time left after the move, as the game's log has it. */
+	#play(uci: Uci, spent: number, clock?: number) {
 		const fenBefore = this.liveFen;
 		const index = this.record.moves.length;
 		const tc = this.record.timeControl;
-		const mover = this.moverAt(index);
-		const banked = this.#banked(mover);
-		const timed = Math.max(0, banked - spent) + (tc?.incrementMs ?? 0);
-		const seen = Math.max(0, banked - Math.max(0, spent - REMOTE_LATENCY_MS));
-		const ceiling = Math.min(banked, seen) + (tc?.incrementMs ?? 0);
+		const banked = this.#banked(this.moverAt(index));
 		const after =
-			index < 2
-				? banked
-				: reported === undefined || reported === null
-					? timed
-					: Math.min(Math.max(0, reported), ceiling);
+			clock ?? (index < 2 ? banked : Math.max(0, banked - spent) + (tc?.incrementMs ?? 0));
 		const clocks = tc ? [...this.record.clocks, after] : this.record.clocks;
 		this.record = {
 			...this.record,
@@ -656,7 +620,7 @@ export class GameSession {
 		return 0;
 	}
 
-	/** Undoes your last move and the bot's reply. A remote player must agree first: see `takeBackTo`. */
+	/** Undoes your last move and the bot's reply. A takeback against a remote player goes through `follow`. */
 	takeback(): void {
 		const count = this.takebackSize;
 		if (count === 0 || this.vsRemote) return;
@@ -667,174 +631,65 @@ export class GameSession {
 		this.#commit();
 	}
 
-	/** Takes the game back to `plies` moves, as both players agreed. */
-	takeBackTo(plies: number): boolean {
-		const moves = this.record.moves.length;
-		if (this.phase.kind === 'over' || plies < 0 || plies >= moves) return false;
-		this.#cancelBot();
-		this.#undo(moves - plies);
-		this.record = { ...this.record, takebacks: this.record.takebacks + 1 };
-		this.#dispatch({ type: 'takeback', remote: this.#isRemoteTurn() });
-		this.#commit();
-		return true;
-	}
-
 	/**
-	 * Ends a game against a remote player the way the two sides settled it, at `plies` moves.
-	 * A move of this side's that crossed the other side's message on the way is dropped, so
-	 * both copies of the game end alike. False when that would drop the other side's move.
+	 * Makes a game against a remote player match `copy`: the moves, clocks, takebacks and result
+	 * the game's log holds, with whatever this device is still waiting to hear back about on top.
+	 * Moves the two share stay as they are; moves past them are taken back or played, and the
+	 * clocks become the copy's. A turn that a move played here begins counts from
+	 * `turnStartedAt`, when given. The caller has checked the copy: this only applies it.
 	 */
-	settle(plies: number, settlement: Settlement): boolean {
-		const moves = this.record.moves.length;
-		if (this.phase.kind === 'over' || plies > moves) return false;
-		for (let i = plies; i < moves; i++) if (this.moverAt(i) !== this.humanColor) return false;
-		if (plies < moves) this.#undo(moves - plies);
-		const event: GameEvent =
-			settlement.type === 'timeout'
-				? {
-						...settlement,
-						opponentCanWin: !positionOf(this.liveFen).hasInsufficientMaterial(
-							other(settlement.color)
-						)
-					}
-				: settlement;
-		const next = this.#dispatch(event);
-		this.#commit();
-		return next.kind === 'over';
-	}
-
-	/**
-	 * Takes the other side's copy of the game after a reconnect. The first `keep` moves must be
-	 * this side's own, and stay as they are, clocks included; every move after them must be the
-	 * remote player's, with its reported clock bounded as `receive` bounds one. False, changing
-	 * nothing, when the copy breaks any of that, is not a legal game, or names a result that does
-	 * not follow from its moves.
-	 */
-	adopt(copy: GameCopy, keep: number): boolean {
-		const mine = this.record.moves;
-		if (this.phase.kind === 'over' || keep < 0 || keep > mine.length || keep > copy.moves.length)
-			return false;
-		for (let i = 0; i < keep; i++) if (copy.moves[i] !== mine[i]) return false;
-		for (let i = keep; i < copy.moves.length; i++)
-			if (this.moverAt(i) !== this.remoteColor) return false;
-		const outcome = this.#check(copy);
-		if (outcome === false) return false;
-		const timed = this.record.timeControl !== null;
-		const result = copy.result ?? outcome;
-
-		this.#cancelBot();
-		if (mine.length > keep) this.#undo(mine.length - keep);
-		for (let i = keep; i < copy.moves.length; i++)
-			this.#play(copy.moves[i]!, this.#elapsed(), timed ? copy.clocks[i]! : null);
-		this.record = { ...this.record, takebacks: copy.takebacks, updatedAt: Date.now() };
-		this.viewing = null;
-		this.hint = null;
-		this.coachNote = null;
-		this.premoves = [];
-		if (result) {
-			const over = { kind: 'over', result } as const;
-			this.phase = over;
-			this.#finish(over);
-		} else this.phase = this.#isRemoteTurn() ? { kind: 'remote' } : { kind: 'human' };
-		this.#commit();
-		return true;
-	}
-
-	/**
-	 * Replaces a finished game against a remote player with the other side's finished copy, when
-	 * the two sides settled on that copy's ending. The first `keep` moves, which both copies
-	 * share, keep this side's clocks. False, changing nothing, when the game is not over, or the
-	 * copy has no result, is not a legal game, or names a result that does not follow from its
-	 * moves.
-	 */
-	rewrite(copy: GameCopy, keep: number): boolean {
+	follow(copy: GameCopy, turnStartedAt?: number): void {
+		if (!this.vsRemote) return;
 		const mine = this.record;
-		if (this.phase.kind !== 'over' || !this.vsRemote || !copy.result) return false;
-		if (keep < 0 || keep > mine.moves.length || keep > copy.moves.length) return false;
-		for (let i = 0; i < keep; i++) if (copy.moves[i] !== mine.moves[i]) return false;
-		if (this.#check(copy) === false) return false;
-		const result = copy.result;
+		let common = 0;
+		while (
+			common < mine.moves.length &&
+			common < copy.moves.length &&
+			mine.moves[common] === copy.moves[common]
+		)
+			common++;
+		const timed = mine.timeControl !== null;
+		const sameClocks =
+			!timed ||
+			(mine.clocks.length === copy.clocks.length &&
+				mine.clocks.every((ms, i) => ms === copy.clocks[i]));
+		const sameResult =
+			mine.result?.winner === copy.result?.winner &&
+			mine.result?.termination === copy.result?.termination;
+		const sameMoves = common === mine.moves.length && common === copy.moves.length;
+		if (sameMoves && sameClocks && sameResult && mine.takebacks === copy.takebacks) return;
+
+		if (common < mine.moves.length) this.#undo(mine.moves.length - common);
+		for (let i = common; i < copy.moves.length; i++)
+			this.#play(copy.moves[i]!, 0, timed ? copy.clocks[i] : undefined);
+		if (common < copy.moves.length && turnStartedAt !== undefined)
+			this.turn = { startedAt: Math.min(turnStartedAt, Date.now()), stoppedAt: null };
 		this.record = {
-			...mine,
-			moves: [...copy.moves],
-			clocks: mine.timeControl ? [...mine.clocks.slice(0, keep), ...copy.clocks.slice(keep)] : [],
+			...this.record,
+			clocks: timed ? [...copy.clocks] : this.record.clocks,
 			takebacks: copy.takebacks,
-			result,
 			updatedAt: Date.now()
 		};
-		for (const index of [...this.judgements.keys()])
-			if (index >= keep) this.judgements.delete(index);
-		for (const index of this.#coached) if (index >= keep) this.#coached.delete(index);
-		this.viewing = null;
-		this.phase = { kind: 'over', result };
+		if (!sameMoves) {
+			this.viewing = null;
+			this.hint = null;
+			this.coachNote = null;
+		}
+		if (copy.result) {
+			if (!sameResult || this.phase.kind !== 'over') {
+				const over = { kind: 'over', result: { ...copy.result } } as const;
+				this.phase = over;
+				this.premoves = [];
+				this.#finish(over);
+			}
+		} else {
+			if (this.record.result) this.record = { ...this.record, result: null };
+			this.phase = this.#isRemoteTurn() ? { kind: 'remote' } : { kind: 'human' };
+		}
 		this.#commit();
-		return true;
-	}
-
-	/**
-	 * Ends a game against a remote player with an error, replacing any result it had: the two
-	 * sides could not agree how it ended. Moves of this side's own after `plies` are dropped, as
-	 * moves that crossed the other side's ending, so both copies keep the same moves.
-	 */
-	annul(plies: number = this.record.moves.length): void {
-		if (!this.vsRemote) return;
-		const moves = this.record.moves.length;
-		let own = plies >= 0;
-		for (let i = Math.max(0, plies); i < moves; i++) own &&= this.moverAt(i) === this.humanColor;
-		if (own && plies < moves) {
-			this.#cancelBot();
-			const result = this.record.result;
-			this.#undo(moves - plies);
-			if (result) this.record = { ...this.record, result };
-		}
-		if (this.phase.kind !== 'over') {
-			this.#dispatch({ type: 'failed' });
-			this.#commit();
-			return;
-		}
-		const result: GameResult = { winner: null, termination: 'error' };
-		this.record = { ...this.record, result, updatedAt: Date.now() };
-		this.phase = { kind: 'over', result };
-		this.#commit();
-	}
-
-	/**
-	 * Lowers the saved clocks of a finished game against a remote player to `clocks` wherever
-	 * they are lower, as the two sides settled them. A clock is never raised.
-	 */
-	lowerClocks(clocks: readonly number[]): void {
-		if (this.phase.kind !== 'over' || !this.vsRemote) return;
-		const mine = this.record.clocks;
-		const lowered = mine.map((ms, i) => Math.min(ms, clocks[i] ?? ms));
-		if (lowered.every((ms, i) => ms === mine[i])) return;
-		this.record = { ...this.record, clocks: lowered, updatedAt: Date.now() };
-		this.#commit();
-	}
-
-	/**
-	 * Whether a copy of this game is a legal one whose result follows from its moves: the
-	 * outcome on the board, or null, when it is; false when it is not.
-	 */
-	#check(copy: GameCopy): GameResult | null | false {
-		let fens: Fen[];
-		try {
-			fens = replay(this.record.startFen, copy.moves);
-		} catch {
-			return false;
-		}
-		if (this.record.timeControl !== null && copy.clocks.length !== copy.moves.length) return false;
-		const outcome = outcomeOf(fens);
-		const BOARD = ['checkmate', 'stalemate', 'insufficient', 'threefold', 'fifty-move'];
-		const byBoard = copy.result && BOARD.includes(copy.result.termination);
-		if (byBoard && JSON.stringify(outcome) !== JSON.stringify(copy.result)) return false;
-		if (outcome && copy.result && !byBoard) return false;
-		if (copy.result?.termination === 'timeout') {
-			// The flag falls on the side to move, and the other side wins if it has mating material.
-			const flagged = turnOf(fens.at(-1)!);
-			const canWin = !positionOf(fens.at(-1)!).hasInsufficientMaterial(other(flagged));
-			if (copy.result.winner !== (canWin ? other(flagged) : null)) return false;
-		}
-		return outcome;
+		const answered =
+			common < copy.moves.length && this.moverAt(copy.moves.length - 1) === this.remoteColor;
+		if (answered && this.phase.kind === 'human' && this.premoves.length) void this.#playPremove();
 	}
 
 	get canAbort(): boolean {
@@ -859,7 +714,7 @@ export class GameSession {
 	 */
 	async offerDraw(): Promise<boolean> {
 		if (this.phase.kind !== 'human' && this.phase.kind !== 'bot') return false;
-		// A remote player answers an offer over the network; see `settle`.
+		// A remote player answers an offer over the network, through the online match.
 		if (this.vsRemote) return false;
 		const bot = this.bot;
 		if (bot) {
@@ -894,7 +749,6 @@ export class GameSession {
 		this.hint = null;
 		this.#deps.live.clear(this.record.id);
 		this.#deps.sound('end');
-		this.#deps.remote?.ended();
 		const bot = this.bot;
 		if (bot && result.termination !== 'aborted') {
 			const { lines } = bot;

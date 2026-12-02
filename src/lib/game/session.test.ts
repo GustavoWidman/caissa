@@ -20,8 +20,8 @@ import type { Assists, GameId, GameRecord, TimeControl } from '#lib/store/index.
 import {
 	ANALYSIS_DEPTH,
 	GameSession,
-	REMOTE_LATENCY_MS,
 	type LiveState,
+	type GameCopy,
 	type PlayedMove,
 	type SessionDeps
 } from './session.svelte.ts';
@@ -640,13 +640,20 @@ describe('a game against a remote player', () => {
 				...h.deps,
 				remote: {
 					moved: (m) => void moved.push(m),
-					flagged: () => void flagged++,
-					ended: () => undefined
+					flagged: () => void flagged++
 				}
 			}
 		});
 		return { session, moved, flagged: () => flagged, h };
 	}
+
+	const copy = (moves: string[], rest: Partial<GameCopy> = {}): GameCopy => ({
+		moves: moves as Uci[],
+		clocks: [],
+		takebacks: 0,
+		result: null,
+		...rest
+	});
 
 	it('sends each local move and waits for the other side', async () => {
 		const { session, moved } = remote(friend());
@@ -658,16 +665,9 @@ describe('a game against a remote player', () => {
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(session.record.moves).toHaveLength(1);
 		expect(session.move('d2d4' as Uci)).toBe(false);
-		expect(session.receive('e7e5' as Uci, null)).toBe('ok');
+		session.follow(copy(['e2e4', 'e7e5']));
 		expect(session.phase.kind).toBe('human');
-	});
-
-	it('refuses a move out of turn or an illegal one', () => {
-		const { session } = remote(friend());
-		expect(session.receive('e7e5' as Uci, null)).toBe('turn');
-		session.move('e2e4' as Uci);
-		expect(session.receive('e7e4' as Uci, null)).toBe('illegal');
-		expect(session.record.moves).toHaveLength(1);
+		expect(session.record.moves).toEqual(['e2e4', 'e7e5']);
 	});
 
 	it('starts with the remote player to move when they have White', () => {
@@ -678,47 +678,33 @@ describe('a game against a remote player', () => {
 		expect(session.humanColor).toBe('black');
 	});
 
-	it('keeps the time a remote player reports, but never more than they could have', async () => {
+	it('keeps the clocks the log gives, and runs the turn from when it began', async () => {
 		const tc = { initialMs: 60_000, incrementMs: 1_000 };
 		const { session, moved } = remote(friend({ timeControl: tc }));
 		session.move('e2e4' as Uci);
-		session.receive('e7e5' as Uci, 60_000);
+		session.follow(copy(['e2e4', 'e7e5'], { clocks: [60_000, 60_000] }));
 		await vi.advanceTimersByTimeAsync(5_000);
 		session.move('g1f3' as Uci);
 		expect(moved.at(-1)).toEqual({ ply: 2, uci: 'g1f3', clockMs: 56_000, thinkMs: 5_000 });
-		session.receive('b8c6' as Uci, 50_000);
-		expect(session.record.clocks.at(-1)).toBe(50_000);
-		session.move('f1c4' as Uci);
-		session.receive('g8f6' as Uci, 99_000);
-		expect(session.record.clocks.at(-1)).toBe(51_000);
-	});
-
-	it('cuts a reported time to what the turn left as this device saw it pass', async () => {
-		const tc = { initialMs: 60_000, incrementMs: 1_000 };
-		const { session } = remote(friend({ timeControl: tc }));
-		session.move('e2e4' as Uci);
-		session.receive('e7e5' as Uci, 60_000);
-		session.move('g1f3' as Uci);
-		await vi.advanceTimersByTimeAsync(20_000);
-		session.receive('b8c6' as Uci, 60_000);
-		expect(session.record.clocks.at(-1)).toBe(60_000 - 20_000 + REMOTE_LATENCY_MS + 1_000);
-		session.move('f1c4' as Uci);
-		await vi.advanceTimersByTimeAsync(1_000);
-		session.receive('g8f6' as Uci, 42_000);
-		expect(session.record.clocks.at(-1)).toBe(42_000);
+		// The log may lower this side's own time; the session takes it as it is.
+		const lowered = [60_000, 60_000, 55_000, 50_000];
+		session.follow(copy(['e2e4', 'e7e5', 'g1f3', 'b8c6'], { clocks: lowered }), Date.now() - 3_000);
+		expect(session.record.clocks).toEqual(lowered);
+		expect(session.clockMs('white')).toBe(52_000);
 	});
 
 	it('lets the remote clock run past zero without ending the game, and flags its own', async () => {
 		const tc = { initialMs: 10_000, incrementMs: 0 };
 		const { session, flagged } = remote(friend({ timeControl: tc }));
 		session.move('e2e4' as Uci);
-		session.receive('e7e5' as Uci, 10_000);
+		session.follow(copy(['e2e4', 'e7e5'], { clocks: [10_000, 10_000] }));
 		session.move('g1f3' as Uci);
 		await vi.advanceTimersByTimeAsync(15_000);
 		expect(session.phase.kind).toBe('remote');
 		expect(session.clockMs('black')).toBe(0);
 		expect(session.remainingMs('black')).toBe(-5_000);
-		session.receive('b8c6' as Uci, 1_000);
+		const moves = ['e2e4', 'e7e5', 'g1f3', 'b8c6'];
+		session.follow(copy(moves, { clocks: [10_000, 10_000, 10_000, 1_000] }));
 		await vi.advanceTimersByTimeAsync(10_001);
 		expect(session.record.result).toEqual({ winner: 'black', termination: 'timeout' });
 		expect(flagged()).toBe(1);
@@ -728,90 +714,37 @@ describe('a game against a remote player', () => {
 		const { session, moved } = remote(friend());
 		session.move('e2e4' as Uci);
 		expect(session.premove('g1f3' as Uci)).toBe(true);
-		session.receive('e7e5' as Uci, null);
+		session.follow(copy(['e2e4', 'e7e5']));
 		await vi.advanceTimersByTimeAsync(0);
 		expect(session.record.moves).toEqual(['e2e4', 'e7e5', 'g1f3']);
 		expect(moved.map((m) => m.uci)).toEqual(['e2e4', 'g1f3']);
 	});
 
-	it('takes back only by agreement, to the agreed point', () => {
+	it('takes back only when the log does, never on its own', () => {
 		const { session } = remote(friend({ assists: { ...OFF, takebacks: true } }));
 		session.move('e2e4' as Uci);
-		session.receive('e7e5' as Uci, null);
+		session.follow(copy(['e2e4', 'e7e5']));
 		session.takeback();
 		expect(session.record.moves).toHaveLength(2);
 		expect(session.takebackSize).toBe(2);
-		expect(session.takeBackTo(1)).toBe(true);
+		session.follow(copy(['e2e4'], { takebacks: 1 }));
 		expect(session.phase.kind).toBe('remote');
 		expect(session.record).toMatchObject({ moves: ['e2e4'], takebacks: 1 });
 	});
 
-	it('settles an ending, dropping its own move that crossed the message', () => {
+	it('ends, and opens again, as the log says', () => {
 		const { session } = remote(friend());
 		session.move('e2e4' as Uci);
-		session.receive('e7e5' as Uci, null);
+		session.follow(copy(['e2e4', 'e7e5']));
 		session.move('g1f3' as Uci);
-		expect(session.settle(1, { type: 'drawAgreed' })).toBe(false);
-		expect(session.settle(2, { type: 'resign', color: 'black' })).toBe(true);
-		expect(session.record.moves).toEqual(['e2e4', 'e7e5']);
-		expect(session.record.result).toEqual({ winner: 'white', termination: 'resignation' });
-	});
-
-	it('takes the other side’s copy after a reconnect, and refuses an impossible one', () => {
-		const { session } = remote(friend());
-		session.move('e2e4' as Uci);
-		const moves = ['e2e4', 'e7e5'] as Uci[];
-		const bad = ['e2e4', 'e7e4'] as Uci[];
-		expect(session.adopt({ moves: bad, clocks: [], takebacks: 0, result: null }, 1)).toBe(false);
-		const lie = { winner: 'black', termination: 'checkmate' } as const;
-		expect(session.adopt({ moves, clocks: [], takebacks: 0, result: lie }, 1)).toBe(false);
-		expect(session.adopt({ moves, clocks: [], takebacks: 0, result: null }, 1)).toBe(true);
-		expect(session.phase.kind).toBe('human');
 		const resigned = { winner: 'white', termination: 'resignation' } as const;
-		expect(session.adopt({ moves, clocks: [], takebacks: 0, result: resigned }, 2)).toBe(true);
+		session.follow(copy(['e2e4', 'e7e5'], { result: resigned }));
+		expect(session.record.moves).toEqual(['e2e4', 'e7e5']);
 		expect(session.phase).toEqual({ kind: 'over', result: resigned });
 		expect(session.rated).toBe(false);
-	});
-
-	it('never takes a move of this side’s from the other side’s copy', () => {
-		const { session } = remote(friend());
-		session.move('e2e4' as Uci);
-		session.receive('e7e5' as Uci, null);
-		const extra = ['e2e4', 'e7e5', 'g1f3'] as Uci[];
-		expect(session.adopt({ moves: extra, clocks: [], takebacks: 0, result: null }, 2)).toBe(false);
-		const changed = ['d2d4', 'e7e5'] as Uci[];
-		expect(session.adopt({ moves: changed, clocks: [], takebacks: 0, result: null }, 0)).toBe(
-			false
-		);
-		expect(session.record.moves).toEqual(['e2e4', 'e7e5']);
-	});
-
-	it('keeps its own clocks and bounds the remote player’s in the other side’s copy', async () => {
-		const tc = { initialMs: 60_000, incrementMs: 1_000 };
-		const { session } = remote(friend({ timeControl: tc }));
-		session.move('e2e4' as Uci);
-		session.receive('e7e5' as Uci, 60_000);
-		await vi.advanceTimersByTimeAsync(5_000);
-		session.move('g1f3' as Uci);
-		const own = [...session.record.clocks];
-		const copy = {
-			moves: ['e2e4', 'e7e5', 'g1f3', 'b8c6'] as Uci[],
-			clocks: [1, 2, 3, 999_999],
-			takebacks: 0,
-			result: null
-		};
-		expect(session.adopt(copy, 3)).toBe(true);
-		expect(session.record.clocks).toEqual([...own, 61_000]);
-	});
-
-	it('refuses a timeout whose winner does not follow from the position', () => {
-		const { session } = remote(friend());
-		session.move('e2e4' as Uci);
-		// Black is to move, so only Black's flag can fall.
-		const flagged = { moves: ['e2e4'] as Uci[], clocks: [], takebacks: 0 };
-		const wrong = { winner: 'black', termination: 'timeout' } as const;
-		expect(session.adopt({ ...flagged, result: wrong }, 1)).toBe(false);
-		const right = { winner: 'white', termination: 'timeout' } as const;
-		expect(session.adopt({ ...flagged, result: right }, 1)).toBe(true);
+		session.follow(copy(['e2e4', 'e7e5']));
+		expect(session.phase.kind).toBe('human');
+		expect(session.record.result).toBeNull();
+		expect(session.move('g1f3' as Uci)).toBe(true);
 	});
 });
