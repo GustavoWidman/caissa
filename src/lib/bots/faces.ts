@@ -5,7 +5,7 @@ import {
 	type FaceProp,
 	type FaceSpec
 } from '#lib/faces/render.ts';
-import type { Bot } from './roster.ts';
+import { botById, type Bot } from './roster.ts';
 
 /** The piece a bot of this rating is drawn as: pawns for beginners up to kings for masters. */
 export function pieceForRating(rating: number): FacePiece {
@@ -52,7 +52,11 @@ function hash(text: string): number {
  * A bot's face: its own from `FACES`, or one built from its rating, hue and id, the same on
  * every call. A built face has one or two props and an accent a third of the wheel from its tile.
  */
-export function faceOf(bot: Pick<Bot, 'id' | 'rating' | 'hue'>): FaceSpec {
+export function faceOf(bot: {
+	readonly id: string;
+	readonly rating: number;
+	readonly hue: number;
+}): FaceSpec {
 	const own = FACES[bot.id];
 	if (own) return own;
 	const piece = pieceForRating(bot.rating);
@@ -63,6 +67,14 @@ export function faceOf(bot: Pick<Bot, 'id' | 'rating' | 'hue'>): FaceSpec {
 	const props = (h >>> 8) % 3 === 0 ? [first] : [first, rest[(h >>> 12) % rest.length]!];
 	const accent = Math.round(bot.hue + 120 + ((h >>> 20) % 120)) % 360;
 	return { piece, hue: bot.hue, props, accent };
+}
+
+/**
+ * The face of the bot a game was played against. A bot no longer in the roster keeps the
+ * piece of the rating it had, on a hue from its id.
+ */
+export function botFace(botId: string, rating: number): FaceSpec {
+	return faceOf(botById(botId) ?? { id: botId, rating, hue: hash(botId) % 360 });
 }
 
 /** The coach and the face of the app. */

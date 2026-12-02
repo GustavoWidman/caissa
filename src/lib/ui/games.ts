@@ -1,6 +1,7 @@
 import { resolve } from '$app/paths';
-import { botById } from '#lib/bots/roster.ts';
+import { botFace } from '#lib/bots/faces.ts';
 import type { Color } from '#lib/chess/types.ts';
+import type { FaceSpec } from '#lib/faces/render.ts';
 import type { GameRecord, Player } from '#lib/store/index.ts';
 
 export type Outcome = 'won' | 'lost' | 'draw' | 'unfinished';
@@ -10,8 +11,9 @@ export interface GameSummary {
 	/** The side the person played: the human one, or White in a game between two people. */
 	readonly you: Color;
 	readonly opponent: Player;
-	/** The opponent's avatar hue and rating, for a bot. */
-	readonly hue: number | undefined;
+	/** The opponent's face, for a bot. */
+	readonly face: FaceSpec | null;
+	/** The opponent's rating, for a bot. */
 	readonly rating: number | undefined;
 	readonly outcome: Outcome;
 	/** Full moves played. */
@@ -28,7 +30,7 @@ export function summarize(game: GameRecord, now = new Date()): GameSummary {
 	return {
 		you,
 		opponent,
-		hue: opponent.kind === 'bot' ? botById(opponent.botId)?.hue : undefined,
+		face: opponent.kind === 'bot' ? botFace(opponent.botId, opponent.rating) : null,
 		rating: opponent.kind === 'bot' ? opponent.rating : undefined,
 		outcome: !game.result
 			? 'unfinished'

@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import Board from '#lib/board/Board.svelte';
+	import { faceOf } from '#lib/bots/faces.ts';
 	import { BOTS } from '#lib/bots/roster.ts';
 	import { replay } from '#lib/chess/position.ts';
 	import type { Fen, SquareName } from '#lib/chess/types.ts';
@@ -61,7 +62,7 @@
 					{#each featured as bot (bot.id)}
 						<li>
 							<a href="{play}?opponent={bot.id}" title="{bot.name} {bot.rating}">
-								<Avatar name={bot.name} hue={bot.hue} rating={bot.rating} size={40} />
+								<Avatar name={bot.name} face={faceOf(bot)} size={40} />
 								<span class="bot-name">{bot.name}</span>
 								<span class="bot-rating tabular">{bot.rating}</span>
 							</a>

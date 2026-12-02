@@ -1,5 +1,4 @@
-import { faceOf } from '#lib/bots/faces.ts';
-import { botById } from '#lib/bots/roster.ts';
+import { botFace } from '#lib/bots/faces.ts';
 import type { OwnFace, Player } from '#lib/store/index.ts';
 import type { FaceSpec } from './render.ts';
 
@@ -21,9 +20,6 @@ export const FRIEND_NAME = 'Friend';
  * and null for a friend at the same device, who is drawn as an initial.
  */
 export function playerFace(player: Player, own: OwnFace): FaceSpec | null {
-	if (player.kind === 'bot') {
-		const bot = botById(player.botId);
-		return faceOf(bot ?? { id: player.botId, rating: player.rating, hue: 200 });
-	}
+	if (player.kind === 'bot') return botFace(player.botId, player.rating);
 	return player.name === FRIEND_NAME ? null : ownFaceSpec(own);
 }

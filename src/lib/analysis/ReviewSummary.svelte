@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { Color } from '#lib/chess/types.ts';
+	import type { FaceSpec } from '#lib/faces/render.ts';
 	import type { GameReview, MoveClass } from '#lib/review/index.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import ClassBadge from '#lib/ui/ClassBadge.svelte';
@@ -8,8 +9,7 @@
 
 	interface Side {
 		readonly name: string;
-		readonly hue?: number;
-		readonly rating?: number;
+		readonly face?: FaceSpec | null;
 	}
 
 	interface Props {
@@ -49,12 +49,7 @@
 	<div class="players">
 		{#each SIDES as color (color)}
 			<div class="player {color}">
-				<Avatar
-					name={players[color].name}
-					hue={players[color].hue}
-					rating={players[color].rating}
-					size={40}
-				/>
+				<Avatar name={players[color].name} face={players[color].face} size={40} />
 				<span class="name">{players[color].name}</span>
 				<span class="accuracy tabular" aria-label="{players[color].name} accuracy">
 					{review ? review.accuracy[color].toFixed(1) : '–'}

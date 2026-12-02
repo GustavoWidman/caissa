@@ -20,7 +20,7 @@
 </script>
 
 <article class="game">
-	<Avatar name={row.opponent.name} hue={row.hue} rating={row.rating} size={32} />
+	<Avatar name={row.opponent.name} face={row.face} size={32} />
 	<div class="who">
 		<span class="line">
 			<span class="name">

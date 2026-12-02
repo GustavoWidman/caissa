@@ -8,8 +8,11 @@
 	import Board from '#lib/board/Board.svelte';
 	import { coachShapes, marksToShapes } from '#lib/board/overlays.ts';
 	import { findMarks, type OverlayKind } from '#lib/chess/overlays.ts';
-	import { sanOf } from '#lib/chess/position.ts';
+	import { isCheck, sanOf, turnOf } from '#lib/chess/position.ts';
 	import type { Color, GameResult, Score, SquareName } from '#lib/chess/types.ts';
+	import { botFace } from '#lib/bots/faces.ts';
+	import { playerFace } from '#lib/faces/own.ts';
+	import { nextMood, type MoodState } from '#lib/game/mood.ts';
 	import type { GameSession } from '#lib/game/session.svelte.ts';
 	import { ASSIST_LABELS, newGame } from '#lib/game/setup.ts';
 	import TypedMove from '#lib/keys/TypedMove.svelte';
@@ -26,6 +29,7 @@
 	import OpeningName from '#lib/ui/OpeningName.svelte';
 	import PlayerBar from '#lib/ui/PlayerBar.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
+	import Speech from '#lib/ui/Speech.svelte';
 	import Toggle from '#lib/ui/Toggle.svelte';
 	import { annotationShape } from '#lib/ui/classes.ts';
 	import type { IconName } from '#lib/ui/icons.ts';
@@ -45,7 +49,6 @@
 
 	const desktop = new MediaQuery('(min-width: 760px)');
 	const OVERLAYS: readonly OverlayKind[] = ['undefended', 'pinned', 'checkable', 'trapped'];
-	const COACH_HUE = 150;
 	const other = (color: Color): Color => (color === 'white' ? 'black' : 'white');
 
 	const home: Color = untrack(() =>
@@ -101,13 +104,29 @@
 		return out;
 	});
 
-	let speech = $state<string | null>(null);
+	/** The bot's mood, stepped on every change so it keeps its standing between positions. */
+	let botMood = $state<MoodState | null>(null);
 	$effect(() => {
-		const line = session.speech;
-		speech = line;
-		if (!line) return;
-		const timer = setTimeout(() => (speech = null), 5000);
-		return () => clearTimeout(timer);
+		const botColor = session.botColor;
+		if (!botColor) return;
+		const { fens, liveFen } = session;
+		const moves = record.moves.length;
+		const last = moves - 1;
+		const input = {
+			botColor,
+			result: over,
+			score:
+				(session.evaluations.get(liveFen) ?? session.evaluations.get(fens[last]!))?.score ?? null,
+			yourMove:
+				last >= 0 && session.moverAt(last) === session.humanColor
+					? (session.judgements.get(last)?.class ?? null)
+					: null,
+			check: isCheck(liveFen) ? turnOf(liveFen) : null
+		};
+		botMood = nextMood(
+			untrack(() => botMood),
+			input
+		);
 	});
 
 	let shownScore = $state<Score | null>(null);
@@ -129,7 +148,8 @@
 		return {
 			name: p.name,
 			rating: p.kind === 'bot' ? p.rating : null,
-			hue: p.kind === 'bot' ? session.bot?.hue : undefined,
+			face: playerFace(p, settings.current.face),
+			mood: p.kind === 'bot' ? (botMood?.mood ?? 'neutral') : 'neutral',
 			isBot: p.kind === 'bot'
 		};
 	}
@@ -267,7 +287,8 @@
 		<PlayerBar
 			name={p.name}
 			rating={p.rating}
-			hue={p.hue}
+			face={p.face}
+			mood={p.mood}
 			{color}
 			fen={session.fen}
 			active={!over &&
@@ -284,10 +305,8 @@
 				{/if}
 			{/snippet}
 		</PlayerBar>
-		{#if p.isBot && speech}
-			{#key speech}
-				<p class="speech">{speech}</p>
-			{/key}
+		{#if p.isBot}
+			<div class="speech-anchor"><Speech line={session.speech} /></div>
 		{/if}
 	</div>
 {/snippet}
@@ -348,8 +367,6 @@
 {#snippet coach(withActions: boolean)}
 	{#if phase.kind === 'coach'}
 		<CoachBubble
-			name="Coach"
-			hue={COACH_HUE}
 			tone={phase.note.tone}
 			headline={phase.note.headline}
 			body={phase.note.body}
@@ -358,23 +375,19 @@
 		/>
 	{:else if session.hint && session.hint.fen === session.liveFen}
 		<CoachBubble
-			name="Coach"
-			hue={COACH_HUE}
 			tone="neutral"
 			headline={session.hint.note.headline}
 			body={session.hint.note.body}
 		/>
 	{:else if session.notice}
 		<CoachBubble
-			name={session.bot?.name ?? 'Coach'}
-			hue={session.bot?.hue ?? COACH_HUE}
+			name={session.bot?.name}
+			face={session.bot ? botFace(session.bot.id, session.bot.rating) : undefined}
 			tone="neutral"
 			headline={session.notice}
 		/>
 	{:else if session.coachNote}
 		<CoachBubble
-			name="Coach"
-			hue={COACH_HUE}
 			tone={session.coachNote.note.tone}
 			headline={session.coachNote.note.headline}
 			body={session.coachNote.note.body}
@@ -552,28 +565,13 @@
 		flex: 1;
 	}
 
-	.speech {
+	.speech-anchor {
 		position: absolute;
-		left: 3.25rem;
-		z-index: 40;
-		max-width: min(22rem, calc(100% - 4rem));
-		padding: var(--space-2) var(--space-3);
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-sm);
-		background: var(--surface);
-		color: var(--text);
-		font-size: var(--text-sm);
-		font-weight: 600;
-		pointer-events: none;
-		animation: pop var(--dur-slow) var(--ease-spring) both;
+		inset: 0 0 auto;
 	}
 
-	.bar.top .speech {
-		top: calc(100% - 0.25rem);
-	}
-
-	.bar.bottom .speech {
-		bottom: calc(100% - 0.25rem);
+	.phone .speech-anchor {
+		inset-inline: var(--space-3);
 	}
 
 	.board-wrap {
@@ -663,19 +661,21 @@
 
 	.desktop {
 		--pad: var(--space-5);
+		/* Room over the top bar for what the opponent says. */
+		--say: var(--space-6);
 		--side: clamp(16rem, 30cqw, 23rem);
 		--gap: var(--space-3);
 		--gutter: calc(var(--pad) + 20px + var(--space-2));
 		--size: min(
 			100cqw - var(--side) - var(--gap) - 2 * var(--gutter),
-			var(--app-height) - 2 * var(--pad) - 2 * var(--bar) - 2 * var(--space-2)
+			var(--app-height) - 2 * var(--pad) - var(--say) - 2 * var(--bar) - 2 * var(--space-2)
 		);
 		display: grid;
 		grid-template-columns: var(--size) var(--side);
 		justify-content: center;
 		align-items: start;
 		gap: var(--gap);
-		padding: var(--pad) var(--gutter);
+		padding: calc(var(--pad) + var(--say)) var(--gutter) var(--pad);
 		min-height: var(--app-height);
 	}
 
@@ -706,8 +706,8 @@
 			--side-height: 18rem;
 			--size: min(
 				100cqw - 2 * var(--gutter),
-				var(--app-height) - 2 * var(--pad) - 2 * var(--bar) - 2 * var(--space-2) - var(--gap) -
-					var(--side-height)
+				var(--app-height) - 2 * var(--pad) - var(--say) - 2 * var(--bar) - 2 * var(--space-2) -
+					var(--gap) - var(--side-height)
 			);
 			grid-template-columns: var(--size);
 		}
@@ -715,8 +715,8 @@
 		.side {
 			height: max(
 				var(--side-height),
-				var(--app-height) - 2 * var(--pad) - var(--size) - 2 * var(--bar) - 2 * var(--space-2) -
-					var(--gap)
+				var(--app-height) - 2 * var(--pad) - var(--say) - var(--size) - 2 * var(--bar) - 2 *
+					var(--space-2) - var(--gap)
 			);
 		}
 	}
@@ -883,12 +883,5 @@
 		color: var(--text-muted);
 		font-size: var(--text-sm);
 		padding-bottom: var(--space-2);
-	}
-
-	@keyframes pop {
-		from {
-			opacity: 0;
-			scale: 0.94;
-		}
 	}
 </style>
