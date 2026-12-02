@@ -44,6 +44,7 @@ function relay() {
 		backoffMs: 100,
 		maxBackoffMs: 1000,
 		silenceMs: 5000,
+		fullRetryMs: 5000,
 		random: () => 1
 	});
 	path.listen({
@@ -104,14 +105,42 @@ describe('relay socket', () => {
 		expect(sockets).toHaveLength(2);
 	});
 
-	it('stops for good when the room is full', () => {
+	it('tries a full room again for a while, then stops for good', () => {
 		const { path, sockets, events, last } = relay();
 		last().open();
 		last().drop(RELAY_CLOSE.roomFull);
-		vi.advanceTimersByTime(10_000);
-		expect(sockets).toHaveLength(1);
+		vi.advanceTimersByTime(100);
+		expect(sockets).toHaveLength(2);
+		for (let i = 0; i < 20 && !path.failure; i++) {
+			last().drop(RELAY_CLOSE.roomFull);
+			vi.advanceTimersByTime(1000);
+		}
 		expect(path.failure).toBe('room-full');
 		expect(events.at(-1)).toBe('failed room-full');
+		const tried = sockets.length;
+		vi.advanceTimersByTime(10_000);
+		expect(sockets).toHaveLength(tried);
+	});
+
+	it('gets into a room whose old socket the relay has let go', () => {
+		const { path, sockets, events, last } = relay();
+		last().drop(RELAY_CLOSE.roomFull);
+		vi.advanceTimersByTime(100);
+		last().open();
+		last().text({ t: 'peers', n: 2 });
+		expect(sockets).toHaveLength(2);
+		expect(path.failure).toBeNull();
+		expect(events).toEqual(['close', 'open', 'peer']);
+	});
+
+	it('waits out a busy relay', () => {
+		const { path, sockets, last } = relay();
+		for (let i = 0; i < 20; i++) {
+			last().drop(RELAY_CLOSE.busy);
+			vi.advanceTimersByTime(1000);
+		}
+		expect(sockets).toHaveLength(21);
+		expect(path.failure).toBeNull();
 	});
 
 	it('closes without dialling again', () => {
