@@ -306,7 +306,10 @@
 			{/snippet}
 		</PlayerBar>
 		{#if p.isBot}
-			<div class="speech-anchor"><Speech line={session.speech} /></div>
+			<!-- The result card says the bot's last line, so the bubble stays quiet once it opens. -->
+			<div class="speech-anchor">
+				<Speech line={over && !endedBefore ? null : session.speech} />
+			</div>
 		{/if}
 	</div>
 {/snippet}
