@@ -34,7 +34,9 @@ export const ICONS = {
 	book: 'M4 5c2.8-1.3 5.6-1.3 8 .5 2.4-1.8 5.2-1.8 8-.5v14c-2.8-1.3-5.6-1.3-8 .5-2.4-1.8-5.2-1.8-8-.5zM12 5.5v14',
 	handshake:
 		'M3 11l4-4 3 1.5 2-1.5 2 1.5L17 7l4 4M7 13l3.5 3.5a1.5 1.5 0 0 0 2.1 0L17 12M3 11l4 4M21 11l-3.8 3.8',
-	share: 'M12 15.5V4.5M8 8.5l4-4 4 4M6 12.5v7h12v-7'
+	share: 'M12 15.5V4.5M8 8.5l4-4 4 4M6 12.5v7h12v-7',
+	collapse: 'M4 5h16v14H4zM9.5 5v14M16 9.5 13.5 12l2.5 2.5',
+	expand: 'M4 5h16v14H4zM9.5 5v14M13.5 9.5 16 12l-2.5 2.5'
 } as const;
 
 export type IconName = keyof typeof ICONS;
