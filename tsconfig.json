@@ -6,6 +6,7 @@
 	},
 	"include": [
 		"src",
+		"relay",
 		"tests",
 		"scripts",
 		"vite.config.ts",
