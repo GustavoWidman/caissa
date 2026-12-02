@@ -12,7 +12,12 @@ import type { Server, ServerWebSocket } from 'bun';
  *
  * A socket closes with one of the `CLOSE` codes when it breaks a limit. A room holds two
  * sockets, but a socket that has missed a ping gives its place to a newcomer, as when a phone
- * switches networks and its old socket has not yet timed out.
+ * switches networks and its old socket has not yet timed out. A room counts as active only
+ * while it forwards frames between two sockets, and a room with one socket lasts minutes.
+ *
+ * Each client may hold a few sockets at once. Behind a proxy the client is whatever address
+ * the proxy writes into `clientIpHeader`, which is to be trusted only because the relay
+ * listens where nothing but that proxy can reach it.
  */
 
 export const CLOSE = {
@@ -24,7 +29,7 @@ export const CLOSE = {
 	rateLimited: 4429,
 	/** Nothing received from the socket for `idleSocketMs`, or for `staleSocketMs` when a newcomer wants its place. */
 	idle: 4408,
-	/** No frame forwarded in the room for `idleRoomMs`. */
+	/** No frame forwarded in the room for `idleRoomMs`, or no other socket for `loneRoomMs`. */
 	expired: 4410,
 	/** The relay is shutting down. */
 	goingAway: 1001
@@ -46,8 +51,14 @@ export interface RelayOptions {
 	/** A socket silent this long gives its place in a full room to a newcomer. */
 	readonly staleSocketMs?: number;
 	readonly idleRoomMs?: number;
+	/** How long a room lasts with one socket in it. */
+	readonly loneRoomMs?: number;
 	/** Bytes queued for a socket that reads too slowly before the relay closes it. */
 	readonly backpressureBytes?: number;
+	/** Sockets one client may hold at once. */
+	readonly maxSocketsPerClient?: number;
+	/** The request header a trusted proxy in front writes the client's address into. */
+	readonly clientIpHeader?: string;
 }
 
 export const DEFAULTS = {
@@ -61,13 +72,16 @@ export const DEFAULTS = {
 	// A live client answers every ping within a few seconds.
 	staleSocketMs: 30_000,
 	idleRoomMs: 2 * 60 * 60 * 1000,
-	backpressureBytes: 128 * 1024
+	loneRoomMs: 10 * 60 * 1000,
+	backpressureBytes: 128 * 1024,
+	maxSocketsPerClient: 16
 } as const;
 
 const ROOM = /^\/relay\/([A-Za-z0-9_-]{8,64})$/;
 
 interface Peer {
 	readonly room: string;
+	readonly client: string;
 	tokens: number;
 	refilledAt: number;
 	seenAt: number;
@@ -75,7 +89,10 @@ interface Peer {
 
 interface Room {
 	readonly sockets: Set<ServerWebSocket<Peer>>;
+	/** When a frame was last forwarded. */
 	activeAt: number;
+	/** Since when the room has held one socket, or null while it holds two. */
+	aloneSince: number | null;
 }
 
 export interface Relay {
@@ -93,6 +110,7 @@ export function startRelay(options: RelayOptions): Relay {
 	const anyOrigin = o.allowedOrigins.includes('*');
 	const origins = new Set(o.allowedOrigins);
 	const rooms = new Map<string, Room>();
+	const perClient = new Map<string, number>();
 	let sockets = 0;
 
 	const allowed = (origin: string | null) => anyOrigin || (origin !== null && origins.has(origin));
@@ -103,9 +121,20 @@ export function startRelay(options: RelayOptions): Relay {
 	function leave(room: Room, ws: ServerWebSocket<Peer>): boolean {
 		if (!room.sockets.delete(ws)) return false;
 		sockets--;
+		const left = (perClient.get(ws.data.client) ?? 1) - 1;
+		if (left > 0) perClient.set(ws.data.client, left);
+		else perClient.delete(ws.data.client);
 		if (room.sockets.size === 0) rooms.delete(ws.data.room);
-		else for (const s of room.sockets) s.send(control({ t: 'leave' }));
+		else {
+			room.aloneSince = Date.now();
+			for (const s of room.sockets) s.send(control({ t: 'leave' }));
+		}
 		return true;
+	}
+
+	function clientOf(request: Request, server: Server<Peer>): string {
+		const header = o.clientIpHeader && request.headers.get(o.clientIpHeader)?.trim();
+		return header || server.requestIP(request)?.address || 'unknown';
 	}
 
 	/** Charges one message to the socket's bucket; false when the bucket is empty. */
@@ -135,8 +164,11 @@ export function startRelay(options: RelayOptions): Relay {
 			const room = match[1]!;
 			if (!rooms.has(room) && rooms.size >= o.maxRooms)
 				return new Response('too many rooms', { status: 503 });
+			const client = clientOf(request, server);
+			if ((perClient.get(client) ?? 0) >= o.maxSocketsPerClient)
+				return new Response('too many sockets', { status: 429 });
 			const now = Date.now();
-			const data: Peer = { room, tokens: o.rateBurst, refilledAt: now, seenAt: now };
+			const data: Peer = { room, client, tokens: o.rateBurst, refilledAt: now, seenAt: now };
 			if (server.upgrade(request, { data })) return undefined;
 			return new Response('expected a websocket', { status: 426 });
 		},
@@ -149,12 +181,12 @@ export function startRelay(options: RelayOptions): Relay {
 			idleTimeout: 0,
 			sendPings: false,
 			open(ws) {
-				const { room: name } = ws.data;
+				const { room: name, client } = ws.data;
 				const now = Date.now();
 				let room = rooms.get(name);
 				if (!room) {
 					if (rooms.size >= o.maxRooms) return ws.close(CLOSE.busy, 'too many rooms');
-					room = { sockets: new Set(), activeAt: now };
+					room = { sockets: new Set(), activeAt: now, aloneSince: now };
 					rooms.set(name, room);
 				}
 				if (room.sockets.size >= 2)
@@ -164,6 +196,8 @@ export function startRelay(options: RelayOptions): Relay {
 				if (room.sockets.size >= 2) return ws.close(CLOSE.roomFull, 'room full');
 				room.sockets.add(ws);
 				sockets++;
+				perClient.set(client, (perClient.get(client) ?? 0) + 1);
+				room.aloneSince = room.sockets.size === 1 ? now : null;
 				ws.send(control({ t: 'peers', n: room.sockets.size }));
 				other(room, ws)?.send(control({ t: 'join' }));
 			},
@@ -175,8 +209,10 @@ export function startRelay(options: RelayOptions): Relay {
 				if (typeof message === 'string') return;
 				const room = rooms.get(ws.data.room);
 				if (!room?.sockets.has(ws)) return;
+				const to = other(room, ws);
+				if (!to) return;
 				room.activeAt = now;
-				other(room, ws)?.send(message);
+				to.send(message);
 			},
 			close(ws) {
 				const room = rooms.get(ws.data.room);
@@ -188,7 +224,9 @@ export function startRelay(options: RelayOptions): Relay {
 	const sweep = setInterval(() => {
 		const now = Date.now();
 		for (const room of rooms.values()) {
-			const expired = now - room.activeAt > o.idleRoomMs;
+			const expired =
+				now - room.activeAt > o.idleRoomMs ||
+				(room.aloneSince !== null && now - room.aloneSince > o.loneRoomMs);
 			for (const ws of room.sockets) {
 				if (expired) ws.close(CLOSE.expired, 'room expired');
 				else if (now - ws.data.seenAt > o.idleSocketMs) ws.close(CLOSE.idle, 'idle');

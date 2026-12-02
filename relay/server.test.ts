@@ -31,13 +31,17 @@ interface Client {
 	next(test?: (frame: Record<string, unknown> | Uint8Array) => boolean): Promise<unknown>;
 }
 
-function connect(r: Relay, room = ROOM, origin: string | null = ORIGIN): Promise<Client> {
+function connect(
+	r: Relay,
+	room = ROOM,
+	origin: string | null = ORIGIN,
+	headers: Record<string, string> = {}
+): Promise<Client> {
 	const url = new URL(`/relay/${room}`, r.url);
 	url.protocol = 'ws:';
-	const ws = new (WebSocket as unknown as WithHeaders)(
-		url,
-		origin ? { headers: { Origin: origin } } : undefined
-	);
+	const ws = new (WebSocket as unknown as WithHeaders)(url, {
+		headers: { ...(origin ? { Origin: origin } : {}), ...headers }
+	});
 	ws.binaryType = 'arraybuffer';
 	sockets.push(ws);
 	const received: Client['received'] = [];
@@ -253,6 +257,57 @@ describe('relay', () => {
 		await Bun.sleep(100);
 		const c = await connect(r);
 		expect((await c.closed).code).toBe(CLOSE.roomFull);
+	});
+
+	it('expires a room with one socket, whatever that socket sends', async () => {
+		const r = relay({ pingMs: 30, loneRoomMs: 150, ratePerSecond: 1_000, rateBurst: 1_000 });
+		const a = await connect(r);
+		const chatter = setInterval(() => {
+			a.ws.send('{"t":"pong"}');
+			a.ws.send(new Uint8Array([1]));
+		}, 20);
+		try {
+			expect((await a.closed).code).toBe(CLOSE.expired);
+		} finally {
+			clearInterval(chatter);
+		}
+	});
+
+	it('counts as activity only the frames it forwards', async () => {
+		const r = relay({
+			pingMs: 30,
+			idleRoomMs: 150,
+			loneRoomMs: 60_000,
+			ratePerSecond: 1_000,
+			rateBurst: 1_000
+		});
+		const a = await connect(r);
+		const b = await connect(r);
+		await b.next(controlOf('peers'));
+		b.ws.close();
+		await a.next(controlOf('leave'));
+		const chatter = setInterval(() => {
+			a.ws.send('{"t":"pong"}');
+			a.ws.send(new Uint8Array([1]));
+		}, 20);
+		try {
+			expect((await a.closed).code).toBe(CLOSE.expired);
+		} finally {
+			clearInterval(chatter);
+		}
+	});
+
+	it('caps the sockets one client holds, by the address its proxy reports', async () => {
+		const r = relay({ maxSocketsPerClient: 2, clientIpHeader: 'X-Real-IP' });
+		const from = (ip: string) => ({ 'X-Real-IP': ip });
+		await connect(r, 'room-one-aaaa', ORIGIN, from('198.51.100.7'));
+		const second = await connect(r, 'room-two-aaaa', ORIGIN, from('198.51.100.7'));
+		await expect(connect(r, 'room-three-aa', ORIGIN, from('198.51.100.7'))).rejects.toThrow();
+		await connect(r, 'room-four-aaa', ORIGIN, from('203.0.113.9'));
+		second.ws.close();
+		await second.closed;
+		await Bun.sleep(20);
+		await connect(r, 'room-five-aaa', ORIGIN, from('198.51.100.7'));
 	});
 
 	it('closes a socket that stops reading before its queue grows large', async () => {
