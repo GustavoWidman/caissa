@@ -8,8 +8,12 @@ export type LinkState = 'connecting' | 'relayed' | 'direct' | 'reconnecting' | '
 
 /** Negotiates a direct path, using the relay for its signalling. */
 export interface DirectConnector {
-	/** Tries for a direct path, if this side leads and none is open or being tried. */
-	start(): void;
+	/**
+	 * Tries for a direct path, if this side leads and none is open or being tried. `fresh` when
+	 * the other side is a new run: an attempt that has not opened, made for a run that may be
+	 * gone, is dropped first, and the waits after failures start over.
+	 */
+	start(fresh?: boolean): void;
 	/** A signalling message from the other side. */
 	signal(message: unknown): void;
 	close(): void;
@@ -120,6 +124,8 @@ export class Link extends Emitter<LinkEvents> {
 	readonly #unacked = new Map<number, { readonly body: unknown; sentAt: number }>();
 
 	#peer: string | null = null;
+	/** Whether the peer's run has addressed this one since its socket last joined the relay. */
+	#heard = false;
 	/** A run of the peer that has not addressed this one yet, to which hellos go. */
 	#candidate: string | null = null;
 	/** Whether the candidate's frames were addressed to an earlier run of this side. */
@@ -151,10 +157,10 @@ export class Link extends Emitter<LinkEvents> {
 			peer: (present) => {
 				this.#update();
 				if (!present) return;
+				// The socket that joined may be a new run: the direct path waits until it is heard.
+				this.#heard = false;
 				this.#hello();
 				this.#resend();
-				// Signalling is delivered only once the peer has addressed this run.
-				if (!this.#direct && this.#peer) this.#connector?.start();
 			},
 			failed: (failure) => this.emit('failed', failure)
 		});
@@ -245,7 +251,7 @@ export class Link extends Emitter<LinkEvents> {
 				this.#update();
 				// Whatever was in flight on the direct path goes again over the relay.
 				this.#resend();
-				if (this.#relay.peerPresent) this.#connector?.start();
+				if (this.#relay.peerPresent && this.#heard) this.#connector?.start();
 			},
 			frame: (frame) => this.#take(frame)
 		});
@@ -347,6 +353,11 @@ export class Link extends Emitter<LinkEvents> {
 			this.emit('session', { restarted });
 			this.#hello();
 			this.#resend();
+			this.#heard = true;
+			// Signalling reaches only an addressed run, so the direct path starts now.
+			if (!this.#direct?.isOpen && this.#relay.peerPresent) this.#connector?.start(true);
+		} else if (!this.#heard) {
+			this.#heard = true;
 			if (!this.#direct?.isOpen && this.#relay.peerPresent) this.#connector?.start();
 		}
 

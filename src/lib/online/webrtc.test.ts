@@ -101,7 +101,7 @@ async function until(test: () => boolean, ms = 3000): Promise<void> {
 	}
 }
 
-async function pair() {
+async function pair({ openMs = 200 } = {}) {
 	const invite = newInvite();
 	const relay = new MemoryRelay();
 	const make = async (role: 'host' | 'guest') => {
@@ -111,7 +111,7 @@ async function pair() {
 			direct: webrtcDirect({
 				role,
 				RTCPeerConnection: FakePeer as unknown as typeof RTCPeerConnection,
-				openMs: 200,
+				openMs,
 				retryMs: [50]
 			}),
 			retransmitMs: 40
@@ -124,7 +124,7 @@ async function pair() {
 	const host = await make('host');
 	const guest = await make('guest');
 	relay.connect();
-	return { relay, host, guest };
+	return { relay, host, guest, make };
 }
 
 describe('webrtc direct path', () => {
@@ -146,6 +146,19 @@ describe('webrtc direct path', () => {
 		await until(() => guest.got.length === 1);
 		net.reachable = true;
 		await until(() => host.link.state === 'direct', 2000);
+	});
+
+	it('offers a direct path to a guest that reloaded as soon as its new run is heard', async () => {
+		const { relay, host, guest, make } = await pair({ openMs: 10_000 });
+		await until(() => host.link.state === 'direct');
+		guest.link.close();
+		relay.replace('guest');
+		const fresh = await make('guest');
+		relay.reconnect('guest');
+		await until(() => host.link.state === 'direct' && fresh.link.state === 'direct', 2000);
+		host.link.send('to the new run');
+		await until(() => fresh.got.length === 1);
+		expect(fresh.got).toEqual(['to the new run']);
 	});
 
 	it('falls back to the relay when the channel drops', async () => {

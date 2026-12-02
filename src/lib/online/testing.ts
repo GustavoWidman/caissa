@@ -198,7 +198,8 @@ export class MemoryDirect {
 		return ({ sendSignal, opened }) => {
 			let trying = false;
 			return {
-				start: () => {
+				start: (fresh) => {
+					if (fresh) trying = false;
 					if (role !== 'host' || trying || this.refuse) return;
 					trying = true;
 					const n = ++this.#attempts;

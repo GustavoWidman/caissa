@@ -135,6 +135,8 @@ export function webrtcDirect(options: DirectOptions): ConnectDirect | undefined 
 		let deferred: ReturnType<typeof setTimeout> | undefined;
 		let watchdog: ReturnType<typeof setTimeout> | undefined;
 		let closed = false;
+		/** Attempts dropped for a new run of the other side, which count as no failure. */
+		const dropped = new WeakSet<ChannelPath>();
 
 		const fresh = () => {
 			current?.close();
@@ -146,7 +148,7 @@ export function webrtcDirect(options: DirectOptions): ConnectDirect | undefined 
 				},
 				closed: (wasOpen) => {
 					if (current === path) current = null;
-					if (wasOpen) return;
+					if (wasOpen || dropped.has(path)) return;
 					failures++;
 					notBefore = Date.now() + retryMs[Math.min(failures, retryMs.length) - 1]!;
 				}
@@ -176,8 +178,21 @@ export function webrtcDirect(options: DirectOptions): ConnectDirect | undefined 
 		};
 
 		return {
-			start() {
-				if (options.role !== 'host' || closed || current) return;
+			start(fresh = false) {
+				if (options.role !== 'host' || closed) return;
+				if (fresh && current && !current.isOpen) {
+					// Made for a run of the other side that may be gone: no answer would come.
+					const stale = current;
+					current = null;
+					clearTimeout(watchdog);
+					dropped.add(stale);
+					stale.close();
+				}
+				if (fresh) {
+					failures = 0;
+					notBefore = 0;
+				}
+				if (current) return;
 				clearTimeout(deferred);
 				const wait = notBefore - Date.now();
 				if (wait > 0) deferred = setTimeout(() => void offer(), wait);
