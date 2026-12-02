@@ -635,4 +635,15 @@
 			min-height: 6rem;
 		}
 	}
+
+	@media (min-width: 760px) and (max-aspect-ratio: 5/6) {
+		.review {
+			grid-template-columns: minmax(0, min(100%, calc(100dvh - 26rem)));
+		}
+
+		.panel {
+			position: static;
+			max-height: none;
+		}
+	}
 </style>
