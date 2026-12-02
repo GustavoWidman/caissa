@@ -34,6 +34,9 @@
 	--on-eval-black: #f1efea;
 	--white-side: #f1efea;
 	--black-side: #3a3835;
+	/** The faces: an ivory piece with ink features, the same in both themes. */
+	--ivory: #f5f2ea;
+	--ink: #2b2926;
 
 	--mark-check: radial-gradient(
 		circle,
