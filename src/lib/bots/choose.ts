@@ -8,7 +8,6 @@ import {
 	fenOf,
 	isCheck,
 	legalMoves,
-	moveOf,
 	play,
 	positionOf,
 	replay,
@@ -16,11 +15,13 @@ import {
 } from '#lib/chess/position.ts';
 import type { Color, Fen, Score, Uci } from '#lib/chess/types.ts';
 import type { Engine } from '#lib/engine/index.ts';
+import { featuresOf, naturalReply, type MoveFeatures } from './features.ts';
 import type { BotMove, ChooseMoveArgs } from './index.ts';
 import { openingScore } from './principles.ts';
-import { styleOf, type Style } from './styles.ts';
+import { LEAN_FLOOR, styleOf, type Style } from './styles.ts';
 
-function valueFor(score: Score, side: Color): number {
+/** A score as a bot weighs it: log-compressed pawns, with mates beyond every pawn count. */
+export function valueFor(score: Score, side: Color): number {
 	if (score.kind === 'mate') return (score.winner === side ? 1 : -1) * (5 - 0.02 * score.moves);
 	const pawns = (side === 'white' ? score.cp : -score.cp) / 100;
 	return Math.sign(pawns) * Math.log1p(Math.abs(pawns));
@@ -30,15 +31,37 @@ interface Candidate {
 	readonly uci: Uci;
 	readonly value: number;
 	readonly mates: boolean;
+	/** The engine's best reply, when the search saw one. */
+	readonly reply?: Uci;
 }
+
+/** Candidates the trap search probes per move, and the nodes it spends on each. */
+export const TRAP_PROBES = 3;
+export const TRAP_NODES = 2_000;
+/** A probed move may sit this far below the best candidate. */
+const TRAP_SLACK = 0.5;
+/** How much the natural reply must lose, in value, for a move to count as a trap. */
+export const TRAP_GAIN = 0.5;
+/** Value below which a bot counts itself clearly lost: about two and a half pawns down. */
+const SWINDLE_AT = -Math.log1p(2.5);
+/** Value above which a bot counts itself ahead for its trade lean: about half a pawn up. */
+const AHEAD_AT = Math.log1p(0.5);
+/** The most value a sacrifice lean can forgive. */
+const SACRIFICE_CAP = 1;
+/** The last full move in which a gambit lean applies. */
+const GAMBIT_MOVES = 15;
 
 /** The bounds of a bot's apparent thinking time per move. */
 export const MIN_THINK_MS = 100;
 export const MAX_THINK_MS = 5_000;
 
 export async function chooseMove(args: ChooseMoveArgs): Promise<BotMove> {
-	const { bot, fen, history, random, clockMs } = args;
-	const style = styleOf(bot.id);
+	return chooseWithStyle(args, styleOf(args.bot.id));
+}
+
+/** Picks a move as a bot with the given style would. */
+export async function chooseWithStyle(args: ChooseMoveArgs, style: Style): Promise<BotMove> {
+	const { fen, history, random, clockMs } = args;
 	const moves = legalMoves(fen);
 	const think = (kind: Pace, candidates: readonly Candidate[] = []) =>
 		thinkTime(style, kind, candidates, clockMs, random());
@@ -67,12 +90,18 @@ export async function chooseMove(args: ChooseMoveArgs): Promise<BotMove> {
 		return { uci: sample(principled, 1, random()), delayMs: think('think') };
 	}
 
-	const judged =
-		random() < style.hope
-			? await hopeCandidates(args.engine, fen, moves, args.signal)
-			: await searchCandidates(args.engine, fen, style, args.signal);
+	const hoping = random() < style.hope;
+	const judged = hoping
+		? await hopeCandidates(args.engine, fen, moves, args.signal)
+		: await searchCandidates(args.engine, fen, style, args.signal);
 	const seen = blind ? overlookMates(judged) : judged;
-	const uci = sample(utilities(fen, seen, style), style.temperature, random());
+	const best = Math.max(...seen.map((c) => c.value));
+	const trapLean = style.lean.trap + (best < SWINDLE_AT ? style.lean.swindle : 0);
+	const traps =
+		trapLean > 0 && !hoping
+			? await trapsAmong(args.engine, fen, seen, best, args.signal)
+			: new Map<Uci, number>();
+	const uci = sample(utilities(fen, seen, style, traps), style.temperature, random());
 	return { uci, delayMs: think('think', judged) };
 }
 
@@ -91,8 +120,57 @@ async function searchCandidates(
 	return result.lines.map((line) => ({
 		uci: line.pv[0]!,
 		value: valueFor(line.score, side),
-		mates: line.score.kind === 'mate' && line.score.winner === side
+		mates: line.score.kind === 'mate' && line.score.winner === side,
+		reply: line.pv[1]
 	}));
+}
+
+/**
+ * The traps among the best few candidates, with how much the natural reply to each loses. A
+ * move is a trap when the reply a person would reach for first, the biggest capture, is not
+ * the engine's reply and a short search after it finds the opponent worse off.
+ */
+async function trapsAmong(
+	engine: Engine,
+	fen: Fen,
+	candidates: readonly Candidate[],
+	best: number,
+	signal: AbortSignal | undefined
+): Promise<Map<Uci, number>> {
+	const probed = candidates
+		.filter((c) => c.value >= best - TRAP_SLACK && !c.mates)
+		.sort((a, b) => b.value - a.value)
+		.slice(0, TRAP_PROBES);
+	const traps = new Map<Uci, number>();
+	for (const c of probed) {
+		const gain = await trapGain(engine, fen, c.uci, c.value, c.reply, signal);
+		if (gain >= TRAP_GAIN) traps.set(c.uci, gain);
+	}
+	return traps;
+}
+
+/**
+ * How much better off the mover is, in value, when the opponent answers `uci` with its natural
+ * reply instead of the engine's `reply`. 0 when the natural reply is the engine's, or there is
+ * none. Costs one search of TRAP_NODES.
+ */
+export async function trapGain(
+	engine: Engine,
+	fen: Fen,
+	uci: Uci,
+	value: number,
+	reply: Uci | undefined,
+	signal?: AbortSignal
+): Promise<number> {
+	const side = turnOf(fen);
+	const after = play(fen, uci);
+	const natural = naturalReply(after);
+	if (!natural || natural === reply) return 0;
+	const result = await engine.search(
+		{ fen: play(after, natural), limit: { kind: 'nodes', nodes: TRAP_NODES } },
+		{ signal }
+	);
+	return Math.max(0, valueFor(result.score, side) - value);
 }
 
 async function hopeCandidates(
@@ -137,20 +215,55 @@ function overlookMates(candidates: readonly Candidate[]): Candidate[] {
 	return candidates.map((c) => (c.mates ? { ...c, value: best } : c));
 }
 
-function utilities(fen: Fen, candidates: readonly Candidate[], style: Style) {
-	const pos = positionOf(fen);
+/**
+ * Each candidate's value plus the bot's pulls and leans: the softmax samples from these. Leans
+ * are log-odds, scaled by the temperature floored at LEAN_FLOOR.
+ */
+function utilities(
+	fen: Fen,
+	candidates: readonly Candidate[],
+	style: Style,
+	traps: ReadonlyMap<Uci, number>
+) {
+	const best = Math.max(...candidates.map((c) => c.value));
+	const scale = Math.max(style.temperature, LEAN_FLOOR);
 	return candidates.map(({ uci, value }) => {
-		const move = moveOf(pos, uci)!;
-		const capture =
-			pos.board.has(move.to) || (pos.board.pawn.has(move.from) && move.to === pos.epSquare);
-		const pawn = pos.board.pawn.has(move.from);
-		const check = isCheck(play(fen, uci));
+		const f = featuresOf(fen, uci);
 		const pull =
-			(capture ? style.pull.capture : 0) +
-			(check ? style.pull.check : 0) +
-			(pawn ? style.pull.pawn : 0);
-		return { uci, utility: value + pull + style.temperature * principle(fen, uci, style) };
+			(f.capture ? style.pull.capture : 0) +
+			(f.check ? style.pull.check : 0) +
+			(f.pawn ? style.pull.pawn : 0);
+		const odds = leanOdds(fen, f, style, best, traps.get(uci) ?? 0);
+		const forgiven = f.sacrifice ? style.lean.sacrifice * Math.min(best - value, SACRIFICE_CAP) : 0;
+		return {
+			uci,
+			utility:
+				value + pull + forgiven + scale * odds + style.temperature * principle(fen, uci, style)
+		};
 	});
+}
+
+/**
+ * The log-odds a move gains from the bot's leanings, given the best candidate's value and how
+ * much the move's natural reply loses.
+ */
+function leanOdds(fen: Fen, f: MoveFeatures, style: Style, best: number, trapGain: number): number {
+	const { lean } = style;
+	const lost = best < SWINDLE_AT;
+	const trade =
+		lean.trade * (best > AHEAD_AT && lean.trade > 0 ? 1.5 : 1) - (lost ? lean.swindle : 0);
+	const trap = lean.trap + (lost ? lean.swindle : 0);
+	const opening = positionOf(fen).fullmoves <= GAMBIT_MOVES;
+	return (
+		(f.kingZone ? lean.king : 0) +
+		(f.trade ? trade : 0) +
+		lean.greed * f.net +
+		(f.castle ? lean.castle : f.readiesCastle ? lean.castle / 2 : 0) +
+		(f.threat ? lean.threat : 0) +
+		(f.odd ? lean.odd : 0) +
+		(opening && f.pawn && f.net === -1 ? lean.gambit : 0) +
+		trap * Math.min(trapGain, 1)
+	);
 }
 
 /** The log-odds a move gains from opening principles, for bots that play by them. */
@@ -173,11 +286,6 @@ function sample(
 	}
 	return options.at(-1)!.uci;
 }
-
-/** How many times more often a bot picks a book move that stays on its repertoire. */
-const REPERTOIRE_BIAS = 10;
-/** How far below the best book move's value a repertoire move may fall and still be played. */
-const REPERTOIRE_SLACK = 0.4;
 
 /**
  * Picks a book move by popularity among those the engine rates near the best, leaning toward
@@ -202,20 +310,32 @@ async function bookMove(
 	const values = new Map(result.lines.map((line) => [line.pv[0], valueFor(line.score, side)]));
 	const best = Math.max(...values.values());
 	const repertoire = repertoireOf(style);
-	const options = book.flatMap(({ uci, weight }) => {
+	const playable = book.flatMap(({ uci, weight }) => {
 		const value = values.get(uci);
 		const steered = repertoire.has(epdOf(play(args.fen, uci)));
 		if (value === undefined) return [];
-		if (value < best - style.bookTolerance - (steered ? REPERTOIRE_SLACK : 0)) return [];
-		const bias = steered ? Math.log(REPERTOIRE_BIAS) : 0;
-		return [{ uci, utility: style.bookSharpness * Math.log(weight) + bias }];
+		if (value < best - style.bookTolerance - (steered ? style.repertoireSlack : 0)) return [];
+		return [{ uci, steered, popularity: style.bookSharpness * Math.log(weight) }];
 	});
+	const leaning = (uci: Uci) => leanOdds(args.fen, featuresOf(args.fen, uci), style, best, 0);
+	// A repertoire move is at least repertoireBias times as likely as the most popular move.
+	const top = Math.max(...playable.filter((o) => !o.steered).map((o) => o.popularity));
+	const options = playable.map(({ uci, steered, popularity }) => ({
+		uci,
+		utility:
+			(steered ? Math.max(popularity, top) + Math.log(style.repertoireBias) : popularity) +
+			leaning(uci)
+	}));
 	return sample(options, 1, args.random());
 }
 
 const repertoires = new WeakMap<Style, ReadonlySet<string>>();
 
-/** Every position along the bot's repertoire lines. */
+/**
+ * The positions the bot steers toward: those after its own moves along its repertoire lines. A
+ * line belongs to the side that makes its last move, so `e4 e5 f4` is a line for White and
+ * `d4 f5` one for Black.
+ */
 function repertoireOf(style: Style): ReadonlySet<string> {
 	let epds = repertoires.get(style);
 	if (!epds) {
@@ -223,7 +343,11 @@ function repertoireOf(style: Style): ReadonlySet<string> {
 			style.repertoire.flatMap((line) => {
 				const parsed = fromPgn(line);
 				if (!parsed.ok) throw new Error(`repertoire line ${line}: ${parsed.error.kind}`);
-				return replay(START_FEN, parsed.game.moves).slice(1).map(epdOf);
+				const moves = parsed.game.moves;
+				return replay(START_FEN, moves)
+					.slice(1)
+					.filter((_, ply) => (moves.length - 1 - ply) % 2 === 0)
+					.map(epdOf);
 			})
 		);
 		repertoires.set(style, epds);
@@ -247,7 +371,8 @@ function thinkTime(
 		const [best = 0, second = -Infinity] = values;
 		if (best - second > 1) return 0.35 * style.paceMs * (0.7 + 0.6 * r);
 		const close = values.filter((v) => v >= best - 0.15).length;
-		return style.paceMs * (0.6 + 0.8 * r) * (1 + 0.1 * Math.min(close, 5));
+		const spread = style.paceSpread;
+		return style.paceMs * (1 - spread + 2 * spread * r) * (1 + 0.1 * Math.min(close, 5));
 	})();
 	const hurried =
 		clockMs === null ? ms : Math.min(ms * clamp(clockMs / 180_000, 0.2, 1), clockMs / 40);
