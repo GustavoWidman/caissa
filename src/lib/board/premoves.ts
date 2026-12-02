@@ -42,14 +42,16 @@ function castles(v: Virtual, color: Color, king: Square): SquareSet {
 }
 
 /**
- * Where the piece on `from` may premove: any square its moves reach, sliders stopping at the
- * first piece, short of the player's own pieces. Pawns add their pushes and may take on an
- * empty square, expecting a piece to arrive there.
+ * Where the piece on `from` may premove. The opponent moves first, and that move may take one of
+ * the player's pieces or clear a line, so a premove may land on any of the player's pieces but
+ * the king, to recapture there, and a slider's line runs through the opponent's pieces up to the
+ * first of the player's own. Pawns add their pushes and take on any square diagonally ahead.
  */
 function destsFrom(v: Virtual, color: Color, from: Square): SquareSet {
 	const piece = v.board.get(from);
 	if (!piece || piece.color !== color) return SquareSet.empty();
-	const reach = attacks(piece, from, v.board.occupied).diff(v.board[color]);
+	const own = v.board[color];
+	const reach = attacks(piece, from, own).diff(own.intersect(v.board.king));
 	if (piece.role === 'pawn') return reach.union(pushes(v.board, color, from));
 	if (piece.role === 'king') return reach.union(castles(v, color, from));
 	return reach;

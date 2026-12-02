@@ -150,6 +150,13 @@ function shownPieces(page: Page): Promise<Record<string, string>> {
 	});
 }
 
+/** Taps a square: a touch on a phone, a click with a mouse. */
+async function tap(page: Page, isMobile: boolean, square: string) {
+	const at = await point(page, square);
+	if (isMobile) await page.touchscreen.tap(at.x, at.y);
+	else await page.mouse.click(at.x, at.y);
+}
+
 /** Drags a premove and waits for the board to tint `tinted` squares in all. */
 async function premove(page: Page, uci: string, tinted: number) {
 	await drag(page, uci);
@@ -201,20 +208,15 @@ test.describe('premoves', () => {
 		page,
 		isMobile
 	}) => {
-		const tap = async (square: string) => {
-			const at = await point(page, square);
-			if (isMobile) await page.touchscreen.tap(at.x, at.y);
-			else await page.mouse.click(at.x, at.y);
-		};
 		const release = await holdBot(page);
 		await startAgainst(page, 'Pip');
 		await drag(page, 'e2e4');
 		await expect(page.locator('.move-list button.move')).toHaveCount(1);
 		await premove(page, 'd2d4', 2);
-		await tap('g1');
-		await tap('f3');
+		await tap(page, isMobile, 'g1');
+		await tap(page, isMobile, 'f3');
 		await expect(page.locator('square.premove:visible')).toHaveCount(4);
-		await tap('h5');
+		await tap(page, isMobile, 'h5');
 		await expect(page.locator('square.premove:visible')).toHaveCount(0);
 		const shown = await shownPieces(page);
 		expect(shown.d2).toMatch(/white pawn/);
@@ -223,6 +225,18 @@ test.describe('premoves', () => {
 		await botReplies(page, 1);
 		await page.waitForTimeout(1_000);
 		await expect(page.locator('.move-list button.move')).toHaveCount(2);
+	});
+
+	test('a premove lands on your own piece, to recapture there', async ({ page, isMobile }) => {
+		const release = await holdBot(page);
+		await startAgainst(page, 'Pip');
+		await drag(page, 'e2e4');
+		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+		await tap(page, isMobile, 'd1');
+		await tap(page, isMobile, 'd2');
+		await expect(page.locator('square.premove:visible')).toHaveCount(2);
+		expect((await shownPieces(page)).d2).toMatch(/white queen/);
+		release();
 	});
 });
 
