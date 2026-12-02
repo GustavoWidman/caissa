@@ -628,7 +628,7 @@
 	}
 
 	.tool.on {
-		color: var(--primary);
+		color: light-dark(color-mix(in srgb, var(--primary-edge) 75%, var(--text)), var(--primary));
 	}
 
 	.result-line {
