@@ -436,9 +436,9 @@
 		{#if over?.termination === 'error'}
 			{@render prompt(stopped)}
 		{:else if over}
+			<!-- The rematch button, the one a game against a bot ends with, accepts an offer. -->
 			{#if offers.rematch === 'peer'}
 				{@render prompt(`${friendName} wants a rematch.`, [
-					{ label: 'Play again', run: () => online.answerRematch(true), primary: true },
 					{ label: 'No thanks', run: () => online.answerRematch(false) }
 				])}
 			{:else if offers.rematch === 'me'}
