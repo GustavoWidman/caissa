@@ -102,8 +102,43 @@ export function badgeSvg(moveClass: MoveClass): string {
 	return discSvg(color, glyph);
 }
 
+/** A move badge's radius, in hundredths of a square. */
 const BADGE_RADIUS = 21;
 const OVERHANG = 10;
+
+/**
+ * Where a move badge on `square` is centred, in hundredths of a square from that square's
+ * top-left corner as the viewer sees it: on the top-right corner, overhanging it except where
+ * that would leave the board.
+ */
+function badgeCentre(square: SquareName, orientation: Color): readonly [number, number] {
+	const white = orientation === 'white';
+	const rightEdge = square[0] === (white ? 'h' : 'a');
+	const topEdge = square[1] === (white ? '8' : '1');
+	const inset = BADGE_RADIUS + 1;
+	const x = rightEdge ? 100 - inset : 100 - BADGE_RADIUS + OVERHANG;
+	const y = topEdge ? inset : BADGE_RADIUS - OVERHANG;
+	return [x, y];
+}
+
+/**
+ * The move badge on `square` as the viewer sees the board: its centre and radius, in squares
+ * from the board's top-left corner.
+ */
+export function badgeOnBoard(
+	square: SquareName,
+	orientation: Color = 'white'
+): { readonly x: number; readonly y: number; readonly radius: number } {
+	const white = orientation === 'white';
+	const file = square.charCodeAt(0) - 'a'.charCodeAt(0);
+	const rank = Number(square[1]) - 1;
+	const [x, y] = badgeCentre(square, orientation);
+	return {
+		x: (white ? file : 7 - file) + x / 100,
+		y: (white ? 7 - rank : rank) + y / 100,
+		radius: BADGE_RADIUS / 100
+	};
+}
 
 /**
  * A chessground shape that pins the move class badge to the top-right corner of a square as
@@ -114,12 +149,7 @@ export function annotationShape(
 	moveClass: MoveClass,
 	orientation: Color = 'white'
 ): DrawShape {
-	const white = orientation === 'white';
-	const rightEdge = square[0] === (white ? 'h' : 'a');
-	const topEdge = square[1] === (white ? '8' : '1');
-	const inset = BADGE_RADIUS + 1;
-	const x = rightEdge ? 100 - inset : 100 - BADGE_RADIUS + OVERHANG;
-	const y = topEdge ? inset : BADGE_RADIUS - OVERHANG;
+	const [x, y] = badgeCentre(square, orientation);
 	const scale = BADGE_RADIUS / 10;
 	return {
 		orig: square as Key,
