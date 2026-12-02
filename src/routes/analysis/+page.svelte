@@ -572,6 +572,13 @@
 		resize: vertical;
 	}
 
+	/* iOS zooms into a focused field set under 16px. */
+	@media (max-width: 759px) {
+		textarea {
+			font-size: var(--text-lg);
+		}
+	}
+
 	.error {
 		color: var(--danger);
 		font-size: var(--text-sm);
