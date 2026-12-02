@@ -97,7 +97,7 @@
 	<div class="scrim" role="presentation" onclick={() => (open = false)}></div>
 	<div class="result" role="dialog" aria-modal="false" aria-labelledby="result-title">
 		<div class="close">
-			<IconButton icon="close" label="Close" size="sm" onclick={() => (open = false)} />
+			<IconButton icon="close" label="Close" onclick={() => (open = false)} />
 		</div>
 		<div class="body">
 			<header>
@@ -458,6 +458,34 @@
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: var(--space-2);
+	}
+
+	@media (max-height: 700px) {
+		.body {
+			padding-top: var(--space-4);
+		}
+
+		h2 {
+			font-size: var(--text-xl);
+		}
+
+		.sheet {
+			margin-top: var(--space-2);
+		}
+
+		.sheet th,
+		.sheet td {
+			padding-block: 0.15rem;
+		}
+
+		.accuracy-row td,
+		.accuracy-row th {
+			padding-block: var(--space-2) var(--space-1);
+		}
+
+		.actions {
+			margin-top: var(--space-3);
+		}
 	}
 
 	@media (min-width: 760px) {
