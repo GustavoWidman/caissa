@@ -5,6 +5,8 @@
 	import { downloadPgn } from '#lib/analysis/files.ts';
 	import { REVIEW_DEPTH, covers } from '#lib/analysis/runner.ts';
 	import { studentOf } from '#lib/analysis/session.svelte.ts';
+	import { CAISSA_FACE } from '#lib/bots/faces.ts';
+	import Face from '#lib/faces/Face.svelte';
 	import type { GameId, GameRecord } from '#lib/store/index.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -36,9 +38,12 @@
 
 <Page title="Games">
 	{#if games && games.length === 0}
-		<div class="empty">
-			<p>No games yet.</p>
-			<Button variant="ghost" size="sm" href={resolve('/play')}>Play a bot</Button>
+		<div class="empty panel">
+			<Face spec={CAISSA_FACE} size={56} />
+			<div class="empty-copy">
+				<p>No games yet. Play a bot, and every game you finish waits here for a review with me.</p>
+				<Button variant="primary" size="sm" href={resolve('/play')} icon="pawn">Play a bot</Button>
+			</div>
 		</div>
 	{:else if games}
 		<table class="panel">
@@ -119,9 +124,17 @@
 
 	.empty {
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
+		gap: var(--space-4);
+		padding: var(--space-4);
+		color: var(--text-muted);
+	}
+
+	.empty-copy {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
 		gap: var(--space-3);
-		color: var(--text-faint);
 	}
 
 	.list {

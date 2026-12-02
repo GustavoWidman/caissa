@@ -1,26 +1,21 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import Board from '#lib/board/Board.svelte';
-	import { faceOf } from '#lib/bots/faces.ts';
-	import { BOTS } from '#lib/bots/roster.ts';
+	import { CAISSA_FACE, faceOf } from '#lib/bots/faces.ts';
+	import { BOTS, botById } from '#lib/bots/roster.ts';
 	import { replay } from '#lib/chess/position.ts';
 	import type { Fen, SquareName } from '#lib/chess/types.ts';
-	import type { GameRecord } from '#lib/store/index.ts';
+	import Face from '#lib/faces/Face.svelte';
+	import type { Mood } from '#lib/faces/render.ts';
 	import { playerRating } from '#lib/store/rating.ts';
-	import Avatar from '#lib/ui/Avatar.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import GameRow from '#lib/ui/GameRow.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import { summarize } from '#lib/ui/games.ts';
-	import { getStore } from './store.ts';
+	import { library } from './library.svelte.ts';
+	import { rematchOf } from './play/rematch.ts';
 
-	let games = $state<GameRecord[] | null>(null);
-
-	onMount(async () => {
-		const store = await getStore();
-		games = (await store?.games.list()) ?? [];
-	});
+	const games = $derived(library.games);
 
 	const rating = $derived(games ? playerRating(games) : null);
 	const ongoing = $derived(games?.find((g) => !g.result));
@@ -36,39 +31,90 @@
 		};
 	});
 
-	const featured = BOTS.filter((_, i) => i % 3 === 0);
+	const featured = BOTS.filter((_, i) => i % 2 === 0);
 	const play = resolve('/play');
+
+	/**
+	 * Who greets you: the bot you last finished a game against, offering a rematch, or Caissa
+	 * before there is one.
+	 */
+	const hero = $derived.by(() => {
+		if (!games) return null;
+		const last = games.find((g) => g.result && g.result.termination !== 'aborted');
+		const row = last ? summarize(last) : null;
+		const bot = row?.opponent.kind === 'bot' ? botById(row.opponent.botId) : undefined;
+		if (!last || !row || !bot) {
+			return {
+				kind: 'caissa' as const,
+				line:
+					games.length === 0
+						? 'Hi, I’m Caissa. Pick a bot to play and I’ll coach you through the game.'
+						: 'Welcome back. Pick a bot, and I’ll be watching your moves.'
+			};
+		}
+		const outcome = row.outcome;
+		const said =
+			outcome === 'won' ? bot.lines.lose : outcome === 'lost' ? bot.lines.win : bot.lines.draw;
+		const mood: Mood = outcome === 'won' ? 'pleased' : outcome === 'lost' ? 'smug' : 'neutral';
+		return { kind: 'bot' as const, bot, game: last, mood, line: `${said} Rematch?` };
+	});
 </script>
 
 <Page title="Home" hideTitle wide>
 	<div class="home">
+		{#if hero}
+			<section class="panel hero" aria-label="Welcome">
+				{#if hero.kind === 'caissa'}
+					<Face spec={CAISSA_FACE} mood="pleased" size={96} />
+					<div class="hero-copy">
+						<p class="said">{hero.line}</p>
+						<p class="who"><strong>Caissa</strong> <span>Your coach</span></p>
+						<div class="hero-actions">
+							<Button variant="primary" href={play} icon="pawn">Play a bot</Button>
+							<Button href={resolve('/analysis')} icon="analysis">Analysis board</Button>
+						</div>
+					</div>
+				{:else}
+					<Face spec={faceOf(hero.bot)} mood={hero.mood} size={96} />
+					<div class="hero-copy">
+						<p class="said">{hero.line}</p>
+						<p class="who">
+							<strong>{hero.bot.name}</strong> <span class="tabular">{hero.bot.rating}</span>
+						</p>
+						<div class="hero-actions">
+							<Button variant="primary" icon="pawn" onclick={() => rematchOf(hero.game)}>
+								Rematch {hero.bot.name}
+							</Button>
+							<Button href={play}>Choose a bot</Button>
+						</div>
+					</div>
+				{/if}
+			</section>
+		{/if}
+
 		<section class="panel play" aria-labelledby="play-title">
-			<h2 id="play-title">Play</h2>
+			<div class="bots-head">
+				<h2 id="play-title">Bots</h2>
+				<a href={play} class="tabular">{BOTS.length} bots</a>
+			</div>
+			<ul class="bots">
+				{#each featured as bot (bot.id)}
+					<li>
+						<a href="{play}?opponent={bot.id}" title="{bot.name} {bot.rating}">
+							<Face spec={faceOf(bot)} size={48} />
+							<span class="bot-name">{bot.name}</span>
+							<span class="bot-rating tabular">{bot.rating}</span>
+						</a>
+					</li>
+				{/each}
+			</ul>
 			<div class="actions">
-				<Button variant="primary" size="lg" href={play} icon="pawn" block>Play a bot</Button>
 				<Button href="{play}?opponent=friend" icon="handshake" block>
 					Play a friend on this device
 				</Button>
 				<Button variant="ghost" href={resolve('/analysis')} icon="analysis" block>
 					Analysis board
 				</Button>
-			</div>
-			<div class="bots">
-				<div class="bots-head">
-					<h3>Bots</h3>
-					<span class="tabular">{BOTS[0]?.rating}–{BOTS.at(-1)?.rating}</span>
-				</div>
-				<ul>
-					{#each featured as bot (bot.id)}
-						<li>
-							<a href="{play}?opponent={bot.id}" title="{bot.name} {bot.rating}">
-								<Avatar name={bot.name} face={faceOf(bot)} size={40} />
-								<span class="bot-name">{bot.name}</span>
-								<span class="bot-rating tabular">{bot.rating}</span>
-							</a>
-						</li>
-					{/each}
-				</ul>
 			</div>
 		</section>
 
@@ -124,7 +170,10 @@
 					{#if recent.length > 0}<a href={resolve('/games')}>View all</a>{/if}
 				</header>
 				{#if games && recent.length === 0}
-					<p class="empty">No games yet.</p>
+					<div class="empty">
+						<Face spec={CAISSA_FACE} size={40} />
+						<p>No games yet. Each game you finish shows up here, ready for review.</p>
+					</div>
 				{:else}
 					<ul>
 						{#each recent as game (game.id)}
@@ -162,16 +211,67 @@
 		padding: var(--space-4);
 	}
 
+	.hero {
+		display: flex;
+		align-items: center;
+		gap: var(--space-5);
+		padding: var(--space-5);
+	}
+
+	.hero-copy {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--space-3);
+	}
+
+	.said {
+		position: relative;
+		max-width: 46ch;
+		padding: var(--space-2) var(--space-3);
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-lg);
+		background: var(--surface-2);
+		font-size: var(--text-lg);
+		line-height: 1.4;
+	}
+
+	/* The tail points at the face beside it. */
+	.said::before {
+		content: '';
+		position: absolute;
+		top: 1rem;
+		left: -6px;
+		width: 0.625rem;
+		height: 0.625rem;
+		background: var(--surface-2);
+		border: 1px solid var(--border-strong);
+		border-top: 0;
+		border-right: 0;
+		rotate: 45deg;
+	}
+
+	.who strong {
+		font-size: var(--text-lg);
+	}
+
+	.who span {
+		margin-left: var(--space-1);
+		color: var(--text-muted);
+	}
+
+	.hero-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
+
 	.actions {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
-	}
-
-	.bots {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
 		padding-top: var(--space-4);
 		border-top: 1px solid var(--border);
 	}
@@ -182,21 +282,22 @@
 		justify-content: space-between;
 	}
 
-	h3,
+	.bots-head a {
+		color: var(--text-muted);
+		font-size: var(--text-sm);
+		font-weight: 600;
+		text-decoration: none;
+	}
+
 	.eyebrow {
 		font-size: var(--text-sm);
 		font-weight: 600;
 		color: var(--text-muted);
 	}
 
-	.bots-head span {
-		font-size: var(--text-sm);
-		color: var(--text-faint);
-	}
-
-	.bots ul {
+	.bots {
 		display: grid;
-		grid-template-columns: repeat(5, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
 		gap: var(--space-2);
 		margin: 0;
 		padding: 0;
@@ -350,14 +451,42 @@
 	}
 
 	.empty {
-		padding: 0 var(--space-4) var(--space-4);
-		color: var(--text-faint);
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		padding: var(--space-2) var(--space-4) var(--space-4);
+		color: var(--text-muted);
+	}
+
+	@media (max-width: 599px) {
+		.hero {
+			flex-direction: column;
+			align-items: flex-start;
+			gap: var(--space-4);
+			padding: var(--space-4);
+		}
+
+		.hero :global(.face) {
+			width: 72px;
+			height: 72px;
+		}
+
+		.said::before {
+			top: -6px;
+			left: 1.75rem;
+			border-top: 1px solid var(--border-strong);
+			border-bottom: 0;
+		}
 	}
 
 	@media (min-width: 900px) {
 		.home {
 			grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
 			gap: var(--space-5);
+		}
+
+		.hero {
+			grid-column: 1 / -1;
 		}
 
 		.side {
