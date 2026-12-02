@@ -81,6 +81,7 @@ describe('the registry', () => {
 		const altF = press('ƒ', { altKey: true, code: 'KeyF' });
 		expect(shortcutFor(altF, 'game', true, all)?.id).toBe('flip');
 		expect(shortcutFor(press('ArrowLeft'), 'game', true, all)?.id).toBe('back');
+		expect(shortcutFor(press('z', { metaKey: true }), 'game', true, all)?.id).toBe('takeback');
 	});
 
 	it('gives resign and draw no key that acts alone', () => {
