@@ -1,7 +1,13 @@
 import type { Color } from '#lib/chess/types.ts';
 import type { Assists, TimeControl } from '#lib/store/index.ts';
 import { otherRole, type Role } from './crypto.ts';
-import { PROTOCOL_VERSION, type LobbyMessage, type Profile, type Revision } from './protocol.ts';
+import {
+	PROTOCOL_VERSION,
+	type LobbyMessage,
+	type Profile,
+	type ReadyMark,
+	type Revision
+} from './protocol.ts';
 import {
 	commitmentOf,
 	drawHostColor,
@@ -29,20 +35,18 @@ import {
  * `start` with its secret, and the guest, which committed to the same revision and hash, locks
  * too and answers with its own. A guest that changed its mind after saying ready is held to the
  * terms it said ready on, and to nothing else. Both secrets decide a random colour; each side
- * committed to its secret in its `ready`.
+ * committed to its secret in its `ready`, and that commitment stays fixed once the lobby locks.
  *
- * The reducer is pure: it returns the next state and the messages to send.
+ * The reducer is pure: it returns the next state and the messages to send. The state is plain
+ * data, and a page that keeps it and passes it back after a reload picks the lobby up where it
+ * was, even between the lock and the start.
  */
 
 export type LobbyFailure =
 	| { readonly kind: 'version'; readonly peerVersion: number }
 	| { readonly kind: 'protocol'; readonly detail: string };
 
-export interface ReadyMark {
-	readonly rev: number;
-	readonly hash: string;
-	readonly commit: string;
-}
+export type { ReadyMark };
 
 /** Terms this side said ready on, which the host may start. */
 export interface Readied extends Revision {
@@ -112,22 +116,8 @@ export function initLobby(options: {
 	readonly secret: string;
 	/** The host's opening terms. */
 	readonly terms?: Terms;
-	/** The lock of a match already under way, as when the page reloads mid-game. */
-	readonly lock?: Lock;
 }): LobbyState {
 	const host = options.role === 'host';
-	const { lock } = options;
-	if (lock) {
-		const agreed = { rev: lock.rev, terms: lock.terms };
-		return {
-			...initLobby({ ...options, lock: undefined }),
-			agreed,
-			known: { [lock.rev]: lock.terms },
-			lastRev: lock.rev,
-			readied: [{ ...agreed, hash: lock.hash }],
-			lock
-		};
-	}
 	const terms = options.terms ?? openingTerms();
 	return {
 		role: options.role,
@@ -260,6 +250,8 @@ function receive(state: LobbyState, message: LobbyMessage): Step {
 		if (message.v !== PROTOCOL_VERSION)
 			return fail(state, { kind: 'version', peerVersion: message.v });
 		let next: LobbyState = { ...state, peer: message.profile, peerApp: message.app };
+		// The peer's readiness is what its current run says; once locked, its commitment stands.
+		if (!state.lock) next = { ...next, ready: { ...next.ready, [peer]: message.ready } };
 		const theirs = message.agreed;
 		const mine = state.agreed;
 		if (!theirs || state.lock) return tryLock(step(next));
@@ -355,20 +347,22 @@ export function reduceLobby(state: LobbyState, action: LobbyAction): Step {
 	const peer = otherRole(me);
 	switch (action.type) {
 		case 'connected': {
+			// The peer's hello brings its readiness; its proposal it sends again.
 			let next = state;
-			if (action.restarted)
-				next = {
-					...next,
-					proposals: { ...next.proposals, [peer]: null },
-					ready: { ...next.ready, [peer]: null }
-				};
+			if (action.restarted && !state.lock)
+				next = { ...next, proposals: { ...next.proposals, [peer]: null } };
 			const send: LobbyMessage[] = [
-				{ type: 'hello', v: PROTOCOL_VERSION, app: next.app, profile: next.me, agreed: next.agreed }
+				{
+					type: 'hello',
+					v: PROTOCOL_VERSION,
+					app: next.app,
+					profile: next.me,
+					agreed: next.agreed,
+					ready: next.ready[me]
+				}
 			];
 			const own = next.proposals[me];
 			if (own && !next.lock) send.push({ type: 'propose', ...own });
-			const mark = next.ready[me];
-			if (mark) send.push({ type: 'ready', ...mark });
 			if (next.lock) {
 				send.push({ type: 'start', rev: next.lock.rev, hash: next.lock.hash, secret: next.secret });
 			}

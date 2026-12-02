@@ -30,6 +30,14 @@ export interface Revision {
 	readonly terms: Terms;
 }
 
+/** A side's readiness: the revision and hash of the terms, and its commitment to its secret. */
+export interface ReadyMark {
+	readonly rev: number;
+	readonly hash: string;
+	/** SHA-256 of the secret this side reveals in `start`. */
+	readonly commit: string;
+}
+
 export type LobbyMessage =
 	| {
 			readonly type: 'hello';
@@ -38,17 +46,13 @@ export type LobbyMessage =
 			readonly profile: Profile;
 			/** The terms this side last saw agreed, so a peer who reloaded can catch up. */
 			readonly agreed: Revision | null;
+			/** This run's readiness, which replaces whatever an earlier run of it said. */
+			readonly ready: ReadyMark | null;
 	  }
 	| { readonly type: 'propose'; readonly rev: number; readonly terms: Terms }
 	| { readonly type: 'accept'; readonly rev: number }
 	| { readonly type: 'decline'; readonly rev: number }
-	| {
-			readonly type: 'ready';
-			readonly rev: number;
-			readonly hash: string;
-			/** SHA-256 of the secret this side reveals in `start`. */
-			readonly commit: string;
-	  }
+	| ({ readonly type: 'ready' } & ReadyMark)
 	| { readonly type: 'unready' }
 	| {
 			readonly type: 'start';
@@ -162,6 +166,18 @@ function parseResult(value: unknown): GameResult | null | undefined {
 	return { winner, termination: termination as Termination };
 }
 
+function parseReady(value: unknown): ReadyMark | undefined {
+	if (!isObject(value)) return undefined;
+	const { rev, hash, commit } = value;
+	return count(rev) &&
+		typeof hash === 'string' &&
+		HEX64.test(hash) &&
+		typeof commit === 'string' &&
+		HEX64.test(commit)
+		? { rev, hash, commit }
+		: undefined;
+}
+
 /** A message from the other side, or undefined when it is malformed. */
 export function parseMessage(value: unknown): Message | undefined {
 	if (!isObject(value)) return undefined;
@@ -177,7 +193,9 @@ export function parseMessage(value: unknown): Message | undefined {
 				if (!terms || !count(a.rev)) return undefined;
 				agreed = { rev: a.rev, terms };
 			}
-			return { type: 'hello', v: v.v, app: v.app.slice(0, 64), profile, agreed };
+			const ready = v.ready === undefined || v.ready === null ? null : parseReady(v.ready);
+			if (ready === undefined) return undefined;
+			return { type: 'hello', v: v.v, app: v.app.slice(0, 64), profile, agreed, ready };
 		}
 		case 'propose': {
 			const terms = parseTerms(v.terms);
@@ -186,14 +204,10 @@ export function parseMessage(value: unknown): Message | undefined {
 		case 'accept':
 		case 'decline':
 			return count(v.rev) ? { type: v.type, rev: v.rev } : undefined;
-		case 'ready':
-			return count(v.rev) &&
-				typeof v.hash === 'string' &&
-				HEX64.test(v.hash) &&
-				typeof v.commit === 'string' &&
-				HEX64.test(v.commit)
-				? { type: 'ready', rev: v.rev, hash: v.hash, commit: v.commit }
-				: undefined;
+		case 'ready': {
+			const mark = parseReady(v);
+			return mark && { type: 'ready', ...mark };
+		}
 		case 'unready':
 			return { type: 'unready' };
 		case 'start':

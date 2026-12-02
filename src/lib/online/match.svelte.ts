@@ -16,8 +16,7 @@ import {
 	lobbyStore,
 	type LobbyAction,
 	type LobbyState,
-	type LobbyStore,
-	type Lock
+	type LobbyStore
 } from './lobby.ts';
 import {
 	LOBBY_TYPES,
@@ -50,12 +49,25 @@ export interface Offers {
 
 const NO_OFFERS: Offers = { draw: null, takeback: null, rematch: null };
 
-/** A game in progress to pick up again, as when the page reloads mid-game. */
-export interface Resume {
-	readonly lock: Lock;
+/**
+ * What a page keeps for a room, so that a reload picks the match up where it was. The lobby
+ * carries this side's secret and its commitments, which must outlive the page once it has
+ * said ready: the other side holds this side to them.
+ */
+export interface Kept {
+	readonly lobby: LobbyState;
 	/** 0 for the first game in the room, one more for each rematch. */
 	readonly game: number;
-	readonly record: GameRecord;
+	/** The record of that game, once it has begun. */
+	readonly gameId: string | null;
+}
+
+/** A match to pick up again, as when the page reloads. */
+export interface Resume {
+	readonly lobby: LobbyState;
+	readonly game: number;
+	/** The latest saved copy of the game named by `Kept.gameId`. */
+	readonly record: GameRecord | null;
 }
 
 export interface MatchOptions {
@@ -71,6 +83,8 @@ export interface MatchOptions {
 	/** The secret for the colour draw; random unless a test fixes it. */
 	readonly secret?: string;
 	readonly resume?: Resume;
+	/** Called with what to keep for a reload whenever it changes. */
+	readonly keep?: (kept: Kept) => void;
 	/** How often claims are reconsidered. */
 	readonly tickMs?: number;
 	readonly flagGraceMs?: number;
@@ -171,21 +185,25 @@ export class OnlineMatch {
 		this.#o = options;
 		this.role = options.role;
 		this.#link = options.link;
-		const secret = options.secret ?? crypto.randomUUID();
+		const { resume } = options;
 		this.lobbyStore = lobbyStore(
-			initLobby({
-				role: options.role,
-				me: options.me,
-				app: options.app,
-				secret,
-				terms: options.terms,
-				lock: options.resume?.lock
-			}),
+			resume?.lobby ??
+				initLobby({
+					role: options.role,
+					me: options.me,
+					app: options.app,
+					secret: options.secret ?? crypto.randomUUID(),
+					terms: options.terms
+				}),
 			(message) => this.#send(message)
 		);
+		this.lobby = this.lobbyStore.state;
+		this.game = resume?.game ?? 0;
+		if (resume?.record) this.#begin(resume.game, resume.record);
 		this.#off.push(
 			this.lobbyStore.subscribe((state) => {
 				this.lobby = state;
+				this.#keep();
 				this.#maybeStart();
 			}),
 			this.#link.on('message', (body) => this.#receive(body)),
@@ -207,7 +225,6 @@ export class OnlineMatch {
 		this.connection = this.#link.state;
 		this.peerPresent = this.#link.peerPresent;
 		if (this.peerPresent) this.#awaySince = null;
-		if (options.resume) this.#begin(options.resume.game, options.resume.record);
 		this.#ticker = setInterval(() => this.#tick(), options.tickMs ?? 500);
 	}
 
@@ -232,7 +249,15 @@ export class OnlineMatch {
 	#maybeStart() {
 		const lock = this.lobby.lock;
 		if (this.session || !lock?.hostColor) return;
-		this.#begin(0, null);
+		this.#begin(this.game, null);
+	}
+
+	#keep() {
+		this.#o.keep?.({
+			lobby: this.lobby,
+			game: this.game,
+			gameId: this.session?.record.id ?? null
+		});
 	}
 
 	/** Starts game `index`, or picks up `record` for it. */
@@ -265,6 +290,7 @@ export class OnlineMatch {
 			}
 		});
 		this.session = session;
+		this.#keep();
 		session.start();
 		this.#tick();
 	}
