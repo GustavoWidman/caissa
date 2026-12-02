@@ -280,6 +280,57 @@ describe('lobby', () => {
 	});
 });
 
+describe('lobby against a host that changes the terms under a ready guest', () => {
+	const swapped: Terms = { ...openingTerms(), aids: { host: aids('evalBar'), guest: NO_AIDS } };
+	const hello = (rev: number, terms: Terms): LobbyMessage => ({
+		type: 'hello',
+		v: 1,
+		app: '1.0.0',
+		profile: { name: 'Ana', face: {} },
+		agreed: { rev, terms }
+	});
+	const start = (rev: number, terms: Terms) => ({
+		type: 'start' as const,
+		rev,
+		hash: termsHash(terms),
+		secret: 'host secret'
+	});
+
+	it('keeps its agreed terms when a hello brings others, and offers them as a proposal', () => {
+		const d = duo().connect();
+		d.act('guest', { type: 'ready' });
+		for (const message of [hello(0, swapped), hello(7, swapped)])
+			d.act('guest', { type: 'received', message });
+		expect(d.state.guest.agreed).toEqual({ rev: 0, terms: openingTerms() });
+		expect(d.state.guest.proposals.host).toEqual({ rev: 7, terms: swapped });
+		expect(isReady(d.state.guest, 'guest')).toBe(true);
+	});
+
+	it('refuses a start on terms other than those it readied', () => {
+		for (const message of [start(0, swapped), start(7, swapped)]) {
+			const d = duo().connect();
+			d.act('host', { type: 'ready' }).flush();
+			d.act('guest', { type: 'ready' });
+			d.act('guest', { type: 'received', message: hello(message.rev, swapped) });
+			d.act('guest', { type: 'received', message });
+			expect(d.state.guest.lock).toBeNull();
+			expect(d.state.guest.failure).toEqual({
+				kind: 'protocol',
+				detail: 'the host started terms this side never readied'
+			});
+		}
+	});
+
+	it('drops readiness when the agreed terms change under the same revision', () => {
+		const d = duo().connect();
+		d.act('guest', { type: 'ready' });
+		d.act('guest', { type: 'received', message: hello(0, swapped) });
+		d.act('guest', { type: 'accept' });
+		expect(d.state.guest.agreed).toEqual({ rev: 0, terms: swapped });
+		expect(d.state.guest.ready.guest).toBeNull();
+	});
+});
+
 describe('lobby store', () => {
 	it('runs the reducer, sends its messages and tells subscribers', () => {
 		const sent: LobbyMessage[] = [];
