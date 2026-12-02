@@ -225,6 +225,10 @@
 	});
 
 	const friendName = $derived(session.opponentName ?? 'Your friend');
+	/** Why a game against a friend ended with an error, in the players' terms. */
+	const stopped = $derived(
+		`Your board and ${friendName}’s stopped matching, so the game ended here.`
+	);
 	const rematchLabel = $derived(
 		!online
 			? 'Rematch'
@@ -425,7 +429,7 @@
 	{#if online}
 		{@const { offers, claims } = online}
 		{#if over?.termination === 'error'}
-			{@render prompt(`Your board and ${friendName}’s stopped matching, so the game ended here.`)}
+			{@render prompt(stopped)}
 		{:else if over}
 			{#if offers.rematch === 'peer'}
 				{@render prompt(`${friendName} wants a rematch.`, [
@@ -675,7 +679,7 @@
 	<ResultCard
 		{session}
 		headline={resultTitle}
-		how={TERMINATION[over.termination]}
+		how={over.termination === 'error' && online ? stopped : TERMINATION[over.termination]}
 		onrematch={rematch}
 		{rematchLabel}
 		rematchDisabled={online?.offers.rematch === 'me'}
