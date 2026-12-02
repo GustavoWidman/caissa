@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PIECE_SETS } from '#lib/board/themes.ts';
 import { DEFAULT_SETTINGS } from './defaults.ts';
 import { game } from './fixtures.ts';
-import type { GameId, PieceSetId, Store } from './index.ts';
+import type { GameId, PieceSetId, RoomRecord, Store } from './index.ts';
 import { ImportError, parseExport } from './parse.ts';
 
 async function launch() {
@@ -256,9 +256,70 @@ describe('friend games', () => {
 		expect(parseExport(JSON.stringify(file)).games[0]).not.toHaveProperty('aids');
 	});
 
+	it('round-trips the face the friend picked', async () => {
+		const faced = {
+			...friendly,
+			id: 'faced' as GameId,
+			white: {
+				kind: 'friend' as const,
+				name: 'Bo',
+				face: { piece: 'rook' as const, hue: 200, prop: 'scarf' as const }
+			}
+		};
+		const a = await device();
+		await a.store.games.put(faced);
+		const b = await device();
+		await b.store.importAll(await a.store.exportAll());
+		expect(await b.store.games.get('faced' as GameId)).toEqual(faced);
+	});
+
 	it('leaves the rating alone', async () => {
 		const { playerRating } = await import('./rating.ts');
 		const unaided = { ...friendly, assists: { ...friendly.assists }, aids: undefined };
 		expect(playerRating([unaided]).games).toBe(0);
+	});
+});
+
+describe('rooms', () => {
+	const room = (name: string, updatedAt: number): RoomRecord => ({
+		room: name,
+		key: 'k'.repeat(43),
+		role: 'host',
+		terms: null,
+		kept: null,
+		updatedAt
+	});
+
+	it('keeps rooms newest first and forgets a removed one', async () => {
+		const { store } = await device();
+		await store.rooms.put(room('older-room', 1));
+		await store.rooms.put(room('newer-room', 2));
+		expect((await store.rooms.list()).map((r) => r.room)).toEqual(['newer-room', 'older-room']);
+		await store.rooms.remove('older-room');
+		expect(await store.rooms.get('older-room')).toBeUndefined();
+		expect(await store.rooms.get('newer-room')).toEqual(room('newer-room', 2));
+	});
+
+	it('leaves rooms and their keys out of an export', async () => {
+		const { store } = await device();
+		await store.rooms.put(room('secret-room', 1));
+		expect(await store.exportAll()).not.toContain('secret-room');
+	});
+
+	it('adds the rooms to a database from before them, keeping its games', async () => {
+		globalThis.indexedDB = new IDBFactory();
+		const old = await openDB('caissa', 1, {
+			upgrade(db) {
+				db.createObjectStore('games', { keyPath: 'id' }).createIndex('createdAt', 'createdAt');
+				db.createObjectStore('settings');
+				db.createObjectStore('analyses', { keyPath: 'gameId' });
+			}
+		});
+		await old.put('games', game({ id: 'kept' }));
+		old.close();
+		const { store } = await launch();
+		expect(await store.games.get('kept' as GameId)).toEqual(game({ id: 'kept' }));
+		await store.rooms.put(room('new-room', 1));
+		expect(await store.rooms.get('new-room')).toEqual(room('new-room', 1));
 	});
 });

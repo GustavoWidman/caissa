@@ -1,14 +1,15 @@
 import type { BotId } from '#lib/bots/roster.ts';
 import type { ByColor, Evaluation, Fen, GameResult, Uci } from '#lib/chess/types.ts';
 import type { FacePiece, FaceProp } from '#lib/faces/render.ts';
+import type { Kept, Role, Terms } from '#lib/online/index.ts';
 
 export type GameId = string & { readonly __brand: 'GameId' };
 
 export type Player =
 	| { readonly kind: 'human'; readonly name: string }
 	| { readonly kind: 'bot'; readonly botId: BotId; readonly name: string; readonly rating: number }
-	/** A friend playing from their own device, over the network. */
-	| { readonly kind: 'friend'; readonly name: string };
+	/** A friend playing from their own device, over the network, with the face they picked. */
+	| { readonly kind: 'friend'; readonly name: string; readonly face?: OwnFace };
 
 /** The help a game allows. Every key is a switch on the game screen. */
 export const ASSIST_KEYS = [
@@ -102,6 +103,19 @@ export interface GameAnalysis {
 	readonly evals: readonly Evaluation[];
 }
 
+/** A room for games against a friend on another device, kept so a reload picks it up. */
+export interface RoomRecord {
+	readonly room: string;
+	/** The link's key, which never leaves this device but in the link itself. */
+	readonly key: string;
+	readonly role: Role;
+	/** The host's opening terms. */
+	readonly terms: Terms | null;
+	/** What the match keeps for a reload; null before it first does. */
+	readonly kept: Kept | null;
+	readonly updatedAt: number;
+}
+
 export interface Store {
 	readonly games: {
 		get(id: GameId): Promise<GameRecord | undefined>;
@@ -118,6 +132,14 @@ export interface Store {
 	readonly analyses: {
 		get(id: GameId): Promise<GameAnalysis | undefined>;
 		put(analysis: GameAnalysis): Promise<void>;
+	};
+	/** Rooms stay on this device: an export leaves them out, keys and all. */
+	readonly rooms: {
+		get(room: string): Promise<RoomRecord | undefined>;
+		/** Newest first. */
+		list(): Promise<RoomRecord[]>;
+		put(room: RoomRecord): Promise<void>;
+		remove(room: string): Promise<void>;
 	};
 	/** Everything but the analysis cache, as JSON a later import or sync can read back. */
 	exportAll(): Promise<string>;

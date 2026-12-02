@@ -16,10 +16,12 @@ export function ownFaceSpec(face: OwnFace): FaceSpec {
 export const FRIEND_NAME = 'Friend';
 
 /**
- * The face of a player in a game: a bot's own, the player's face for the person using the app,
- * and null for a friend at the same device, who is drawn as an initial.
+ * The face of a player in a game: a bot's own, the one a friend on another device picked, the
+ * player's face for the person using the app, and null for a friend at the same device, who is
+ * drawn as an initial.
  */
 export function playerFace(player: Player, own: OwnFace): FaceSpec | null {
 	if (player.kind === 'bot') return botFace(player.botId, player.rating);
+	if (player.kind === 'friend') return player.face ? ownFaceSpec(player.face) : null;
 	return player.name === FRIEND_NAME ? null : ownFaceSpec(own);
 }

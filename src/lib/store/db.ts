@@ -1,6 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { DEFAULT_SETTINGS } from './defaults.ts';
-import type { GameAnalysis, GameId, GameRecord, Settings, Store } from './index.ts';
+import type { GameAnalysis, GameId, GameRecord, RoomRecord, Settings, Store } from './index.ts';
 import {
 	EXPORT_FORMAT,
 	EXPORT_VERSION,
@@ -10,13 +10,14 @@ import {
 } from './parse.ts';
 
 const DB_NAME = 'caissa';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const SETTINGS_KEY = 'settings';
 
 interface Schema extends DBSchema {
 	games: { key: string; value: GameRecord; indexes: { createdAt: number } };
 	settings: { key: string; value: Settings };
 	analyses: { key: string; value: GameAnalysis };
+	rooms: { key: string; value: RoomRecord };
 }
 
 type Db = IDBPDatabase<Schema>;
@@ -27,6 +28,7 @@ function upgrade(db: Db, oldVersion: number) {
 		db.createObjectStore('settings');
 		db.createObjectStore('analyses', { keyPath: 'gameId' });
 	}
+	if (oldVersion < 2) db.createObjectStore('rooms', { keyPath: 'room' });
 }
 
 let opening: Promise<Store> | undefined;
@@ -105,6 +107,19 @@ function storeOver(db: Db): Store {
 			get: (id) => db.get('analyses', id),
 			async put(analysis) {
 				await db.put('analyses', analysis);
+			}
+		},
+		rooms: {
+			get: (room) => db.get('rooms', room),
+			async list() {
+				const rooms = await db.getAll('rooms');
+				return rooms.sort((a, b) => b.updatedAt - a.updatedAt);
+			},
+			async put(room) {
+				await db.put('rooms', room);
+			},
+			async remove(room) {
+				await db.delete('rooms', room);
 			}
 		},
 		async exportAll() {
