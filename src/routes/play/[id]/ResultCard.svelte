@@ -26,9 +26,19 @@
 		/** "by checkmate", or empty. */
 		how: string;
 		onrematch: () => void;
+		rematchLabel?: string;
+		/** As while a rematch offer waits for its answer. */
+		rematchDisabled?: boolean;
 	}
 
-	let { session, headline, how, onrematch }: Props = $props();
+	let {
+		session,
+		headline,
+		how,
+		onrematch,
+		rematchLabel = 'Rematch',
+		rematchDisabled = false
+	}: Props = $props();
 
 	const OPEN_DELAY_MS = 700;
 	const MIN_PLIES = 4;
@@ -72,7 +82,9 @@
 	const failed = $derived(analysis.phase.kind === 'failed' || analysis.phase.kind === 'missing');
 
 	onMount(() => {
-		session.dispose();
+		// The engines go to the review. A game against a friend stays open, since the two
+		// sides may still settle its ending.
+		if (!session.vsRemote) session.dispose();
 		const timer = setTimeout(() => (open = true), OPEN_DELAY_MS);
 		void (async () => {
 			const store = await getStore();
@@ -231,7 +243,9 @@
 					</Button>
 				{/if}
 				<div class="more">
-					<Button onclick={onrematch} icon="flip" block>Rematch</Button>
+					<Button onclick={onrematch} icon="flip" block disabled={rematchDisabled}>
+						{rematchLabel}
+					</Button>
 					<Button href={resolve('/play')} icon="pawn" block>
 						{session.bot ? 'New bot' : 'New game'}
 					</Button>
