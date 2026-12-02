@@ -235,6 +235,14 @@
 	}
 }
 
+/*
+ * A flourish brings the badge in itself, so the board's own badge waits until it lands. One on
+ * its way out is inert, and the badge then belongs to whatever replaced it.
+ */
+.board-frame:has(.flourish:not([inert])) .move-badge {
+	visibility: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.board-frame .move-badge {
 		animation: none;

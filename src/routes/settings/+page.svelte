@@ -255,6 +255,11 @@
 						onchange={(highlightLastMove) => set({ highlightLastMove })}
 					/>
 					<Toggle
+						label="Celebrate brilliant moves"
+						checked={s.celebrateBrilliant}
+						onchange={(celebrateBrilliant) => set({ celebrateBrilliant })}
+					/>
+					<Toggle
 						label="Premoves"
 						description="Queue moves during the opponent's turn."
 						checked={s.premoves}

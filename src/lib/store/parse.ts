@@ -258,6 +258,7 @@ export function parseSettings(value: unknown, path: string): Settings {
 			(x, p) => oneOf(x, p, { off: true, fast: true, normal: true, slow: true }),
 			d.animation
 		),
+		celebrateBrilliant: field('celebrateBrilliant', boolean, d.celebrateBrilliant),
 		premoves: field('premoves', boolean, d.premoves),
 		drawKey: field('drawKey', (x, p) => oneOf(x, p, DRAW_KEYS), d.drawKey),
 		autoQueen: field('autoQueen', boolean, d.autoQueen),
