@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { pieceUrl } from '#lib/board/themes.ts';
+	import { faceOf } from '#lib/bots/faces.ts';
 	import { BOTS, botById, type BotId } from '#lib/bots/roster.ts';
 	import type { Color } from '#lib/chess/types.ts';
 	import {
@@ -121,7 +122,7 @@
 {#snippet portrait(size: number)}
 	<span class="portrait" aria-hidden="true">
 		{#if bot}
-			<Avatar name={bot.name} hue={bot.hue} rating={bot.rating} {size} />
+			<Avatar name={bot.name} face={faceOf(bot)} {size} />
 		{:else}
 			<Avatar name="Friend" {size} />
 		{/if}
@@ -151,7 +152,7 @@
 	<span class="tile" class:friend={!b}>
 		<span class="tile-avatar" aria-hidden="true">
 			{#if b}
-				<Avatar name={b.name} hue={b.hue} rating={b.rating} size={48} />
+				<Avatar name={b.name} face={faceOf(b)} size={48} />
 			{:else}
 				<Avatar name="Friend" size={40} />
 			{/if}

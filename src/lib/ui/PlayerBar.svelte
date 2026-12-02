@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { pieceUrl } from '#lib/board/themes.ts';
 	import type { Color, Fen } from '#lib/chess/types.ts';
+	import type { FaceSpec, Mood } from '#lib/faces/render.ts';
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import Avatar from './Avatar.svelte';
 	import { materialOf } from './material.ts';
@@ -9,8 +10,9 @@
 	interface Props {
 		name: string;
 		rating?: number | null;
-		/** A bot's avatar hue. Without it the avatar is a neutral tile with the initial. */
-		hue?: number;
+		/** The player's face. Without it the avatar is a neutral tile with the initial. */
+		face?: FaceSpec | null;
+		mood?: Mood;
 		/** The colour this player has. */
 		color: Color;
 		/** The position shown, for the captured pieces and the material difference. */
@@ -23,7 +25,17 @@
 		clock?: Snippet;
 	}
 
-	let { name, rating, hue, color, fen, active = false, status, clock }: Props = $props();
+	let {
+		name,
+		rating,
+		face,
+		mood = 'neutral',
+		color,
+		fen,
+		active = false,
+		status,
+		clock
+	}: Props = $props();
 
 	const material = $derived(materialOf(fen));
 	const captured = $derived(material.captured[color]);
@@ -32,7 +44,7 @@
 </script>
 
 <div class="player" class:active>
-	<Avatar {name} {hue} rating={rating ?? undefined} size={36} />
+	<Avatar {name} {face} {mood} size={36} />
 	<div class="info">
 		<div class="name-line">
 			<span class="name">{name}</span>

@@ -15,16 +15,17 @@
 	import { ReviewSession, studentOf } from '#lib/analysis/session.svelte.ts';
 	import Board from '#lib/board/Board.svelte';
 	import { coachShapes } from '#lib/board/overlays.ts';
-	import { botById } from '#lib/bots/roster.ts';
 	import { loadOpeningBook } from '#lib/chess/openings.ts';
 	import { toPgn } from '#lib/chess/pgn.ts';
 	import { play, replay, sanOf, turnOf } from '#lib/chess/position.ts';
 	import type { Color, Fen, SquareName, Uci } from '#lib/chess/types.ts';
 	import type { CoachNote } from '#lib/coach/index.ts';
 	import { createAnalyser, createEngine, type Analyser } from '#lib/engine/index.ts';
+	import { playerFace } from '#lib/faces/own.ts';
 	import { useShortcuts } from '#lib/keys/shortcuts.svelte.ts';
 	import { expectedPoints, type MoveClass, type MoveJudgement } from '#lib/review/index.ts';
 	import type { GameId, Player } from '#lib/store/index.ts';
+	import { settings } from '#lib/store/settings.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import CoachBubble from '#lib/ui/CoachBubble.svelte';
 	import EvalBar from '#lib/ui/EvalBar.svelte';
@@ -89,21 +90,17 @@
 		};
 	});
 
-	const hueOf = (player: Player) =>
-		player.kind === 'bot' ? botById(player.botId)?.hue : undefined;
 	const ratingOf = (player: Player) => (player.kind === 'bot' ? player.rating : null);
 	const players = $derived(
 		game
 			? {
 					white: {
 						name: game.white.name,
-						hue: hueOf(game.white),
-						rating: ratingOf(game.white) ?? undefined
+						face: playerFace(game.white, settings.current.face)
 					},
 					black: {
 						name: game.black.name,
-						hue: hueOf(game.black),
-						rating: ratingOf(game.black) ?? undefined
+						face: playerFace(game.black, settings.current.face)
 					}
 				}
 			: null
@@ -325,7 +322,7 @@
 			<section class="stage" aria-label="Board">
 				<PlayerBar
 					name={players[top].name}
-					hue={players[top].hue}
+					face={players[top].face}
 					rating={ratingOf(game[top])}
 					color={top}
 					fen={view.fen}
@@ -346,7 +343,7 @@
 				</div>
 				<PlayerBar
 					name={players[orientation].name}
-					hue={players[orientation].hue}
+					face={players[orientation].face}
 					rating={ratingOf(game[orientation])}
 					color={orientation}
 					fen={view.fen}
@@ -395,8 +392,6 @@
 			{:else}
 				<div class="coach">
 					<CoachBubble
-						name="Coach"
-						hue={150}
 						tone={note.note.tone}
 						headline={note.note.headline}
 						body={note.note.body}

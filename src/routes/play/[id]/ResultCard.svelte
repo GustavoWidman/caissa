@@ -3,9 +3,13 @@
 	import { resolve } from '$app/paths';
 	import { ReviewSession } from '#lib/analysis/session.svelte.ts';
 	import type { Color } from '#lib/chess/types.ts';
+	import Face from '#lib/faces/Face.svelte';
+	import { playerFace } from '#lib/faces/own.ts';
+	import { nextMood } from '#lib/game/mood.ts';
 	import type { GameSession } from '#lib/game/session.svelte.ts';
 	import type { MoveClass } from '#lib/review/index.ts';
 	import type { GameRecord } from '#lib/store/index.ts';
+	import { settings } from '#lib/store/settings.svelte.ts';
 	import { playerRating, type PlayerRating } from '#lib/store/rating.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -35,6 +39,22 @@
 	const you = untrack(() => session.humanColor);
 	const aborted = record.result?.termination === 'aborted';
 	const summarised = !aborted && record.moves.length >= MIN_PLIES;
+
+	const bot = untrack(() => session.bot);
+	const botColor = untrack(() => session.botColor);
+	/** The bot's reaction to the result, in its face and in its own words. */
+	const reaction = (() => {
+		const result = record.result;
+		if (!bot || !botColor || !result || aborted) return null;
+		const line =
+			result.winner === null
+				? bot.lines.draw
+				: result.winner === botColor
+					? bot.lines.win
+					: bot.lines.lose;
+		const { mood } = nextMood(null, { botColor, result, score: null, yourMove: null, check: null });
+		return { face: playerFace(record[botColor], settings.current.face)!, mood, line };
+	})();
 
 	const analysis = new ReviewSession();
 	let open = $state(false);
@@ -73,13 +93,12 @@
 
 	function side(color: Color) {
 		const p = record[color];
-		if (p.kind === 'bot')
-			return { name: p.name, hue: session.bot?.hue, bot: p.rating, rating: p.rating };
+		const face = playerFace(p, settings.current.face);
+		if (p.kind === 'bot') return { name: p.name, face, rating: p.rating };
 		const after = you === color ? ratings?.after : undefined;
 		return {
 			name: p.name,
-			hue: undefined,
-			bot: undefined,
+			face,
 			rating: after && after.games > 0 ? Math.round(after.rating) : null
 		};
 	}
@@ -100,10 +119,19 @@
 			<IconButton icon="close" label="Close" onclick={() => (open = false)} />
 		</div>
 		<div class="body">
-			<header>
-				<h2 id="result-title">{headline}</h2>
-				{#if how}<p class="how">{how}</p>{/if}
+			<header class:reacting={reaction}>
+				{#if reaction}<Face spec={reaction.face} mood={reaction.mood} size={72} />{/if}
+				<div class="title">
+					<h2 id="result-title">{headline}</h2>
+					{#if how}<p class="how">{how}</p>{/if}
+				</div>
 			</header>
+			{#if reaction}
+				<p class="said">
+					<span class="visually-hidden">{bot?.name} says:</span>
+					{reaction.line}
+				</p>
+			{/if}
 
 			<table class="sheet" aria-busy={summarised && analysing}>
 				<thead>
@@ -112,7 +140,7 @@
 							{@const p = side(color)}
 							{#if i === 1}<td class="vs" aria-hidden="true">vs</td>{/if}
 							<th scope="col" class="player">
-								<Avatar name={p.name} hue={p.hue} rating={p.bot} size={48} />
+								<Avatar name={p.name} face={p.face} size={48} />
 								<span class="name">{p.name}</span>
 								<span class="rating tabular">
 									{p.rating ?? ''}
@@ -256,6 +284,41 @@
 		padding-inline: var(--space-8);
 	}
 
+	header.reacting {
+		display: flex;
+		align-items: center;
+		gap: var(--space-4);
+		padding-inline: 0 var(--space-8);
+		text-align: left;
+	}
+
+	.said {
+		position: relative;
+		width: fit-content;
+		max-width: 100%;
+		margin-top: var(--space-3);
+		padding: var(--space-2) var(--space-3);
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-lg);
+		background: var(--surface-2);
+		font-weight: 600;
+	}
+
+	/* The tail points up at the face. */
+	.said::before {
+		content: '';
+		position: absolute;
+		top: -6px;
+		left: 1.75rem;
+		width: 0.625rem;
+		height: 0.625rem;
+		background: var(--surface-2);
+		border: 1px solid var(--border-strong);
+		border-right: 0;
+		border-bottom: 0;
+		rotate: 45deg;
+	}
+
 	h2 {
 		font-size: var(--text-2xl);
 		font-weight: 750;
@@ -286,7 +349,7 @@
 		font-weight: 400;
 	}
 
-	.player :global(.avatar) {
+	.player :global(:is(.avatar, .face)) {
 		margin-inline: auto;
 	}
 

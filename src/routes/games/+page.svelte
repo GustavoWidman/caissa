@@ -57,7 +57,7 @@
 					<tr>
 						<td>
 							<span class="opponent">
-								<Avatar name={row.opponent.name} hue={row.hue} rating={row.rating} size={28} />
+								<Avatar name={row.opponent.name} face={row.face} size={28} />
 								<span class="name">{row.opponent.name}</span>
 								{#if row.rating !== undefined}
 									<span class="rating tabular">{row.rating}</span>

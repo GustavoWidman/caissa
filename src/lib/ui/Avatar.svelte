@@ -1,51 +1,27 @@
 <script lang="ts">
-	import { pieceUrl } from '#lib/board/themes.ts';
-	import type { Role } from '#lib/chess/types.ts';
+	import Face from '#lib/faces/Face.svelte';
+	import type { FaceSpec, Mood } from '#lib/faces/render.ts';
 
 	interface Props {
 		name: string;
-		/** An OKLCH hue: draws a bot's tile in that hue. Without it, a neutral tile for a person. */
-		hue?: number;
-		/** A bot's rating, which picks the piece on its tile. Without it the tile shows the initial. */
-		rating?: number;
+		/** A bot's or the player's face. Without it, a neutral tile with the initial. */
+		face?: FaceSpec | null;
+		mood?: Mood;
 		size?: number;
 	}
 
-	let { name, hue, rating, size = 40 }: Props = $props();
-
-	const TIERS: readonly [below: number, role: Role][] = [
-		[800, 'pawn'],
-		[1400, 'knight'],
-		[1800, 'bishop'],
-		[2200, 'rook'],
-		[2800, 'queen']
-	];
+	let { name, face, mood = 'neutral', size = 40 }: Props = $props();
 
 	const initial = $derived(name.trim().charAt(0).toUpperCase() || '?');
-	const piece = $derived.by((): Role | null => {
-		if (hue === undefined || rating === undefined) return null;
-		return TIERS.find(([below]) => rating < below)?.[1] ?? 'king';
-	});
 </script>
 
-<span
-	class="avatar"
-	class:bot={hue !== undefined}
-	style:--size="{size}px"
-	style:--hue={hue}
-	role="img"
-	aria-label={name}
->
-	{#if piece}
-		<span
-			class="piece"
-			style:--mask="url({pieceUrl('cburnett', 'white', piece)})"
-			aria-hidden="true"
-		></span>
-	{:else}
+{#if face}
+	<Face spec={face} {mood} {size} label={name} />
+{:else}
+	<span class="avatar" style:--size="{size}px" role="img" aria-label={name}>
 		<span aria-hidden="true">{initial}</span>
-	{/if}
-</span>
+	</span>
+{/if}
 
 <style>
 	.avatar {
@@ -61,18 +37,5 @@
 		font-weight: 600;
 		line-height: 1;
 		user-select: none;
-	}
-
-	.bot {
-		background: oklch(0.52 0.07 var(--hue));
-		color: var(--on-primary);
-	}
-
-	.piece {
-		width: 74%;
-		height: 74%;
-		background: var(--on-primary);
-		mask: var(--mask) center / contain no-repeat;
-		-webkit-mask: var(--mask) center / contain no-repeat;
 	}
 </style>
