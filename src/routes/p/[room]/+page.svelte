@@ -23,6 +23,7 @@
 	import Page from '#lib/ui/Page.svelte';
 	import Game from '../../play/[id]/Game.svelte';
 	import { getStore } from '../../store.ts';
+	import { lockRoom, releaseRoom } from '../locks.ts';
 	import { dressFriend, friendName } from '../lobby.ts';
 	import { rememberTerms, takeHandedRoom } from '../rooms.ts';
 	import Lobby from './Lobby.svelte';
@@ -31,6 +32,8 @@
 	let match = $state<OnlineMatch | null>(null);
 	let room = $state<RoomRecord | null>(null);
 	let missing = $state(false);
+	/** Another tab or window of this browser has the room open. */
+	let elsewhere = $state(false);
 	let rating = $state<number | null>(null);
 
 	const friendFace = $derived(faceFrom(match?.lobby.peer?.face));
@@ -43,12 +46,21 @@
 		const name = page.params.room ?? '';
 		let gone = false;
 		let opened: OnlineMatch | undefined;
+		const waiting = new AbortController();
 		missing = false;
+		elsewhere = false;
 		void (async () => {
 			// The key rides in the fragment, which no server sees. It leaves the address bar at
 			// once, and stays only in this device's store of rooms.
 			const fromLink = parseInvite(location.href);
 			if (location.hash) untrack(() => replaceState(location.pathname, page.state));
+			// One tab plays a room; this one waits for any other to let it go.
+			if (!(await lockRoom(name))) {
+				elsewhere = true;
+				if (!(await lockRoom(name, waiting.signal))) return;
+				elsewhere = false;
+			}
+			if (gone) return releaseRoom(name);
 			const store = await getStore();
 			let saved =
 				(await store?.rooms.get(name).catch(() => undefined)) ?? takeHandedRoom(name) ?? null;
@@ -117,7 +129,9 @@
 		})();
 		return () => {
 			gone = true;
+			waiting.abort();
 			opened?.close();
+			releaseRoom(name);
 			match = null;
 		};
 	});
@@ -165,6 +179,14 @@
 			<Lobby {match} {link} {you} friendFace={friendSpec} onopening={(t) => keepTerms(t)} />
 		</Page>
 	</div>
+{:else if elsewhere}
+	<div class="under-nav">
+		<Page title="Play a friend">
+			<p class="elsewhere">
+				This game is open in another tab or window. Close it there to play here.
+			</p>
+		</Page>
+	</div>
 {:else if missing}
 	<div class="under-nav">
 		<Page title="Play a friend">
@@ -181,6 +203,10 @@
 		.under-nav {
 			padding-top: var(--navbar-height);
 		}
+	}
+
+	.elsewhere {
+		color: var(--text-muted);
 	}
 
 	.missing {

@@ -112,7 +112,9 @@ bytes. the relay token is hkdf of the key with the info `relay token`, and the r
 server, so the relay only ever learns the room, and a room doesn't give the token back. the page
 that opens the link takes the key out of the address bar at once and keeps it with the room in
 indexeddb, beside the games, along with whatever the match needs to pick up after a reload. an
-export leaves rooms out, keys and all.
+export leaves rooms out, keys and all. a room plays in one tab at a time: the tab showing it holds
+the room's web lock, and another tab or window opened on it says so and waits until the first
+lets go, rather than play the same side twice.
 
 both browsers open a websocket to `/relay/<room>` and ask for two subprotocols, `caissa.v1` and
 `t.<token>`. the token rides in the `Sec-WebSocket-Protocol` header rather than the url, so it

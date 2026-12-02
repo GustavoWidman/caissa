@@ -114,3 +114,16 @@ test('two friends agree on terms, play, reload and agree a draw', async ({ brows
 	await ana.goto('/games');
 	await expect(ana.getByText('Bo').filter({ visible: true }).first()).toBeVisible();
 });
+
+test('a room open in a second tab waits there until the first lets it go', async ({ browser }) => {
+	const ana = await person(browser, 'Ana');
+	await ana.goto('/friend');
+	await expect(ana).toHaveURL(/\/p\/[\w-]+$/);
+	await expect(ana.getByText('Send your friend the link below.')).toBeVisible();
+	const second = await ana.context().newPage();
+	await second.goto(new URL(ana.url()).pathname);
+	await expect(second.getByText('This game is open in another tab or window.')).toBeVisible();
+	await expect(second.getByText('Send your friend the link below.')).toHaveCount(0);
+	await ana.close();
+	await expect(second.getByText('Send your friend the link below.')).toBeVisible();
+});
