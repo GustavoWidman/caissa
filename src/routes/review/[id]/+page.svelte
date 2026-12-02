@@ -30,6 +30,7 @@
 	import EvalBar from '#lib/ui/EvalBar.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import MoveList from '#lib/ui/MoveList.svelte';
+	import NavBar from '#lib/ui/NavBar.svelte';
 	import OpeningName from '#lib/ui/OpeningName.svelte';
 	import PlayerBar from '#lib/ui/PlayerBar.svelte';
 	import { MOVE_CLASSES, annotationShape } from '#lib/ui/classes.ts';
@@ -305,6 +306,14 @@
 
 <svelte:head><title>Game review · caissa</title></svelte:head>
 
+<NavBar title="Game review" parent={resolve('/games')}>
+	{#snippet actions()}
+		{#if mode === 'moves'}
+			<Button size="sm" variant="ghost" onclick={() => (mode = 'summary')}>Summary</Button>
+		{/if}
+	{/snippet}
+</NavBar>
+
 {#if phase.kind === 'missing'}
 	<p class="message">
 		This game is not on this device.
@@ -467,9 +476,6 @@
 						{copied ? 'Copied' : 'Copy PGN'}
 					</Button>
 					<IconButton icon="download" label="Download PGN" onclick={() => downloadPgn(game!)} />
-					<span class="phone-only">
-						<Button size="sm" variant="ghost" onclick={() => (mode = 'summary')}>Summary</Button>
-					</span>
 				</div>
 			{/if}
 		</aside>
@@ -564,15 +570,24 @@
 		gap: var(--space-1);
 	}
 
-	.phone-only {
-		display: none;
-	}
-
 	@media (max-width: 759px) {
+		.message,
+		.review {
+			padding-top: calc(var(--space-2) + var(--status-bar) + var(--navbar-height));
+		}
+
+		header h1 {
+			display: none;
+		}
+
+		.summary-mode header:not(:has(.status)) {
+			display: none;
+		}
+
 		.footer {
 			position: sticky;
-			bottom: calc(var(--tabbar-height) + var(--safe-bottom));
-			padding: var(--space-2) 0;
+			bottom: 0;
+			padding: var(--space-2) 0 calc(var(--space-2) + var(--safe-bottom));
 			background: var(--surface);
 		}
 
@@ -584,10 +599,6 @@
 
 		.review:not(.summary-mode) header {
 			display: none;
-		}
-
-		.phone-only {
-			display: contents;
 		}
 
 		.eval {

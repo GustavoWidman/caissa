@@ -174,7 +174,8 @@
 				timeControl: record.timeControl,
 				assists: $state.snapshot(session.active),
 				playerName: settings.current.playerName
-			})
+			}),
+			{ replace: true }
 		);
 	}
 
@@ -438,17 +439,22 @@
 			</aside>
 		</div>
 	{:else}
-		<div class="game phone" class:with-eval={session.active.evalBar}>
-			{@render bar(other(orientation), 'top')}
-			{@render boardRow()}
-			{@render bar(orientation, 'bottom')}
+		<div
+			class="game phone"
+			class:with-eval={session.active.evalBar}
+			class:coached={session.active.coach || session.active.hints}
+		>
+			<div class="strip">
+				<OpeningName fens={shownLine} />
+				<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
+			</div>
+			<div class="gap"></div>
+			<div class="board-block">
+				{@render bar(other(orientation), 'top')}
+				{@render boardRow()}
+				{@render bar(orientation, 'bottom')}
+			</div>
 			<div class="coach-area">{@render coach(false)}</div>
-			{#if phase.kind !== 'coach'}
-				<div class="strip">
-					<OpeningName fens={shownLine} />
-					<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
-				</div>
-			{/if}
 			{#if over}
 				<div class="phone-end">
 					<p class="result-line"><strong>{resultTitle}</strong> {TERMINATION[over.termination]}</p>
@@ -761,19 +767,50 @@
 
 	.phone {
 		--eval-row: 0px;
+		--strip: 4.25rem;
+		--controls: 3.75rem;
+		--coach: 0px;
 		--size: min(
 			100cqw,
-			var(--app-height) - var(--tabbar-height) - var(--safe-bottom) - var(--status-bar) - 2 *
-				var(--bar) - var(--eval-row) - 8rem
+			var(--app-height) - var(--status-bar) - var(--navbar-height) - var(--safe-bottom) -
+				var(--strip) - 2 * var(--bar) - var(--eval-row) - var(--controls) - var(--coach)
 		);
 		display: flex;
 		flex-direction: column;
-		min-height: calc(var(--app-height) - var(--tabbar-height) - var(--safe-bottom));
-		padding-top: var(--status-bar);
+		min-height: var(--app-height);
+		padding: calc(var(--status-bar) + var(--navbar-height)) 0 var(--safe-bottom);
 	}
 
 	.phone.with-eval {
 		--eval-row: calc(18px + var(--space-2));
+	}
+
+	/* Room for a coach note under the board, kept free so a note never moves the board. */
+	.phone.coached {
+		--coach: 6.5rem;
+	}
+
+	.phone > .strip {
+		border-top: 0;
+	}
+
+	/* The gap above the board and the coach area below it share the height left over. */
+	.gap {
+		flex: 1 1 0;
+	}
+
+	.board-block {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.phone > .coach-area {
+		flex: 1 0 0;
+	}
+
+	.coached > .coach-area {
+		min-height: var(--coach);
+		overflow-y: auto;
 	}
 
 	.phone .bar {
@@ -796,7 +833,6 @@
 	}
 
 	.phone .coach-area {
-		flex: 1 0 auto;
 		padding: var(--space-3);
 	}
 
