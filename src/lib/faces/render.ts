@@ -206,8 +206,8 @@ const ANATOMY: Readonly<Record<FacePiece, Anatomy>> = {
 			'<path d="M32 28C40 24 60 24 68 28L64 44H36z"/><rect x="34" y="44" width="32" height="5" rx="2"/>' +
 			'<path d="M35 49h30l3 27H32z"/><rect x="26" y="76" width="48" height="11" rx="4"/>',
 		marks: '',
-		crop: [20, 9, 60, 60],
-		tight: [24, 10, 52, 52],
+		crop: [17, 9, 66, 66],
+		tight: [21, 10, 58, 58],
 		front: {
 			cx: 50,
 			cy: 56.5,
