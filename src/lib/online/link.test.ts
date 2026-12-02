@@ -212,6 +212,19 @@ describe('link under faults', () => {
 		expect(end).toBe(relay.guest);
 	});
 
+	it('opens a direct path again with a peer that reloaded', async () => {
+		const { invite, relay, direct, host, guest } = await setup({ seed: 9, direct: true });
+		await until(() => host.link.state === 'direct' && guest.link.state === 'direct');
+		guest.link.close();
+		relay.replace('guest');
+		const fresh = await side(invite, 'guest', relay, direct);
+		relay.reconnect('guest');
+		await until(() => host.link.state === 'direct' && fresh.link.state === 'direct', 2000);
+		fresh.link.send('direct again');
+		await until(() => host.got.length === 1);
+		expect(host.got).toEqual(['direct again']);
+	});
+
 	it('takes a reloaded peer whatever order the two runs’ ids fall in', async () => {
 		const invite = newInvite();
 		const relay = new MemoryRelay(mulberry32(11));
