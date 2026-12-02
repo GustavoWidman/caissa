@@ -1,10 +1,4 @@
-<script lang="ts">
-	import { onMount } from 'svelte';
-	import { MOVE_CLASSES, badgeOnBoard, badgeSvg } from '#lib/ui/classes.ts';
-	import type { FlourishProps } from './index.ts';
-
-	let { square, orientation, delayMs, ondone }: FlourishProps = $props();
-
+<script lang="ts" module>
 	/** The flash over the board, which starts with the badge's pop. */
 	const FLASH_MS = 220;
 	/** The badge grows in the middle of the board, */
@@ -15,7 +9,16 @@
 	const FLY_MS = 380;
 	/** and bounces once where it lands, the way the board's badge pops in. */
 	const LAND_MS = 120;
-	const TOTAL_MS = POP_MS + HOLD_MS + FLY_MS + LAND_MS;
+	/** From the flash to the badge settling on its square. */
+	export const DURATION_MS = POP_MS + HOLD_MS + FLY_MS + LAND_MS;
+</script>
+
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { MOVE_CLASSES, badgeOnBoard, badgeSvg } from '#lib/ui/classes.ts';
+	import type { FlourishProps } from './index.ts';
+
+	let { square, orientation, delayMs, ondone }: FlourishProps = $props();
 
 	/** The badge's width at its largest, in squares. */
 	const BIG = 2.1;
@@ -28,7 +31,7 @@
 	let badge: HTMLElement;
 
 	const easeInOut = (t: number) => (t < 0.5 ? 2 * t ** 2 : 1 - (-2 * t + 2) ** 2 / 2);
-	const at = (ms: number) => ms / TOTAL_MS;
+	const at = (ms: number) => ms / DURATION_MS;
 
 	/** A transform for the badge, its centre `x` and `y` squares off the board's centre. */
 	const place = (x: number, y: number, scale: number, turn = 0) =>
@@ -69,7 +72,7 @@
 		frames.at(-1)!.easing = 'ease-out';
 		frames.push(
 			{
-				offset: at(TOTAL_MS - LAND_MS * 0.55),
+				offset: at(DURATION_MS - LAND_MS * 0.55),
 				transform: place(dx, dy, small * 1.2),
 				easing: 'ease-in-out'
 			},
@@ -85,7 +88,7 @@
 				delay: delayMs,
 				easing: 'ease-out'
 			}),
-			badge.animate(badgeFrames(), { duration: TOTAL_MS, delay: delayMs, fill: 'forwards' })
+			badge.animate(badgeFrames(), { duration: DURATION_MS, delay: delayMs, fill: 'forwards' })
 		];
 		// A cancelled flourish rejects here, and whatever cancelled it has already moved on.
 		Promise.all(animations.map((a) => a.finished)).then(ondone, () => {});

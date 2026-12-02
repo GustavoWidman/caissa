@@ -1,14 +1,3 @@
-<script lang="ts" module>
-	import type { Settings } from '#lib/store/index.ts';
-
-	export const ANIMATION_MS: Readonly<Record<Settings['animation'], number>> = {
-		off: 0,
-		fast: 120,
-		normal: 220,
-		slow: 380
-	};
-</script>
-
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -28,6 +17,7 @@
 	import Promotion from './Promotion.svelte';
 	import Flourishes from './flourishes/Flourishes.svelte';
 	import { arrowPath } from './arrows.ts';
+	import { ANIMATION_MS } from './motion.ts';
 	import { draws, relayPress } from './drawing.ts';
 	import { premoveDests, virtualPlacement } from './premoves.ts';
 	import {

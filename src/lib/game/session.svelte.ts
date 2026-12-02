@@ -1,5 +1,6 @@
 import { tick } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
+import type { FlourishTiming } from '#lib/board/flourishes/index.ts';
 import { enqueue, takeTurn, type Premoves } from '#lib/board/premoves.ts';
 import { botById, chooseMove, type Bot } from '#lib/bots/index.ts';
 import type { OpeningBook } from '#lib/chess/openings.ts';
@@ -15,6 +16,10 @@ import { transition, type GameEvent, type Phase } from './phase.ts';
 export const ANALYSIS_DEPTH = 12;
 /** The longest the bot's move waits for the coach's verdict on the move before it. */
 export const COACH_HOLD_MS = 1500;
+/** The bot's reply waits for a flourish only while its clock keeps at least this much. */
+export const FLOURISH_RESERVE_MS = 10_000;
+/** Room for the board to start a flourish a little after the session reckons it does. */
+const FLOURISH_SLACK_MS = 50;
 /** A bot takes a draw only after this many plies, in a position within this many centipawns. */
 export const DRAW_MIN_PLIES = 40;
 export const DRAW_LEVEL_CP = 50;
@@ -89,6 +94,11 @@ export interface SessionDeps {
 	readonly live: LiveStore;
 	/** Present in a game against a remote player. */
 	readonly remote?: RemoteHooks;
+	/**
+	 * When the board's flourish for a move of this class runs, or null when none plays. The
+	 * bot's reply waits for one on the player's move. Without it, nothing waits.
+	 */
+	readonly flourish?: (moveClass: MoveClass) => FlourishTiming | null;
 }
 
 /** A coach message that does not stop the game. */
@@ -106,6 +116,16 @@ export interface Hint {
 }
 
 const other = (color: Color): Color => (color === 'white' ? 'black' : 'white');
+
+/**
+ * How long the bot's reply waits at `now` for a flourish that ends at `endsAt`: until it ends,
+ * but never into the last `FLOURISH_RESERVE_MS` of the bot's clock. `clockMs` is the bot's time
+ * left, null in an untimed game.
+ */
+export function flourishHoldMs(endsAt: number, now: number, clockMs: number | null): number {
+	const room = clockMs === null ? Infinity : clockMs - FLOURISH_RESERVE_MS;
+	return Math.max(0, Math.min(endsAt - now, room));
+}
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 	return new Promise((resolve) => {
@@ -159,6 +179,10 @@ export class GameSession {
 	#disposed = false;
 	readonly #urgent = new Set<Fen>();
 	readonly #coached = new Set<number>();
+	/** When the last move was played, which the board's piece slide runs from. */
+	#movedAt = -Infinity;
+	/** The player's move the board is celebrating, and when its flourish ends. */
+	#flourish: { readonly index: number; readonly endsAt: number } | null = null;
 	#waiters: { test: () => boolean; resolve: () => void }[] = [];
 
 	constructor(record: GameRecord, deps: SessionDeps) {
@@ -397,6 +421,8 @@ export class GameSession {
 			updatedAt: Date.now()
 		};
 		this.turn = { startedAt: Date.now(), stoppedAt: null };
+		this.#movedAt = Date.now();
+		this.#flourish = null;
 		this.hint = null;
 		this.viewing = null;
 		this.#deps.sound(soundForMove(fenBefore, uci));
@@ -438,19 +464,50 @@ export class GameSession {
 			}
 			await sleep(started + delayMs - Date.now(), signal);
 			if (signal.aborted) return;
+			// The board celebrating the player's move holds the reply, on the bot's clock.
+			await sleep(this.#flourishHold(humanIndex), signal);
+			if (signal.aborted) return;
 			this.#held = uci;
 			this.#stopClock();
-			if (this.#coachWatching(humanIndex))
+			if (this.#coachWatching(humanIndex)) {
 				await Promise.race([
 					this.#until(() => this.judgements.has(humanIndex)),
 					sleep(COACH_HOLD_MS, signal)
 				]);
+				// A verdict in time for the reply can start a flourish, waited for the same way.
+				const hold = this.phase.kind === 'bot' ? this.#flourishHold(humanIndex) : 0;
+				if (hold > 0 && !signal.aborted) {
+					this.#resumeClock();
+					await sleep(hold, signal);
+				}
+			}
 			if (signal.aborted) return;
 			if (this.phase.kind === 'bot') this.#playHeld();
 			else this.#commit();
 		} finally {
 			if (this.#botRun === run) this.#botRun = undefined;
 		}
+	}
+
+	/** How long the bot's reply waits for the board's flourish on the move at `index`. */
+	#flourishHold(index: number): number {
+		const flourish = this.#flourish;
+		if (flourish?.index !== index) return 0;
+		return flourishHoldMs(flourish.endsAt, Date.now(), this.clockMs(this.botColor!));
+	}
+
+	/**
+	 * Notes when the board's flourish for a move just judged ends, when it plays: the player's
+	 * latest move, on show, with move badges on, before the bot has replied.
+	 */
+	#celebrate(index: number, moveClass: MoveClass) {
+		const latest = index === this.record.moves.length - 1;
+		if (!latest || !this.vsBot || this.moverAt(index) !== this.humanColor) return;
+		if (this.phase.kind !== 'bot' || !this.isLive || !this.active.annotations) return;
+		const timing = this.#deps.flourish?.(moveClass);
+		if (!timing) return;
+		const startsAt = Math.max(Date.now(), this.#movedAt + timing.slideMs);
+		this.#flourish = { index, endsAt: startsAt + timing.durationMs + FLOURISH_SLACK_MS };
 	}
 
 	#playHeld() {
@@ -487,6 +544,7 @@ export class GameSession {
 		for (const index of [...this.judgements.keys()])
 			if (index >= keep) this.judgements.delete(index);
 		for (const index of this.#coached) if (index >= keep) this.#coached.delete(index);
+		this.#flourish = null;
 		this.turn = { startedAt: Date.now() - spent, stoppedAt: null };
 		this.viewing = null;
 		this.coachNote = null;
@@ -881,6 +939,7 @@ export class GameSession {
 				previous: moves[i - 1]
 			});
 			this.judgements.set(i, judgement);
+			this.#celebrate(i, judgement.class);
 			this.#react(i, judgement);
 		}
 		this.#notify();

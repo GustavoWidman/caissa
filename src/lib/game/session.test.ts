@@ -19,7 +19,9 @@ import { DEFAULT_ASSISTS } from '#lib/store/defaults.ts';
 import type { Assists, GameId, GameRecord, TimeControl } from '#lib/store/index.ts';
 import {
 	ANALYSIS_DEPTH,
+	FLOURISH_RESERVE_MS,
 	GameSession,
+	flourishHoldMs,
 	type LiveState,
 	type GameCopy,
 	type PlayedMove,
@@ -768,5 +770,146 @@ describe('a game against a remote player', () => {
 		expect(session.phase.kind).toBe('human');
 		expect(session.record.result).toBeNull();
 		expect(session.move('g1f3' as Uci)).toBe(true);
+	});
+});
+
+describe('flourishHoldMs', () => {
+	it('waits until the flourish ends', () => {
+		expect(flourishHoldMs(1_800, 1_000, null)).toBe(800);
+		expect(flourishHoldMs(1_800, 1_000, 60_000)).toBe(800);
+	});
+
+	it('never waits for one that has ended', () => {
+		expect(flourishHoldMs(1_000, 1_200, null)).toBe(0);
+	});
+
+	it('keeps the bot clear of its last seconds', () => {
+		expect(flourishHoldMs(1_800, 1_000, FLOURISH_RESERVE_MS + 300)).toBe(300);
+		expect(flourishHoldMs(1_800, 1_000, FLOURISH_RESERVE_MS - 1)).toBe(0);
+	});
+});
+
+describe('a flourish on your brilliant move', () => {
+	/** Before Qg8+, a queen sacrifice into smothered mate that the bot must take. */
+	const SMOTHER = parseFenText('5r1k/6pp/7N/3Q4/8/8/1qr2PPP/6K1 w - - 0 1')!;
+	/** The same, two moves earlier, so that a clock runs by the sacrifice. */
+	const EARLIER = parseFenText('5r1k/6pp/7N/3Q4/8/8/1qr2PPP/7K w - - 0 1')!;
+	const OPENING = ['h1g1', 'c2c3'] as Uci[];
+	const SAC = 'd5g8' as Uci;
+	const scores = new Map(
+		[SMOTHER, OPENING.reduce((fen, uci) => play(fen, uci), EARLIER)].map(
+			(fen) => [epdOf(play(fen, SAC)), 400] as const
+		)
+	);
+	const TIMING = { slideMs: 220, durationMs: 760 };
+	const ENDS = TIMING.slideMs + TIMING.durationMs;
+
+	/** An engine that takes `ms` over every search. */
+	function delayed(ms: number): Engine {
+		const engine = fakeEngine(scores);
+		return {
+			...engine,
+			search: async (request, options) => {
+				await new Promise((resolve) => setTimeout(resolve, ms));
+				return engine.search(request, options);
+			}
+		};
+	}
+
+	function celebrating(timing: typeof TIMING | null = TIMING, searchMs = 0): Harness {
+		const h = harness(scores);
+		const deps: SessionDeps = {
+			...h.deps,
+			flourish: (cls) => (cls === 'brilliant' ? timing : null),
+			...(searchMs ? { startEngine: async () => delayed(searchMs) } : {})
+		};
+		return { ...h, deps };
+	}
+
+	const badges = (overrides: Partial<GameRecord> = {}) =>
+		record({ startFen: SMOTHER, assists: { ...OFF, annotations: true }, ...overrides });
+
+	/** The game two moves in, Black's clock at `black`. */
+	const timed = (black: number, overrides: Partial<GameRecord> = {}) =>
+		badges({
+			startFen: EARLIER,
+			moves: OPENING,
+			clocks: [60_000, black],
+			timeControl: { initialMs: 60_000, incrementMs: 0 },
+			...overrides
+		});
+
+	it("holds the bot's reply until the flourish ends", async () => {
+		const session = open(badges(), celebrating());
+		session.move(SAC);
+		await vi.advanceTimersByTimeAsync(10);
+		expect(session.judgements.get(0)?.class).toBe('brilliant');
+		await vi.advanceTimersByTimeAsync(ENDS - 100);
+		expect(session.record.moves).toEqual([SAC]);
+		await vi.advanceTimersByTimeAsync(200);
+		expect(session.record.moves).toEqual([SAC, 'f8g8']);
+	});
+
+	it('replies at its own pace when no flourish plays', async () => {
+		for (const [game, h] of [
+			[badges(), celebrating(null)],
+			[badges({ assists: OFF }), celebrating()],
+			[badges(), harness(scores)]
+		] as const) {
+			const session = open(game, h);
+			session.move(SAC);
+			await vi.advanceTimersByTimeAsync(600);
+			expect(session.record.moves).toEqual([SAC, 'f8g8']);
+		}
+	});
+
+	it("spends the hold on the bot's clock", async () => {
+		const session = open(timed(60_000), celebrating());
+		await vi.advanceTimersByTimeAsync(10);
+		session.move(SAC);
+		await vi.advanceTimersByTimeAsync(ENDS + 200);
+		expect(session.record.moves).toHaveLength(4);
+		expect(session.record.clocks[3]).toBeLessThanOrEqual(60_000 - ENDS);
+	});
+
+	it('never holds the bot into its last seconds', async () => {
+		const session = open(timed(FLOURISH_RESERVE_MS + 300), celebrating());
+		await vi.advanceTimersByTimeAsync(10);
+		session.move(SAC);
+		await vi.advanceTimersByTimeAsync(10);
+		expect(session.judgements.get(2)?.class).toBe('brilliant');
+		await vi.advanceTimersByTimeAsync(500);
+		expect(session.record.moves).toHaveLength(4);
+		expect(session.record.clocks[3]).toBeGreaterThanOrEqual(FLOURISH_RESERVE_MS);
+		expect(session.phase.kind).not.toBe('over');
+	});
+
+	it('does not hold for a verdict that comes after the reply', async () => {
+		const session = open(badges(), celebrating(TIMING, 1_000));
+		session.move(SAC);
+		await vi.advanceTimersByTimeAsync(600);
+		expect(session.record.moves).toEqual([SAC, 'f8g8']);
+		await vi.advanceTimersByTimeAsync(3_000);
+		expect(session.judgements.get(0)?.class).toBe('brilliant');
+	});
+
+	it("holds for a verdict the coach waits for, on the bot's clock alone", async () => {
+		const assists = { ...OFF, annotations: true, coach: true };
+		const session = open(timed(60_000, { assists }), celebrating(TIMING, 600));
+		await vi.advanceTimersByTimeAsync(2_000);
+		session.move(SAC);
+		const moved = Date.now();
+		while (!session.judgements.has(2)) await vi.advanceTimersByTimeAsync(10);
+		const judged = Date.now();
+		expect(judged - moved).toBeGreaterThan(500);
+		expect(session.record.moves).toHaveLength(3);
+		await vi.advanceTimersByTimeAsync(TIMING.durationMs - 100);
+		expect(session.record.moves).toHaveLength(3);
+		await vi.advanceTimersByTimeAsync(200);
+		expect(session.record.moves).toHaveLength(4);
+		// The bot thinks and waits out the flourish on its clock; the coach's wait is free.
+		const spent = 60_000 - session.record.clocks[3]!;
+		expect(spent).toBeGreaterThanOrEqual(TIMING.durationMs);
+		expect(spent).toBeLessThan(judged - moved + TIMING.durationMs);
 	});
 });
