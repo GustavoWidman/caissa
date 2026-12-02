@@ -154,9 +154,7 @@ export function startRelay(options: RelayOptions): Relay {
 		hostname: o.hostname ?? '127.0.0.1',
 		fetch(request, server) {
 			const url = new URL(request.url);
-			if (url.pathname === '/relay/health') {
-				return Response.json({ status: 'ok', rooms: rooms.size, sockets });
-			}
+			if (url.pathname === '/relay/health') return Response.json({ status: 'ok' });
 			const match = ROOM.exec(url.pathname);
 			if (!match || request.method !== 'GET') return new Response('not found', { status: 404 });
 			if (!allowed(request.headers.get('origin')))

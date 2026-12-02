@@ -126,6 +126,10 @@
               DynamicUser = true;
               UMask = "0077";
 
+              # The relay listens on 127.0.0.1 and talks to nothing else.
+              IPAddressDeny = "any";
+              IPAddressAllow = "localhost";
+
               CapabilityBoundingSet = "";
               DevicePolicy = "closed";
               LockPersonality = true;

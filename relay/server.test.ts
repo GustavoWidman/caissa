@@ -95,11 +95,12 @@ const controlOf = (t: string) => (f: unknown) =>
 	!(f instanceof Uint8Array) && (f as { t?: string }).t === t;
 
 describe('relay', () => {
-	it('answers its health check', async () => {
+	it('answers its health check, and tells nothing about its rooms', async () => {
 		const r = relay();
+		await connect(r);
 		const res = await fetch(new URL('/relay/health', r.url));
 		expect(res.status).toBe(200);
-		expect(await res.json()).toEqual({ status: 'ok', rooms: 0, sockets: 0 });
+		expect(await res.json()).toEqual({ status: 'ok' });
 	});
 
 	it('pairs two sockets, tells each about the other, and forwards binary frames verbatim', async () => {
