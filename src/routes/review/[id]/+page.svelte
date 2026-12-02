@@ -93,8 +93,16 @@
 	const players = $derived(
 		game
 			? {
-					white: { name: game.white.name, hue: hueOf(game.white) },
-					black: { name: game.black.name, hue: hueOf(game.black) }
+					white: {
+						name: game.white.name,
+						hue: hueOf(game.white),
+						rating: ratingOf(game.white) ?? undefined
+					},
+					black: {
+						name: game.black.name,
+						hue: hueOf(game.black),
+						rating: ratingOf(game.black) ?? undefined
+					}
 				}
 			: null
 	);
