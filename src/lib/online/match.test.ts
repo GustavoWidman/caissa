@@ -453,6 +453,63 @@ describe('an online match against a modified app', () => {
 		await forge(black, { type: 'takebackAnswer', game: 0, ply: 3, to: 2, accept: true });
 		expect(white.match.session!.record.takebacks).toBe(1);
 	});
+
+	/** Plays the Ruy Lopez on from move 3, Black's moves forged as a modified app sends them. */
+	async function playOn(white: Player, black: Player) {
+		const line = RUY_LOPEZ.slice(3, 10);
+		for (const [i, uci] of line.entries()) {
+			const ply = 3 + i;
+			if (ply % 2 === 0) expect(white.match.move(uci as Uci)).toBe(true);
+			else
+				await forge(black, {
+					type: 'move',
+					game: 0,
+					ply,
+					uci: uci as Uci,
+					clockMs: null,
+					thinkMs: 0,
+					takebacks: 0
+				});
+		}
+		expect(white.match.session!.record.moves).toEqual(RUY_LOPEZ.slice(0, 10));
+	}
+
+	it('lets no copy take back to a request the other side has moved past', async () => {
+		const { white, black } = await opening({ aids: { host: aids('takebacks'), guest: NO_AIDS } });
+		await play(white, black, ['e2e4', 'e7e5', 'g1f3']);
+		white.match.requestTakeback();
+		white.match.cancelTakeback();
+		await playOn(white, black);
+		const sync = { type: 'sync', game: 0, clocks: [], result: null } as const;
+		await forge(black, { ...sync, moves: ['e2e4', 'e7e5'] as Uci[], takebacks: 1 });
+		await forge(black, { type: 'takebackAnswer', game: 0, ply: 3, to: 2, accept: true });
+		expect(white.match.session!.record).toMatchObject({
+			moves: RUY_LOPEZ.slice(0, 10),
+			takebacks: 0
+		});
+	});
+
+	it('lets no copy draw on an offer the other side has moved past', async () => {
+		const { white, black } = await opening({ aids: { host: aids('takebacks'), guest: NO_AIDS } });
+		await play(white, black, ['e2e4', 'e7e5']);
+		white.match.offerDraw();
+		expect(white.match.move('g1f3' as Uci)).toBe(true);
+		white.match.requestTakeback();
+		white.match.cancelTakeback();
+		await playOn(white, black);
+		await forge(black, {
+			type: 'sync',
+			game: 0,
+			moves: ['e2e4', 'e7e5'] as Uci[],
+			clocks: [],
+			takebacks: 1,
+			result: { winner: null, termination: 'agreement' }
+		});
+		await forge(black, { type: 'drawAnswer', game: 0, ply: 2, accept: true });
+		const { record } = white.match.session!;
+		expect(record.moves).toEqual(RUY_LOPEZ.slice(0, 10));
+		expect(record.result?.termination).not.toBe('agreement');
+	});
 });
 
 describe('an online match against a modified app making claims', () => {

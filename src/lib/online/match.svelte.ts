@@ -50,6 +50,23 @@ export interface Offers {
 const NO_OFFERS: Offers = { draw: null, takeback: null, rematch: null };
 
 /**
+ * Where an offer or a request was made: the takebacks agreed before it and the moves on the
+ * board. A takeback can bring the same number of moves back with other moves on the board, so
+ * the takebacks keep an old offer from matching the new position.
+ */
+export interface Spot {
+	readonly takebacks: number;
+	readonly ply: number;
+}
+
+/** A takeback request of this side's, from its spot back to `to` moves. */
+export interface Request extends Spot {
+	readonly to: number;
+}
+
+const keyOf = ({ takebacks, ply }: Spot) => `${takebacks}:${ply}`;
+
+/**
  * What a page keeps for a room, so that a reload picks the match up where it was. The lobby
  * carries this side's secret and its commitments, which must outlive the page once it has
  * said ready: the other side holds this side to them.
@@ -140,8 +157,10 @@ function compareCopies(a: GameCopy, b: GameCopy): number {
  * and messages into changes to the game, and checks every remote move with chessops through
  * the game session; anything impossible ends the game with an error.
  *
- * Offers stand until answered. An acceptance binds even when the side that offered has moved
- * since: that move is dropped, so both copies of the game end alike. The same holds for a
+ * Offers stand until answered, or until the other side's next move: the other side answers an
+ * offer before it moves, and the link keeps order, so an answer that comes later is no honest
+ * one. An acceptance binds even when the side that offered has moved since: that move is
+ * dropped, so both copies of the game end alike. The same holds for a
  * claim, a resignation or an abort that crosses a move. After any reconnect both sides send
  * their copy of the game, and the one further along (a result, then more agreed takebacks,
  * then more moves) wins, but only as far as the side behind agreed to it.
@@ -174,12 +193,15 @@ export class OnlineMatch {
 	#ticker: ReturnType<typeof setInterval>;
 	#awaySince: number | null = Date.now();
 	#closed = false;
-	/** Plies at which this side offered a draw in this game. An acceptance of any of them binds. */
-	#drawsOffered = new Set<number>();
-	/** Plies at which this side accepted the other side's draw offer. */
-	#drawsAccepted = new Set<number>();
-	/** This side's takeback requests in this game, from their ply to their target, cancelled ones too. */
-	#takebacksAsked = new Map<number, number>();
+	/**
+	 * Where this side offered a draw in this game, while an answer may still come. An acceptance
+	 * of any of them binds.
+	 */
+	#drawsOffered = new Map<string, Spot>();
+	/** Where this side accepted the other side's draw offer. */
+	#drawsAccepted = new Set<string>();
+	/** This side's takeback requests in this game that may still be answered, cancelled ones too. */
+	#takebacksAsked = new Map<string, Request>();
 
 	constructor(options: MatchOptions) {
 		this.#o = options;
@@ -237,6 +259,11 @@ export class OnlineMatch {
 		return this.session?.record.moves.length ?? 0;
 	}
 
+	/** Where the game stands now, for an offer made or answered here. */
+	get #spot(): Spot {
+		return { takebacks: this.session?.record.takebacks ?? 0, ply: this.#moves };
+	}
+
 	get #playing(): GameSession | null {
 		const s = this.session;
 		return s && s.phase.kind !== 'over' && !this.#closed ? s : null;
@@ -279,7 +306,7 @@ export class OnlineMatch {
 		this.color = color;
 		this.offers = NO_OFFERS;
 		this.error = null;
-		this.#drawsOffered = new Set();
+		this.#drawsOffered = new Map();
 		this.#drawsAccepted = new Set();
 		this.#takebacksAsked = new Map();
 		const session = new GameSession(game, {
@@ -364,6 +391,10 @@ export class OnlineMatch {
 				const result = s.receive(m.uci, m.clockMs);
 				if (result === 'turn') return this.#fail('the other side moved out of turn');
 				if (result === 'illegal') return this.#fail('the other side played an illegal move');
+				// The other side answers an offer before its next move, and the link keeps order,
+				// so whatever this side offered or asked at this ply or before has had its answer.
+				this.#drawsOffered.clear();
+				this.#takebacksAsked.clear();
 				const { draw, takeback } = this.offers;
 				this.offers = {
 					...this.offers,
@@ -398,14 +429,14 @@ export class OnlineMatch {
 				if (mine?.by === 'me' && mine.ply === m.ply)
 					this.offers = { ...this.offers, takeback: null };
 				// Only an answer to a request of this side's counts, and only for the moves it asked.
-				const to = this.#takebacksAsked.get(m.ply);
-				if (to !== m.to) return;
-				if (!m.accept) return void this.#takebacksAsked.delete(m.ply);
-				if (!this.#playing) return;
-				// An acceptance binds even if this side gave up waiting for it.
-				if (moves !== m.ply) return this.#sync();
-				this.#takebacksAsked.delete(m.ply);
-				s.takeBackTo(to);
+				const key = keyOf({ takebacks: s.record.takebacks, ply: m.ply });
+				const asked = this.#takebacksAsked.get(key);
+				if (asked?.to !== m.to) return;
+				this.#takebacksAsked.delete(key);
+				if (!m.accept || !this.#playing) return;
+				// An acceptance binds even if this side gave up waiting for it and moved: the request
+				// stands only until the other side moves, so every move since it is this side's own.
+				s.takeBackTo(asked.to);
 				return this.#tick();
 			}
 			case 'draw': {
@@ -413,7 +444,7 @@ export class OnlineMatch {
 				if (m.ply !== moves)
 					return this.#send({ type: 'drawAnswer', game: m.game, ply: m.ply, accept: false });
 				// Two offers that cross are an agreement.
-				if (this.offers.draw?.by === 'me' && this.offers.draw.ply === m.ply)
+				if (this.#drawsOffered.has(keyOf(this.#spot)))
 					return this.#settle(m.ply, { type: 'drawAgreed' });
 				this.offers = { ...this.offers, draw: { by: 'peer', ply: m.ply } };
 				return;
@@ -422,8 +453,10 @@ export class OnlineMatch {
 				const mine = this.offers.draw;
 				if (mine?.by === 'me' && mine.ply === m.ply) this.offers = { ...this.offers, draw: null };
 				// Only an answer to an offer of this side's counts.
-				if (!this.#drawsOffered.has(m.ply)) return;
-				if (!m.accept) return void this.#drawsOffered.delete(m.ply);
+				const key = keyOf({ takebacks: s.record.takebacks, ply: m.ply });
+				if (!this.#drawsOffered.has(key)) return;
+				this.#drawsOffered.delete(key);
+				if (!m.accept) return;
 				return this.#settle(m.ply, { type: 'drawAgreed' });
 			}
 			case 'resign':
@@ -479,7 +512,7 @@ export class OnlineMatch {
 	 * (the session checks it against the moves), a loss the other side owns up to, an abort before
 	 * the second move, or a draw this side offered or accepted at that ply.
 	 */
-	#agreedResult({ result, moves }: GameCopy): boolean {
+	#agreedResult({ result, moves, takebacks }: GameCopy): boolean {
 		const s = this.session!;
 		const me = this.color!;
 		switch (result!.termination) {
@@ -506,8 +539,10 @@ export class OnlineMatch {
 			}
 			case 'aborted':
 				return moves.length < 2;
-			case 'agreement':
-				return this.#drawsOffered.has(moves.length) || this.#drawsAccepted.has(moves.length);
+			case 'agreement': {
+				const key = keyOf({ takebacks, ply: moves.length });
+				return this.#drawsOffered.has(key) || this.#drawsAccepted.has(key);
+			}
 			case 'error':
 				return false;
 		}
@@ -519,7 +554,7 @@ export class OnlineMatch {
 	 * every move but this side's own that crossed its result. With one more, it answers one of
 	 * this side's takeback requests and keeps exactly the moves before it.
 	 */
-	#kept(theirs: GameCopy): { readonly moves: number; readonly request: number | null } | null {
+	#kept(theirs: GameCopy): { readonly moves: number; readonly request: string | null } | null {
 		const s = this.session!;
 		const mine = s.record;
 		if (theirs.takebacks === mine.takebacks) {
@@ -529,10 +564,11 @@ export class OnlineMatch {
 			return { moves: common, request: null };
 		}
 		if (theirs.takebacks !== mine.takebacks + 1) return null;
-		for (const [ply, to] of this.#takebacksAsked) {
+		for (const [key, { takebacks, to }] of this.#takebacksAsked) {
+			if (takebacks !== mine.takebacks) continue;
 			if (to > mine.moves.length || to > theirs.moves.length) continue;
 			if (mine.moves.slice(0, to).every((uci, i) => theirs.moves[i] === uci))
-				return { moves: to, request: ply };
+				return { moves: to, request: key };
 		}
 		return null;
 	}
@@ -614,10 +650,10 @@ export class OnlineMatch {
 			if (this.offers.draw?.by === 'peer') this.answerDraw(true);
 			return;
 		}
-		const ply = this.#moves;
-		this.offers = { ...this.offers, draw: { by: 'me', ply } };
-		this.#drawsOffered.add(ply);
-		this.#send({ type: 'draw', game: this.game, ply });
+		const spot = this.#spot;
+		this.offers = { ...this.offers, draw: { by: 'me', ply: spot.ply } };
+		this.#drawsOffered.set(keyOf(spot), spot);
+		this.#send({ type: 'draw', game: this.game, ply: spot.ply });
 	}
 
 	answerDraw(accept: boolean): void {
@@ -627,7 +663,7 @@ export class OnlineMatch {
 		this.offers = { ...this.offers, draw: null };
 		this.#send({ type: 'drawAnswer', game: this.game, ply: offer.ply, accept: agreed });
 		if (!agreed) return;
-		this.#drawsAccepted.add(offer.ply);
+		this.#drawsAccepted.add(keyOf(this.#spot));
 		this.#settle(offer.ply, { type: 'drawAgreed' });
 	}
 
@@ -640,10 +676,11 @@ export class OnlineMatch {
 	requestTakeback(): void {
 		const s = this.#playing;
 		if (!s || !this.canRequestTakeback) return;
-		const ply = this.#moves;
+		const spot = this.#spot;
+		const { ply } = spot;
 		const to = ply - s.takebackSize;
 		this.offers = { ...this.offers, takeback: { by: 'me', ply, to } };
-		this.#takebacksAsked.set(ply, to);
+		this.#takebacksAsked.set(keyOf(spot), { ...spot, to });
 		this.#send({ type: 'takeback', game: this.game, ply, to });
 	}
 
