@@ -26,6 +26,15 @@
           '';
         };
 
+        behindCloudflare = lib.mkEnableOption ''
+          serving the site through Cloudflare's proxy. upstreamer then trusts Cloudflare's
+          published ranges and takes the visitor's address from the `CF-Connecting-IP` header
+          that Cloudflare writes, so `{remote_host}`, and the relay's per-client cap with it,
+          is the visitor rather than a Cloudflare edge. A request that reaches the host
+          directly keeps its own address. This sets `services.upstreamer.trustedProxies`,
+          which applies to every virtual host on the machine
+        '';
+
         virtualHost = lib.mkOption {
           type = lib.types.str;
           example = "caissa.example.com";
@@ -58,12 +67,15 @@
               The port the relay listens on, on 127.0.0.1 only. Browsers reach it through the
               virtual host at `/relay/<room>`.
 
-              The relay caps the sockets each client address holds. It reads the address from
-              the `X-Real-IP` header that the virtual host's proxy step writes, overwriting any
-              the client sent, and trusts it only because nothing but that proxy can reach a
-              port on 127.0.0.1. Behind a CDN such as Cloudflare, set
-              `services.upstreamer.trustedProxies` so that upstreamer's `{remote_host}` is the
-              visitor rather than the CDN; otherwise every visitor shares one address.
+              The relay caps the sockets each client holds, an IPv6 client counted by its /64.
+              It reads the client's address from the `X-Real-IP` header that the virtual host's
+              proxy step writes from upstreamer's `{remote_host}`, overwriting any the client
+              sent, and trusts it only because nothing but that proxy can reach a port on
+              127.0.0.1. `{remote_host}` is the visitor only when upstreamer is reached directly
+              or trusts the proxy in front of it: behind Cloudflare, set
+              `services.caissa.behindCloudflare`, or `services.upstreamer.trustedProxies`
+              yourself for another CDN. Otherwise every visitor arrives from a handful of edge
+              addresses, and the cap counts them all as a few clients.
             '';
           };
 
@@ -181,6 +193,12 @@
           // lib.optionalAttrs (options ? services.upstreamer) {
             services.upstreamer = {
               enable = lib.mkDefault true;
+              trustedProxies = lib.mkIf cfg.behindCloudflare (
+                lib.mkDefault {
+                  from = [ "cloudflare" ];
+                  header = "CF-Connecting-IP";
+                }
+              );
               virtualHosts.${cfg.virtualHost} = {
                 headers = {
                   Server = null;
@@ -198,7 +216,8 @@
                     when.path = "/relay/*";
                     proxy = {
                       to = "http://127.0.0.1:${toString cfg.relay.port}";
-                      # Replaces whatever the client sent: the relay caps sockets per address.
+                      # Replaces whatever the client sent: the relay caps sockets per client.
+                      # {remote_host} is the visitor once upstreamer trusts the proxy in front.
                       headers.X-Real-IP = "{remote_host}";
                     };
                   }
