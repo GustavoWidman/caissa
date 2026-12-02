@@ -3,7 +3,7 @@ import { MediaQuery } from 'svelte/reactivity';
 import type { Fen, Uci } from '#lib/chess/types.ts';
 import { settings } from '#lib/store/settings.svelte.ts';
 import { ignored } from './guard.ts';
-import { shortcutFor, type Screen, type ShortcutId } from './registry.ts';
+import { shortcutFor, type Screen, type Shortcut, type ShortcutId } from './registry.ts';
 import { MOVE_CHAR, MOVE_START, readTyped, type Reading } from './typed.ts';
 
 export interface Action {
@@ -86,12 +86,20 @@ export const active = {
 export const runs = (action: Action | undefined): action is Action =>
 	action !== undefined && (action.when?.() ?? true);
 
+/** Whether a shortcut answers on this device. */
+export const reachable = (shortcut: Shortcut): boolean => shortcut.touch || keyboard.current;
+
 function dispatch(bindings: Bindings, event: KeyboardEvent) {
-	if (ignored(event) || !keyboard.current) return;
+	if (ignored(event)) return;
 	const typing = settings.current.typeMoves;
-	if (typing && bindings.typing?.key(event)) return event.preventDefault();
+	if (typing && keyboard.current && bindings.typing?.key(event)) return event.preventDefault();
 	const { actions } = bindings;
-	const hit = shortcutFor(event, bindings.screen(), typing, (id) => runs(actions[id]));
+	const hit = shortcutFor(
+		event,
+		bindings.screen(),
+		typing,
+		(s) => reachable(s) && runs(actions[s.id])
+	);
 	if (!hit) return;
 	event.preventDefault();
 	if (!event.repeat || hit.repeats) actions[hit.id]!.run();
