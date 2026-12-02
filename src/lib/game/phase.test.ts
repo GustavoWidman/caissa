@@ -12,17 +12,15 @@ const mate = { winner: 'white', termination: 'checkmate' } as const;
 
 describe('transition', () => {
 	it('hands the turn to the bot after a human move in a bot game', () => {
-		expect(transition(human, { type: 'humanMoved', outcome: null, botReplies: true })).toEqual(bot);
+		expect(transition(human, { type: 'humanMoved', outcome: null, reply: 'bot' })).toEqual(bot);
 	});
 
 	it('keeps a human to move in a game between two people', () => {
-		expect(transition(human, { type: 'humanMoved', outcome: null, botReplies: false })).toEqual(
-			human
-		);
+		expect(transition(human, { type: 'humanMoved', outcome: null, reply: null })).toEqual(human);
 	});
 
 	it('ends the game when a move ends it', () => {
-		expect(transition(human, { type: 'humanMoved', outcome: mate, botReplies: true })).toEqual({
+		expect(transition(human, { type: 'humanMoved', outcome: mate, reply: 'bot' })).toEqual({
 			kind: 'over',
 			result: mate
 		});
@@ -71,14 +69,36 @@ describe('transition', () => {
 		});
 	});
 
+	it('waits for a remote player and takes their move', () => {
+		const remote: Phase = { kind: 'remote' };
+		expect(transition(human, { type: 'humanMoved', outcome: null, reply: 'remote' })).toEqual(
+			remote
+		);
+		expect(transition(remote, { type: 'remoteMoved', outcome: null })).toEqual(human);
+		expect(transition(remote, { type: 'remoteMoved', outcome: mate })).toEqual({
+			kind: 'over',
+			result: mate
+		});
+		expect(transition(human, { type: 'takeback', remote: true })).toEqual(remote);
+		expect(transition(remote, { type: 'abandoned', winner: 'black' })).toEqual({
+			kind: 'over',
+			result: { winner: 'black', termination: 'abandoned' }
+		});
+		expect(transition(human, { type: 'failed' })).toEqual({
+			kind: 'over',
+			result: { winner: null, termination: 'error' }
+		});
+		expect(transition(remote, { type: 'botMoved', outcome: null })).toBe(remote);
+	});
+
 	it.each<[Phase, GameEvent]>([
 		[human, { type: 'botMoved', outcome: null }],
-		[bot, { type: 'humanMoved', outcome: null, botReplies: true }],
+		[bot, { type: 'humanMoved', outcome: null, reply: 'bot' }],
 		[human, { type: 'continue' }],
 		[coach, { type: 'botMoved', outcome: null }],
 		[coach, { type: 'takeback' }],
 		[over, { type: 'resign', color: 'white' }],
-		[over, { type: 'humanMoved', outcome: null, botReplies: false }]
+		[over, { type: 'humanMoved', outcome: null, reply: null }]
 	])('ignores an event the phase does not accept', (phase, event) => {
 		expect(transition(phase, event)).toBe(phase);
 	});

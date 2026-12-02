@@ -4,7 +4,7 @@ import { enqueue, takeTurn, type Premoves } from '#lib/board/premoves.ts';
 import { botById, chooseMove, type Bot } from '#lib/bots/index.ts';
 import type { OpeningBook } from '#lib/chess/openings.ts';
 import { legalMoves, outcomeOf, positionOf, replay, turnOf } from '#lib/chess/position.ts';
-import type { Color, Evaluation, Fen, Uci } from '#lib/chess/types.ts';
+import type { Color, Evaluation, Fen, GameResult, Uci } from '#lib/chess/types.ts';
 import { explainMove, hintFor, type CoachNote } from '#lib/coach/index.ts';
 import { createAnalyser, type Analyser, type Engine } from '#lib/engine/index.ts';
 import { judgeMove, type MoveClass, type MoveJudgement } from '#lib/review/index.ts';
@@ -53,6 +53,41 @@ export interface LiveStore {
 	clear(id: string): void;
 }
 
+/** A move made on this device in a game against a remote player, as the network needs it. */
+export interface PlayedMove {
+	/** Moves on the board before this one. */
+	readonly ply: number;
+	readonly uci: Uci;
+	/** The mover's time left after the move, increment included; null without a clock. */
+	readonly clockMs: number | null;
+	readonly thinkMs: number;
+}
+
+/** What a game against a remote player tells the code that talks to the network. */
+export interface RemoteHooks {
+	/** A move made on this device, premoves included. */
+	moved(move: PlayedMove): void;
+	/** This device's player ran out of time. */
+	flagged(): void;
+}
+
+/** How a game against a remote player ends when the two sides settle it. */
+export type Settlement =
+	| { readonly type: 'resign'; readonly color: Color }
+	| { readonly type: 'timeout'; readonly color: Color }
+	| { readonly type: 'drawAgreed' }
+	| { readonly type: 'abort' }
+	| { readonly type: 'abandoned'; readonly winner: Color }
+	| { readonly type: 'failed' };
+
+/** The other side's copy of the game, as a reconnect brings it. */
+export interface GameCopy {
+	readonly moves: readonly Uci[];
+	readonly clocks: readonly number[];
+	readonly takebacks: number;
+	readonly result: GameResult | null;
+}
+
 export interface SessionDeps {
 	/** Receives a plain copy of the record after every change. */
 	readonly save: (game: GameRecord) => unknown;
@@ -62,6 +97,8 @@ export interface SessionDeps {
 	readonly random: () => number;
 	readonly sound: (kind: SoundKind) => void;
 	readonly live: LiveStore;
+	/** Present in a game against a remote player. */
+	readonly remote?: RemoteHooks;
 }
 
 /** A coach message that does not stop the game. */
@@ -113,6 +150,8 @@ export class GameSession {
 	readonly fen: Fen = $derived(this.fens[this.ply] ?? this.liveFen);
 	readonly bot: Bot | undefined;
 	readonly botColor: Color | null;
+	/** The colour of a friend playing from their own device, whose moves arrive by `receive`. */
+	readonly remoteColor: Color | null;
 	/** The colour played by hand: both in a game between two people. */
 	readonly humanColor: Color | 'both';
 
@@ -139,7 +178,10 @@ export class GameSession {
 		const botPlayer = [record.white, record.black].find((p) => p.kind === 'bot');
 		this.bot = botPlayer?.kind === 'bot' ? botById(botPlayer.botId) : undefined;
 		this.botColor = !this.bot ? null : record.white.kind === 'bot' ? 'white' : 'black';
-		this.humanColor = this.botColor ? other(this.botColor) : 'both';
+		this.remoteColor =
+			record.white.kind === 'friend' ? 'white' : record.black.kind === 'friend' ? 'black' : null;
+		const opponent = this.botColor ?? this.remoteColor;
+		this.humanColor = opponent ? other(opponent) : 'both';
 
 		const plies = record.moves.length;
 		const live = deps.live.get(record.id);
@@ -148,7 +190,12 @@ export class GameSession {
 		for (const index of saved?.coached ?? []) this.#coached.add(index);
 		if (record.result) this.phase = { kind: 'over', result: record.result };
 		else if (saved?.coach) this.phase = saved.coach;
-		else this.phase = this.#isBotTurn() ? { kind: 'bot' } : { kind: 'human' };
+		else
+			this.phase = this.#isBotTurn()
+				? { kind: 'bot' }
+				: this.#isRemoteTurn()
+					? { kind: 'remote' }
+					: { kind: 'human' };
 	}
 
 	/** Starts the effects: the bot's move if it is its turn, analysis and the clock. */
@@ -181,6 +228,16 @@ export class GameSession {
 		return this.botColor !== null;
 	}
 
+	get vsRemote(): boolean {
+		return this.remoteColor !== null;
+	}
+
+	/** The bot's or the remote player's name; null between two people on this device. */
+	get opponentName(): string | null {
+		const color = this.botColor ?? this.remoteColor;
+		return color ? this.record[color].name : null;
+	}
+
 	/** Whether every assist stayed off, so the game counts toward the rating. */
 	get rated(): boolean {
 		return this.vsBot && Object.values(this.record.assists).every((on) => !on);
@@ -205,19 +262,25 @@ export class GameSession {
 		return (
 			this.record.timeControl !== null &&
 			this.record.moves.length >= 2 &&
-			(this.phase.kind === 'human' || this.phase.kind === 'bot') &&
+			(this.phase.kind === 'human' || this.phase.kind === 'bot' || this.phase.kind === 'remote') &&
 			this.turn.stoppedAt === null
 		);
 	}
 
 	/** Remaining time for `color` at time `at`, or null in an untimed game. */
 	clockMs(color: Color, at: number = Date.now()): number | null {
+		const left = this.remainingMs(color, at);
+		return left === null ? null : Math.max(0, left);
+	}
+
+	/** Like `clockMs`, but below zero once the time has run out: how far past it the turn is. */
+	remainingMs(color: Color, at: number = Date.now()): number | null {
 		const tc = this.record.timeControl;
 		if (!tc) return null;
 		const base = this.#banked(color);
 		const counting =
 			color === turnOf(this.liveFen) && this.record.moves.length >= 2 && this.phase.kind !== 'over';
-		return counting ? Math.max(0, base - this.#elapsed(at)) : base;
+		return counting ? base - this.#elapsed(at) : base;
 	}
 
 	#banked(color: Color, moves = this.record.moves.length): number {
@@ -240,38 +303,56 @@ export class GameSession {
 			this.turn = { startedAt: startedAt + Date.now() - stoppedAt, stoppedAt: null };
 	}
 
+	/**
+	 * Watches the clock of the side to move on this device. A remote player's clock is theirs to
+	 * report; when it runs out here, the player may claim the game instead.
+	 */
 	#scheduleFlag() {
 		clearTimeout(this.#timer);
-		if (!this.clockRunning) return;
+		if (!this.clockRunning || this.#isRemoteTurn()) return;
 		const left = this.clockMs(turnOf(this.liveFen)) ?? Infinity;
 		this.#timer = setTimeout(() => this.#checkFlag(), left + 1);
 	}
 
 	#checkFlag() {
 		const color = turnOf(this.liveFen);
-		if (!this.clockRunning) return;
+		if (!this.clockRunning || this.#isRemoteTurn()) return;
 		if ((this.clockMs(color) ?? 1) > 0) return this.#scheduleFlag();
 		const opponentCanWin = !positionOf(this.liveFen).hasInsufficientMaterial(other(color));
 		this.#dispatch({ type: 'timeout', color, opponentCanWin });
 		this.#commit();
+		this.#deps.remote?.flagged();
 	}
 
 	#isBotTurn(): boolean {
 		return this.botColor !== null && turnOf(this.liveFen) === this.botColor;
 	}
 
+	#isRemoteTurn(): boolean {
+		return this.remoteColor !== null && turnOf(this.liveFen) === this.remoteColor;
+	}
+
 	/** Plays a move by hand. Ignored when it is not a human's turn or the move is illegal. */
 	move(uci: Uci): boolean {
-		if (this.phase.kind !== 'human' || !this.isLive || this.#isBotTurn()) return false;
+		if (this.phase.kind !== 'human' || !this.isLive || this.#isBotTurn() || this.#isRemoteTurn())
+			return false;
 		if (!legalMoves(this.liveFen).includes(uci)) return false;
 		this.speech = null;
 		this.coachNote = null;
 		this.notice = null;
-		this.#play(uci, this.#elapsed());
+		const ply = this.record.moves.length;
+		const thinkMs = this.#elapsed();
+		this.#play(uci, thinkMs);
+		this.#deps.remote?.moved({
+			ply,
+			uci,
+			clockMs: this.record.timeControl ? this.record.clocks[ply]! : null,
+			thinkMs
+		});
 		const next = this.#dispatch({
 			type: 'humanMoved',
 			outcome: outcomeOf(this.fens),
-			botReplies: this.vsBot
+			reply: this.vsBot ? 'bot' : this.vsRemote ? 'remote' : null
 		});
 		if (next.kind === 'bot') void this.#runBot();
 		this.#commit();
@@ -279,11 +360,27 @@ export class GameSession {
 	}
 
 	/**
+	 * Plays the remote player's move, with the time they report left after it. A report of
+	 * more time than they could have is cut to what they could have. Returns why a move was
+	 * refused: not their turn, or not a legal move.
+	 */
+	receive(uci: Uci, clockMs: number | null): 'ok' | 'turn' | 'illegal' {
+		if (this.phase.kind !== 'remote' || !this.#isRemoteTurn()) return 'turn';
+		if (!legalMoves(this.liveFen).includes(uci)) return 'illegal';
+		this.#play(uci, this.#elapsed(), clockMs);
+		this.#dispatch({ type: 'remoteMoved', outcome: outcomeOf(this.fens) });
+		this.#commit();
+		if (this.premoves.length) void this.#playPremove();
+		return 'ok';
+	}
+
+	/**
 	 * Queues a move for the human's next turn while the bot thinks. Ignored outside the bot's
 	 * turn, while looking back, and when it is no premove.
 	 */
 	premove(uci: Uci): boolean {
-		if (this.phase.kind !== 'bot' || !this.isLive || this.humanColor === 'both') return false;
+		const waiting = this.phase.kind === 'bot' || this.phase.kind === 'remote';
+		if (!waiting || !this.isLive || this.humanColor === 'both') return false;
 		const next = enqueue(this.liveFen, this.humanColor, this.premoves, uci);
 		if (next === this.premoves) return false;
 		this.premoves = next;
@@ -309,19 +406,22 @@ export class GameSession {
 		if (this.move(turn.uci)) this.premoves = turn.rest;
 	}
 
-	#play(uci: Uci, spent: number) {
+	/** `reported` is a remote mover's own account of its time left, which stands if it is possible. */
+	#play(uci: Uci, spent: number, reported?: number | null) {
 		const fenBefore = this.liveFen;
 		const index = this.record.moves.length;
 		const tc = this.record.timeControl;
 		const mover = this.moverAt(index);
-		const clocks = tc
-			? [
-					...this.record.clocks,
-					index >= 2
-						? Math.max(0, this.#banked(mover) - spent) + tc.incrementMs
-						: this.#banked(mover)
-				]
-			: this.record.clocks;
+		const banked = this.#banked(mover);
+		const timed = Math.max(0, banked - spent) + (tc?.incrementMs ?? 0);
+		const ceiling = banked + (tc?.incrementMs ?? 0);
+		const after =
+			index < 2
+				? banked
+				: reported === undefined || reported === null
+					? timed
+					: Math.min(Math.max(0, reported), ceiling);
+		const clocks = tc ? [...this.record.clocks, after] : this.record.clocks;
 		this.record = {
 			...this.record,
 			moves: [...this.record.moves, uci],
@@ -458,7 +558,7 @@ export class GameSession {
 	}
 
 	#react(index: number, judgement: MoveJudgement) {
-		if (this.#coached.has(index) || !this.active.coach || !this.vsBot) return;
+		if (this.#coached.has(index) || !this.active.coach || !(this.vsBot || this.vsRemote)) return;
 		const moves = this.record.moves.length;
 		const cls = judgement.class;
 		const yours = this.moverAt(index) === this.humanColor;
@@ -481,7 +581,7 @@ export class GameSession {
 				this.coachNote = {
 					note: {
 						tone: 'praise',
-						headline: `${this.bot!.name} blundered. Find the punishment.`,
+						headline: `${this.opponentName} blundered. Find the punishment.`,
 						body: '',
 						shapes: []
 					},
@@ -511,6 +611,7 @@ export class GameSession {
 			this.active.hints &&
 			this.phase.kind === 'human' &&
 			!this.#isBotTurn() &&
+			!this.#isRemoteTurn() &&
 			!(this.hint?.fen === this.liveFen && this.hint.level === 3)
 		);
 	}
@@ -536,22 +637,107 @@ export class GameSession {
 	/** How many moves a takeback removes, or 0 when there is nothing to take back. */
 	get takebackSize(): number {
 		if (!this.active.takebacks) return 0;
-		if (this.phase.kind !== 'human' && this.phase.kind !== 'bot') return 0;
+		if (this.phase.kind !== 'human' && this.phase.kind !== 'bot' && this.phase.kind !== 'remote')
+			return 0;
 		const moves = this.record.moves.length;
-		if (!this.vsBot) return moves > 0 ? 1 : 0;
+		if (!this.vsBot && !this.vsRemote) return moves > 0 ? 1 : 0;
 		for (let i = moves - 1; i >= 0; i--) if (this.moverAt(i) === this.humanColor) return moves - i;
 		return 0;
 	}
 
-	/** Undoes your last move and the bot's reply. */
+	/** Undoes your last move and the bot's reply. A remote player must agree first: see `takeBackTo`. */
 	takeback(): void {
 		const count = this.takebackSize;
-		if (count === 0) return;
+		if (count === 0 || this.vsRemote) return;
 		this.#cancelBot();
 		this.#undo(count);
 		this.record = { ...this.record, takebacks: this.record.takebacks + 1 };
 		this.#dispatch({ type: 'takeback' });
 		this.#commit();
+	}
+
+	/** Takes the game back to `plies` moves, as both players agreed. */
+	takeBackTo(plies: number): boolean {
+		const moves = this.record.moves.length;
+		if (this.phase.kind === 'over' || plies < 0 || plies >= moves) return false;
+		this.#cancelBot();
+		this.#undo(moves - plies);
+		this.record = { ...this.record, takebacks: this.record.takebacks + 1 };
+		this.#dispatch({ type: 'takeback', remote: this.#isRemoteTurn() });
+		this.#commit();
+		return true;
+	}
+
+	/**
+	 * Ends a game against a remote player the way the two sides settled it, at `plies` moves.
+	 * A move of this side's that crossed the other side's message on the way is dropped, so
+	 * both copies of the game end alike. False when that would drop the other side's move.
+	 */
+	settle(plies: number, settlement: Settlement): boolean {
+		const moves = this.record.moves.length;
+		if (this.phase.kind === 'over' || plies > moves) return false;
+		for (let i = plies; i < moves; i++) if (this.moverAt(i) !== this.humanColor) return false;
+		if (plies < moves) this.#undo(moves - plies);
+		const event: GameEvent =
+			settlement.type === 'timeout'
+				? {
+						...settlement,
+						opponentCanWin: !positionOf(this.liveFen).hasInsufficientMaterial(
+							other(settlement.color)
+						)
+					}
+				: settlement;
+		const next = this.#dispatch(event);
+		this.#commit();
+		return next.kind === 'over';
+	}
+
+	/**
+	 * Takes the other side's copy of the game after a reconnect. False, changing nothing, when
+	 * the copy is not a legal game or its result does not follow from its moves.
+	 */
+	adopt(copy: GameCopy): boolean {
+		let fens: Fen[];
+		try {
+			fens = replay(this.record.startFen, copy.moves);
+		} catch {
+			return false;
+		}
+		const timed = this.record.timeControl !== null;
+		if (timed && copy.clocks.length !== copy.moves.length) return false;
+		const outcome = outcomeOf(fens);
+		const BOARD = ['checkmate', 'stalemate', 'insufficient', 'threefold', 'fifty-move'];
+		const byBoard = copy.result && BOARD.includes(copy.result.termination);
+		if (byBoard && JSON.stringify(outcome) !== JSON.stringify(copy.result)) return false;
+		if (outcome && copy.result && !byBoard) return false;
+		const result = copy.result ?? outcome;
+
+		let common = 0;
+		while (common < copy.moves.length && copy.moves[common] === this.record.moves[common]) common++;
+		for (const index of [...this.judgements.keys()])
+			if (index >= common) this.judgements.delete(index);
+		for (const index of this.#coached) if (index >= common) this.#coached.delete(index);
+		this.#cancelBot();
+		this.record = {
+			...this.record,
+			moves: [...copy.moves],
+			clocks: timed ? [...copy.clocks] : [],
+			takebacks: copy.takebacks,
+			result: null,
+			updatedAt: Date.now()
+		};
+		this.turn = { startedAt: Date.now(), stoppedAt: null };
+		this.viewing = null;
+		this.hint = null;
+		this.coachNote = null;
+		this.premoves = [];
+		if (result) {
+			const over = { kind: 'over', result } as const;
+			this.phase = over;
+			this.#finish(over);
+		} else this.phase = this.#isRemoteTurn() ? { kind: 'remote' } : { kind: 'human' };
+		this.#commit();
+		return true;
 	}
 
 	get canAbort(): boolean {
@@ -576,6 +762,8 @@ export class GameSession {
 	 */
 	async offerDraw(): Promise<boolean> {
 		if (this.phase.kind !== 'human' && this.phase.kind !== 'bot') return false;
+		// A remote player answers an offer over the network; see `settle`.
+		if (this.vsRemote) return false;
 		const bot = this.bot;
 		if (bot) {
 			const plies = this.record.moves.length;
@@ -669,7 +857,7 @@ export class GameSession {
 		const { fens } = this;
 		const moves = this.record.moves.length;
 		const playing = this.phase.kind !== 'over';
-		const coach = this.active.coach && this.vsBot && playing;
+		const coach = this.active.coach && (this.vsBot || this.vsRemote) && playing;
 		if (coach && moves > 0 && !this.judgements.has(moves - 1)) {
 			want(fens[moves - 1]);
 			want(fens[moves]);

@@ -17,7 +17,13 @@ import { mulberry32 } from '#lib/random.ts';
 import type { SoundKind } from '#lib/sound/index.ts';
 import { DEFAULT_ASSISTS } from '#lib/store/defaults.ts';
 import type { Assists, GameId, GameRecord, TimeControl } from '#lib/store/index.ts';
-import { ANALYSIS_DEPTH, GameSession, type LiveState, type SessionDeps } from './session.svelte.ts';
+import {
+	ANALYSIS_DEPTH,
+	GameSession,
+	type LiveState,
+	type PlayedMove,
+	type SessionDeps
+} from './session.svelte.ts';
 
 const OFF: Assists = {
 	evalBar: false,
@@ -613,5 +619,137 @@ describe('browsing', () => {
 		session.view(2);
 		expect(session.isLive).toBe(true);
 		expect(session.fen).toBe(session.liveFen as Fen);
+	});
+});
+
+describe('a game against a remote player', () => {
+	const friend = (overrides: Partial<GameRecord> = {}) =>
+		record({
+			white: { kind: 'human', name: 'You' },
+			black: { kind: 'friend', name: 'Bo' },
+			...overrides
+		});
+
+	function remote(game: GameRecord, h = harness()) {
+		const moved: PlayedMove[] = [];
+		let flagged = 0;
+		const session = open(game, {
+			...h,
+			deps: {
+				...h.deps,
+				remote: { moved: (m) => void moved.push(m), flagged: () => void flagged++ }
+			}
+		});
+		return { session, moved, flagged: () => flagged, h };
+	}
+
+	it('sends each local move and waits for the other side', async () => {
+		const { session, moved } = remote(friend());
+		expect(session.vsRemote).toBe(true);
+		expect(session.opponentName).toBe('Bo');
+		expect(session.move('e2e4' as Uci)).toBe(true);
+		expect(session.phase.kind).toBe('remote');
+		expect(moved).toEqual([{ ply: 0, uci: 'e2e4', clockMs: null, thinkMs: 0 }]);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(session.record.moves).toHaveLength(1);
+		expect(session.move('d2d4' as Uci)).toBe(false);
+		expect(session.receive('e7e5' as Uci, null)).toBe('ok');
+		expect(session.phase.kind).toBe('human');
+	});
+
+	it('refuses a move out of turn or an illegal one', () => {
+		const { session } = remote(friend());
+		expect(session.receive('e7e5' as Uci, null)).toBe('turn');
+		session.move('e2e4' as Uci);
+		expect(session.receive('e7e4' as Uci, null)).toBe('illegal');
+		expect(session.record.moves).toHaveLength(1);
+	});
+
+	it('starts with the remote player to move when they have White', () => {
+		const { session } = remote(
+			friend({ white: { kind: 'friend', name: 'Bo' }, black: { kind: 'human', name: 'You' } })
+		);
+		expect(session.phase.kind).toBe('remote');
+		expect(session.humanColor).toBe('black');
+	});
+
+	it('keeps the time a remote player reports, but never more than they could have', async () => {
+		const tc = { initialMs: 60_000, incrementMs: 1_000 };
+		const { session, moved } = remote(friend({ timeControl: tc }));
+		session.move('e2e4' as Uci);
+		session.receive('e7e5' as Uci, 60_000);
+		await vi.advanceTimersByTimeAsync(5_000);
+		session.move('g1f3' as Uci);
+		expect(moved.at(-1)).toEqual({ ply: 2, uci: 'g1f3', clockMs: 56_000, thinkMs: 5_000 });
+		session.receive('b8c6' as Uci, 50_000);
+		expect(session.record.clocks.at(-1)).toBe(50_000);
+		session.move('f1c4' as Uci);
+		session.receive('g8f6' as Uci, 99_000);
+		expect(session.record.clocks.at(-1)).toBe(51_000);
+	});
+
+	it('lets the remote clock run past zero without ending the game, and flags its own', async () => {
+		const tc = { initialMs: 10_000, incrementMs: 0 };
+		const { session, flagged } = remote(friend({ timeControl: tc }));
+		session.move('e2e4' as Uci);
+		session.receive('e7e5' as Uci, 10_000);
+		session.move('g1f3' as Uci);
+		await vi.advanceTimersByTimeAsync(15_000);
+		expect(session.phase.kind).toBe('remote');
+		expect(session.clockMs('black')).toBe(0);
+		expect(session.remainingMs('black')).toBe(-5_000);
+		session.receive('b8c6' as Uci, 1_000);
+		await vi.advanceTimersByTimeAsync(10_001);
+		expect(session.record.result).toEqual({ winner: 'black', termination: 'timeout' });
+		expect(flagged()).toBe(1);
+	});
+
+	it('plays a premove once the remote move lands', async () => {
+		const { session, moved } = remote(friend());
+		session.move('e2e4' as Uci);
+		expect(session.premove('g1f3' as Uci)).toBe(true);
+		session.receive('e7e5' as Uci, null);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(session.record.moves).toEqual(['e2e4', 'e7e5', 'g1f3']);
+		expect(moved.map((m) => m.uci)).toEqual(['e2e4', 'g1f3']);
+	});
+
+	it('takes back only by agreement, to the agreed point', () => {
+		const { session } = remote(friend({ assists: { ...OFF, takebacks: true } }));
+		session.move('e2e4' as Uci);
+		session.receive('e7e5' as Uci, null);
+		session.takeback();
+		expect(session.record.moves).toHaveLength(2);
+		expect(session.takebackSize).toBe(2);
+		expect(session.takeBackTo(1)).toBe(true);
+		expect(session.phase.kind).toBe('remote');
+		expect(session.record).toMatchObject({ moves: ['e2e4'], takebacks: 1 });
+	});
+
+	it('settles an ending, dropping its own move that crossed the message', () => {
+		const { session } = remote(friend());
+		session.move('e2e4' as Uci);
+		session.receive('e7e5' as Uci, null);
+		session.move('g1f3' as Uci);
+		expect(session.settle(1, { type: 'drawAgreed' })).toBe(false);
+		expect(session.settle(2, { type: 'resign', color: 'black' })).toBe(true);
+		expect(session.record.moves).toEqual(['e2e4', 'e7e5']);
+		expect(session.record.result).toEqual({ winner: 'white', termination: 'resignation' });
+	});
+
+	it('takes the other side’s copy after a reconnect, and refuses an impossible one', () => {
+		const { session } = remote(friend());
+		session.move('e2e4' as Uci);
+		const moves = ['e2e4', 'e7e5', 'g1f3'] as Uci[];
+		expect(session.adopt({ moves, clocks: [], takebacks: 0, result: null })).toBe(true);
+		expect(session.phase.kind).toBe('remote');
+		const bad = ['e2e4', 'e7e5', 'e1e3'] as Uci[];
+		expect(session.adopt({ moves: bad, clocks: [], takebacks: 0, result: null })).toBe(false);
+		const lie = { winner: 'white', termination: 'checkmate' } as const;
+		expect(session.adopt({ moves, clocks: [], takebacks: 0, result: lie })).toBe(false);
+		const resigned = { winner: 'white', termination: 'resignation' } as const;
+		expect(session.adopt({ moves, clocks: [], takebacks: 0, result: resigned })).toBe(true);
+		expect(session.phase).toEqual({ kind: 'over', result: resigned });
+		expect(session.rated).toBe(false);
 	});
 });
