@@ -618,6 +618,13 @@
 		font-size: var(--text-md);
 	}
 
+	/* iOS zooms into a focused field set under 16px. */
+	@media (max-width: 759px) {
+		.text-input {
+			font-size: var(--text-lg);
+		}
+	}
+
 	.text-input:focus {
 		outline: 2px solid var(--focus);
 		outline-offset: 0;
