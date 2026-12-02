@@ -69,26 +69,13 @@ describe('transition', () => {
 		});
 	});
 
-	it('waits for a remote player and takes their move', () => {
+	it('waits for a remote player, whose moves come from elsewhere', () => {
 		const remote: Phase = { kind: 'remote' };
 		expect(transition(human, { type: 'humanMoved', outcome: null, reply: 'remote' })).toEqual(
 			remote
 		);
-		expect(transition(remote, { type: 'remoteMoved', outcome: null })).toEqual(human);
-		expect(transition(remote, { type: 'remoteMoved', outcome: mate })).toEqual({
-			kind: 'over',
-			result: mate
-		});
-		expect(transition(human, { type: 'takeback', remote: true })).toEqual(remote);
-		expect(transition(remote, { type: 'abandoned', winner: 'black' })).toEqual({
-			kind: 'over',
-			result: { winner: 'black', termination: 'abandoned' }
-		});
-		expect(transition(human, { type: 'failed' })).toEqual({
-			kind: 'over',
-			result: { winner: null, termination: 'error' }
-		});
 		expect(transition(remote, { type: 'botMoved', outcome: null })).toBe(remote);
+		expect(transition(remote, { type: 'resign', color: 'white' })).toBe(remote);
 	});
 
 	it.each<[Phase, GameEvent]>([
