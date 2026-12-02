@@ -793,7 +793,7 @@
 
 	/* Room for a coach note under the board, kept free so a note never moves the board. */
 	.phone.coached {
-		--coach: 6.5rem;
+		--coach: 8rem;
 	}
 
 	.phone > .strip {
