@@ -32,15 +32,29 @@
 	});
 
 	let scroller: HTMLElement;
+	let list: HTMLOListElement;
 
-	$effect(() => {
+	/** Centres the move on the board in the list, as far as the list can scroll. */
+	function reveal(behavior: ScrollBehavior) {
 		const current = scroller.querySelector<HTMLElement>(`[data-ply="${ply}"]`);
-		if (!current) return void (ply === 0 && scroller.scrollTo({ left: 0, top: 0 }));
+		if (!current) return void (ply === 0 && scroller.scrollTo({ left: 0, top: 0, behavior }));
 		const box = scroller.getBoundingClientRect();
 		const el = current.getBoundingClientRect();
 		const left = el.left - box.left + scroller.scrollLeft - (box.width - el.width) / 2;
 		const top = el.top - box.top + scroller.scrollTop - (box.height - el.height) / 2;
-		scroller.scrollTo({ left, top, behavior: 'smooth' });
+		scroller.scrollTo({ left, top, behavior });
+	}
+
+	$effect(() => reveal('smooth'));
+
+	$effect(() => {
+		let first = true;
+		const observer = new ResizeObserver(() => {
+			reveal(first ? 'instant' : 'smooth');
+			first = false;
+		});
+		observer.observe(list);
+		return () => observer.disconnect();
 	});
 </script>
 
@@ -68,7 +82,7 @@
 	{#if moves.length === 0}
 		<p class="placeholder">No moves yet</p>
 	{/if}
-	<ol>
+	<ol bind:this={list}>
 		{#each rows as row (row.number)}
 			<li class:odd={row.number % 2 === 1}>
 				<span class="number tabular">{row.number}.</span>
