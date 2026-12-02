@@ -15,12 +15,18 @@ import { parseTerms, type Terms } from './terms.ts';
  *
  * Game: the host keeps each game's log (see `log.ts`) and sends every entry it appends as an
  * `entry`. The guest proposes its acts with `act`, each with an id of its own, which the host
- * either appends or answers with `refuse`. A guest that may have missed entries, as after a
- * reload on either side, asks for those after the ones it has with `since`. A guest that finds
- * an entry it cannot stand behind ends the game with an error and says so with `dispute`. Every
- * game message names its game, 0 for the first and one more for each rematch.
+ * either appends or answers with `refuse`, naming how long its log was. A guest that may have
+ * missed entries, as after a reload on either side, asks for those after the ones it has with
+ * `since`, which the host answers with `entries`, a few at a time. A guest that finds an entry
+ * it cannot stand behind, a refusal the rules do not bear out, or a proposal left unanswered,
+ * ends the game with an error and says so with `dispute`; the host answers every dispute, with
+ * the void in its log or with `overrule`, naming how long its log was. Every game message names
+ * its game, 0 for the first and one more for each rematch.
  */
 export const PROTOCOL_VERSION = 1;
+
+/** The most entries one `entries` message carries, which keeps it well inside a relay frame. */
+export const MAX_ENTRIES = 24;
 
 export type JsonObject = { readonly [key: string]: Json };
 export type Json = null | boolean | number | string | readonly Json[] | JsonObject;
@@ -69,11 +75,15 @@ export type LobbyMessage =
 
 export type GameMessage =
 	| { readonly type: 'entry'; readonly game: number; readonly entry: Entry }
+	/** Entries of the game's log in order, from the first one a `since` asked for. */
+	| { readonly type: 'entries'; readonly game: number; readonly entries: readonly Entry[] }
 	| {
 			readonly type: 'refuse';
 			readonly game: number;
 			readonly pid: string;
 			readonly reason: string;
+			/** How many entries the host's log had when it refused. */
+			readonly seq: number;
 	  }
 	| {
 			readonly type: 'act';
@@ -85,12 +95,24 @@ export type GameMessage =
 	  }
 	/** Asks for the entries of the game's log from `seq` on. */
 	| { readonly type: 'since'; readonly game: number; readonly seq: number }
-	/** The guest's refusal of entry `at`, which ended the game with an error on its side. */
+	/**
+	 * The guest's dispute, which ended the game with an error on its side: of entry `at`, or,
+	 * with `pid`, of what became of that proposal when the log was `at` entries long.
+	 */
 	| {
 			readonly type: 'dispute';
 			readonly game: number;
 			readonly at: number;
+			readonly pid?: string;
 			readonly reason: string;
+	  }
+	/** The host's refusal of the guest's dispute, when its log had `seq` entries. */
+	| {
+			readonly type: 'overrule';
+			readonly game: number;
+			readonly at: number;
+			readonly pid?: string;
+			readonly seq: number;
 	  };
 
 export type Message = LobbyMessage | GameMessage;
@@ -188,9 +210,18 @@ export function parseMessage(value: unknown): Message | undefined {
 			const entry = parseEntry(v.entry);
 			return entry && { type: 'entry', game, entry };
 		}
+		case 'entries': {
+			if (!Array.isArray(v.entries) || v.entries.length === 0) return undefined;
+			if (v.entries.length > MAX_ENTRIES) return undefined;
+			const entries = (v.entries as unknown[]).map(parseEntry);
+			return entries.every((e) => e !== undefined) ? { type: 'entries', game, entries } : undefined;
+		}
 		case 'refuse':
-			return typeof v.pid === 'string' && PID.test(v.pid) && typeof v.reason === 'string'
-				? { type: 'refuse', game, pid: v.pid, reason: v.reason.slice(0, MAX_REASON) }
+			return typeof v.pid === 'string' &&
+				PID.test(v.pid) &&
+				typeof v.reason === 'string' &&
+				count(v.seq)
+				? { type: 'refuse', game, pid: v.pid, reason: v.reason.slice(0, MAX_REASON), seq: v.seq }
 				: undefined;
 		case 'act': {
 			const body = parseBody(v.body);
@@ -200,15 +231,35 @@ export function parseMessage(value: unknown): Message | undefined {
 		}
 		case 'since':
 			return count(v.seq) ? { type: 'since', game, seq: v.seq } : undefined;
-		case 'dispute':
-			return count(v.at) && typeof v.reason === 'string'
-				? { type: 'dispute', game, at: v.at, reason: v.reason.slice(0, MAX_REASON) }
+		case 'dispute': {
+			const pid = parsePid(v.pid);
+			return count(v.at) && typeof v.reason === 'string' && pid !== null
+				? {
+						type: 'dispute',
+						game,
+						at: v.at,
+						...pid,
+						reason: v.reason.slice(0, MAX_REASON)
+					}
 				: undefined;
+		}
+		case 'overrule': {
+			const pid = parsePid(v.pid);
+			return count(v.at) && count(v.seq) && pid !== null
+				? { type: 'overrule', game, at: v.at, ...pid, seq: v.seq }
+				: undefined;
+		}
 	}
 	return undefined;
 }
 
 const isRole = (v: unknown): v is Role => v === 'host' || v === 'guest';
+
+/** An optional proposal id, spread into what carries it; null when it is malformed. */
+function parsePid(v: unknown): { pid?: string } | null {
+	if (v === undefined) return {};
+	return typeof v === 'string' && PID.test(v) ? { pid: v } : null;
+}
 
 /** One entry of a game's log, or undefined when it is malformed. */
 export function parseEntry(value: unknown): Entry | undefined {
@@ -249,8 +300,10 @@ export function parseBody(value: unknown): Body | undefined {
 			return { t: v.t };
 		case 'flag':
 			return spot && isColor(v.color) ? { t: 'flag', ...spot, color: v.color } : undefined;
-		case 'void':
-			return count(v.at) ? { t: 'void', at: v.at } : undefined;
+		case 'void': {
+			const pid = parsePid(v.pid);
+			return count(v.at) && pid !== null ? { t: 'void', at: v.at, ...pid } : undefined;
+		}
 	}
 	return undefined;
 }

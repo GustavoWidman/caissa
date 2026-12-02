@@ -16,11 +16,14 @@ import {
 	reload,
 	settled,
 	setup,
+	stall,
 	start,
 	until,
 	wait,
 	type Player
 } from './match.fixture.ts';
+import { SLACK_MS } from './clock.ts';
+import type { Kept } from './match.svelte.ts';
 import type { Faults } from './testing.ts';
 import { NO_AIDS, openingTerms, type Terms } from './terms.ts';
 
@@ -124,21 +127,53 @@ describe('an online match', () => {
 		expect(host.match.session!.record.result).toEqual({ winner: 'white', termination: 'timeout' });
 	});
 
-	it('lets a player claim the game when the other side stays away through its turn', async () => {
-		const { relay, host, guest } = await opening();
+	it('lets a player claim the game when the other side’s page is gone through its turn', async () => {
+		const { room, relay, host, guest } = await opening();
 		await play(host, guest, ['e2e4']);
-		relay.disconnect('guest');
+		guest.match.close();
+		relay.replace('guest');
 		await until(() => !host.match.peerPresent);
 		expect(host.match.claims.abandon).toBe(false);
 		await until(() => host.match.claims.abandon);
 		host.match.claimAbandon();
 		const abandoned = { winner: 'white', termination: 'abandoned' };
 		expect(host.match.session!.record.result).toEqual(abandoned);
+		const again = await reload(guest, room);
 		relay.reconnect('guest');
-		await until(() => guest.match.session!.phase.kind === 'over');
-		expect(guest.match.session!.record.result).toEqual(abandoned);
-		expect(guest.match.error).toBeNull();
-		await settled(host, guest);
+		await until(() => again.match.session!.phase.kind === 'over');
+		expect(again.match.session!.record.result).toEqual(abandoned);
+		expect(again.match.error).toBeNull();
+		await settled(host, again);
+	});
+
+	it('never counts a socket that dropped, with the page open, as abandonment', async () => {
+		const { relay, host, guest } = await opening();
+		await play(host, guest, ['e2e4']);
+		relay.disconnect('guest');
+		await until(() => host.match.claims.abandon);
+		host.match.claimAbandon();
+		relay.reconnect('guest');
+		const game = await settled(host, guest);
+		expect(game).toMatchObject({ moves: ['e2e4'], result: { winner: null, termination: 'error' } });
+		expect(guest.match.error).toBe('a claim of abandonment while this side’s page was open');
+	});
+
+	it('shows a move at once, and sends it only once what it kept is kept', async () => {
+		let release = () => {};
+		let holding = false;
+		// A store that takes its time to write.
+		const keep = (_: Kept) =>
+			holding ? new Promise<void>((resolve) => (release = resolve)) : undefined;
+		const { host, guest } = await opening({}, 1, { host: { keep } });
+		await play(host, guest, ['e2e4', 'e7e5']);
+		holding = true;
+		expect(host.match.move('g1f3' as Uci)).toBe(true);
+		expect(host.match.session!.record.moves).toHaveLength(3);
+		await wait(200);
+		expect(guest.match.session!.record.moves).toHaveLength(2);
+		holding = false;
+		release();
+		await until(() => guest.match.session!.record.moves.length === 3);
 	});
 
 	it('rolls back a move of the guest’s that the host refused, and plays on', async () => {
@@ -235,6 +270,23 @@ describe('an online match across a reload', () => {
 		await settled(again, guest);
 	});
 
+	it('rebuilds a game whose record never reached the store from what the page kept', async () => {
+		const { room, relay, host, guest } = await opening();
+		await play(host, guest, ['e2e4', 'e7e5', 'g1f3']);
+		const { gameId } = host.kept.at(-1)!;
+		// The record's write lost the race with the page's end; what the page kept did not.
+		host.saved.splice(0);
+		const again = await reload(host, room);
+		expect(again.match.session!.record).toMatchObject({
+			id: gameId,
+			moves: ['e2e4', 'e7e5', 'g1f3']
+		});
+		relay.reconnect('host');
+		await play(again, guest, ['b8c6', 'f1b5']);
+		const game = await settled(again, guest);
+		expect(game.moves).toEqual(RUY_LOPEZ.slice(0, 5));
+	});
+
 	it('loses on a claim of abandonment when the page was gone through its turn', async () => {
 		const { room, relay, host, guest } = await opening();
 		await play(host, guest, ['e2e4', 'e7e5']);
@@ -250,6 +302,64 @@ describe('an online match across a reload', () => {
 		expect(guest.match.session!.record.result).toEqual(abandoned);
 		await settled(again, guest);
 	});
+});
+
+describe('an online match on a network that stalls', () => {
+	const real = { host: { slackMs: SLACK_MS }, guest: { slackMs: SLACK_MS } };
+	const clock = { initialMs: 60_000, incrementMs: 0 };
+	const SCHOLARS = ['e2e4', 'e7e5', 'f1c4', 'b8c6', 'd1h5', 'g8f6'];
+
+	it('saves the host’s mate on both sides when the guest’s socket stalls for 3 s', async () => {
+		const { relay, white, black } = await opening({ clock }, 1, real);
+		await play(white, black, SCHOLARS);
+		await until(() => white.link.pending === 0 && black.link.pending === 0);
+		const end = stall(relay, 'guest', 3_000);
+		expect(white.match.move('h5f7' as Uci)).toBe(true);
+		await until(() => black.match.session!.phase.kind === 'over', 6_000);
+		end();
+		const game = await settled(white, black);
+		expect(game.result).toEqual({ winner: 'white', termination: 'checkmate' });
+		expect([white.match.error, black.match.error]).toEqual([null, null]);
+	}, 15_000);
+
+	it('plays on when either side’s socket stalls for 5 s', async () => {
+		const { relay, white, black } = await opening({ clock }, 2, real);
+		await play(white, black, RUY_LOPEZ.slice(0, 4));
+		await until(() => white.link.pending === 0 && black.link.pending === 0);
+		let end = stall(relay, 'guest', 5_000);
+		expect(white.match.move('f1b5' as Uci)).toBe(true);
+		await until(() => black.match.session!.record.moves.length === 5, 8_000);
+		end();
+		await until(() => white.link.pending === 0 && black.link.pending === 0, 8_000);
+		end = stall(relay, 'host', 5_000);
+		expect(black.match.move('a7a6' as Uci)).toBe(true);
+		await until(() => white.match.session!.record.moves.length === 6, 8_000);
+		end();
+		await play(white, black, RUY_LOPEZ.slice(6, 8));
+		const game = await settled(white, black);
+		expect(game).toMatchObject({ moves: RUY_LOPEZ.slice(0, 8), result: null });
+		expect([white.match.error, black.match.error]).toEqual([null, null]);
+	}, 30_000);
+
+	it('saves one record on both sides when the host overrules a dispute that a stall brought on', async () => {
+		const { relay, white, black } = await opening({ clock });
+		await play(white, black, RUY_LOPEZ.slice(0, 4));
+		await until(() => white.link.pending === 0 && black.link.pending === 0);
+		// Past the slack, the guest disputes the host's move; the host has resigned by the time
+		// the dispute reaches it, and the game over, the move is no longer the guest's to void.
+		const end = stall(relay, 'guest', 1_500);
+		expect(white.match.move('f1b5' as Uci)).toBe(true);
+		await wait(300);
+		white.match.resign();
+		await until(() => black.match.error !== null, 4_000);
+		end();
+		await until(() => black.match.error === null, 4_000);
+		const game = await settled(white, black);
+		expect(game).toMatchObject({
+			moves: RUY_LOPEZ.slice(0, 5),
+			result: { winner: 'black', termination: 'resignation' }
+		});
+	}, 15_000);
 });
 
 describe('an online match under faults', () => {
@@ -275,17 +385,19 @@ describe('an online match under faults', () => {
 		expect(black.match.error).toBeNull();
 	});
 
-	it('saves the same games on both sides through rematches, faults, disconnects and reloads', async () => {
+	it('saves the same games on both sides through rematches, faults, disconnects, stalls and reloads', async () => {
 		const random = mulberry32(29);
 		const terms = { ...openingTerms(), clock: { initialMs: 600_000, incrementMs: 1_000 } };
 		terms.aids = { host: aids('takebacks'), guest: aids('takebacks') };
-		const { room, relay, host, guest } = await setup({ terms, seed: 29 });
+		const real = { host: { slackMs: SLACK_MS }, guest: { slackMs: SLACK_MS } };
+		const { room, relay, host, guest } = await setup({ terms, seed: 29, sides: real });
 		await start(host, guest);
 		relay.faults = chaos;
 		const sides: Record<Role, Player> = { host, guest };
 		const GAMES = 4;
 		const away = new Set<Role>();
 		let reloads = 0;
+		let stalls = 0;
 		let plies = 0;
 
 		const act = (p: Player) => {
@@ -312,7 +424,7 @@ describe('an online match under faults', () => {
 				return m.game === GAMES - 1 && m.session?.phase.kind === 'over';
 			});
 
-		const deadline = Date.now() + 40_000;
+		const deadline = Date.now() + 60_000;
 		while (!done() && Date.now() < deadline) {
 			for (const role of ['host', 'guest'] as const) if (!away.has(role)) act(sides[role]);
 			const roll = random();
@@ -327,9 +439,18 @@ describe('an online match under faults', () => {
 				}, 30);
 			} else if (roll < 0.03 && !away.size && sides[role].kept.length) {
 				// The page reloads with whatever it had in flight.
-				sides[role] = await reload(sides[role], room);
+				sides[role] = await reload(sides[role], room, real[role]);
 				relay.reconnect(role);
 				reloads++;
+			} else if (roll < 0.035 && !away.size) {
+				// The socket stalls for seconds without dropping.
+				away.add(role);
+				const end = stall(relay, role, 1_000 + Math.floor(random() * 3_000));
+				stalls++;
+				setTimeout(() => {
+					end();
+					away.delete(role);
+				}, 500);
 			}
 			await wait(5);
 		}
@@ -341,7 +462,10 @@ describe('an online match under faults', () => {
 		expect(played).toHaveLength(GAMES);
 		expect(played.map(essence)).toEqual(games(sides.guest).map(essence));
 		expect(played.every((g) => g.result !== null)).toBe(true);
+		// Two honest sides never end a game in error, whatever the network does.
+		expect(played.filter((g) => g.result?.termination === 'error')).toEqual([]);
 		expect(reloads).toBeGreaterThan(0);
+		expect(stalls).toBeGreaterThan(0);
 		expect(plies).toBeGreaterThan(20);
-	}, 90_000);
+	}, 120_000);
 });
