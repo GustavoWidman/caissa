@@ -549,6 +549,42 @@ describe('an online match against a modified app making claims', () => {
 		expect(white.match.session!.phase.kind).toBe('human');
 		expect(white.match.session!.record.result).toBeNull();
 	});
+
+	it('plays on through a claim of abandonment while it thinks, connected, past the limit', async () => {
+		const { white, black } = await opening();
+		await play(white, black, ['e2e4', 'e7e5']);
+		await new Promise((r) => setTimeout(r, 350));
+		expect(white.match.peerPresent).toBe(true);
+		await forge(black, { type: 'abandon', game: 0, ply: 2 });
+		expect(white.match.session!.phase.kind).toBe('human');
+		expect(white.match.session!.record.result).toBeNull();
+	});
+});
+
+describe('an online match on a page that was away', () => {
+	it('loses on a claim of abandonment when the page was gone through its turn', async () => {
+		const kept: Kept[] = [];
+		const { invite, relay, host, guest } = await setup({
+			terms: { ...openingTerms(), hostColor: 'white' },
+			keep: (k) => void kept.push(k)
+		});
+		await start(host, guest);
+		await play(host, guest, ['e2e4', 'e7e5']);
+		const { lobby, game } = kept.at(-1)!;
+		const record = host.saved.at(-1)!;
+		host.match.close();
+		relay.replace('host');
+		await until(() => guest.match.claims.abandon);
+		guest.match.claimAbandon();
+		const again = await player(invite, 'host', relay, undefined, {
+			resume: { lobby, game, record }
+		});
+		relay.reconnect('host');
+		await until(() => again.match.session!.phase.kind === 'over');
+		const abandoned = { winner: 'black', termination: 'abandoned' };
+		expect(again.match.session!.record.result).toEqual(abandoned);
+		expect(guest.match.session!.record.result).toEqual(abandoned);
+	});
 });
 
 describe('an online match taking a modified app’s copy of the game', () => {

@@ -192,6 +192,11 @@ export class OnlineMatch {
 	readonly #off: (() => void)[] = [];
 	#ticker: ReturnType<typeof setInterval>;
 	#awaySince: number | null = Date.now();
+	/**
+	 * When this side could not reach the other: its link down, or its page gone before a reload.
+	 * The last span is open while it lasts.
+	 */
+	#gone: { readonly from: number; to: number | null }[];
 	#closed = false;
 	/**
 	 * Where this side offered a draw in this game, while an answer may still come. An acceptance
@@ -220,6 +225,8 @@ export class OnlineMatch {
 			(message) => this.#send(message)
 		);
 		this.lobby = this.lobbyStore.state;
+		// A page that reloads was away since it last saved the game.
+		this.#gone = [{ from: resume?.record?.updatedAt ?? Date.now(), to: null }];
 		this.game = resume?.game ?? 0;
 		if (resume?.record) this.#begin(resume.game, resume.record);
 		this.#off.push(
@@ -241,12 +248,16 @@ export class OnlineMatch {
 			this.#link.on('peer', (present) => {
 				this.peerPresent = present;
 				this.#awaySince = present ? null : (this.#awaySince ?? Date.now());
+				this.#away(!present);
 				this.#tick();
 			})
 		);
 		this.connection = this.#link.state;
 		this.peerPresent = this.#link.peerPresent;
-		if (this.peerPresent) this.#awaySince = null;
+		if (this.peerPresent) {
+			this.#awaySince = null;
+			this.#away(false);
+		}
 		this.#ticker = setInterval(() => this.#tick(), options.tickMs ?? 500);
 	}
 
@@ -588,11 +599,30 @@ export class OnlineMatch {
 		return left !== null && left <= grace;
 	}
 
-	/** Whether this side's turn at `ply` moves is the one on the board, and has lasted long enough to claim. */
+	/** Opens or closes a span of this side's absence. */
+	#away(gone: boolean) {
+		const last = this.#gone.at(-1);
+		const now = Date.now();
+		if (gone && last?.to !== null) this.#gone.push({ from: now, to: null });
+		else if (!gone && last && last.to === null) last.to = now;
+		// Spans over before the turn on the board began no longer count.
+		const since = this.session?.turn.startedAt ?? now;
+		this.#gone = this.#gone.filter((span) => span.to === null || span.to >= since);
+	}
+
+	/**
+	 * Whether this side's turn at `ply` moves is the one on the board, and this side spent long
+	 * enough of it away to lose it: its link to the other side down, or its page gone. Waiting
+	 * on a turn while connected is never abandonment.
+	 */
 	#awayOnTurn(ply: number): boolean {
 		const s = this.session!;
 		if (ply !== s.record.moves.length || s.moverAt(ply) !== this.color) return false;
-		return Date.now() - s.turn.startedAt >= (this.#o.abandonMs ?? ABANDON_MS);
+		const now = Date.now();
+		const start = s.turn.startedAt;
+		let away = 0;
+		for (const { from, to } of this.#gone) away += Math.max(0, (to ?? now) - Math.max(from, start));
+		return away >= (this.#o.abandonMs ?? ABANDON_MS);
 	}
 
 	/** Sends this side's copy of the game, so a reconnect can reconcile the two. */
