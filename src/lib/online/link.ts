@@ -34,6 +34,12 @@ export interface LinkOptions {
 	readonly direct?: ConnectDirect;
 	/** An unacknowledged message is sent again after this long. */
 	readonly retransmitMs?: number;
+	/**
+	 * Frames this side sends per second on average, and in one burst: under the relay's limit
+	 * for one socket, so that the relay never has to drop this side's frames.
+	 */
+	readonly ratePerSecond?: number;
+	readonly burst?: number;
 	/** This run's id, random. Fixed only in tests. */
 	readonly instance?: string;
 }
@@ -91,6 +97,9 @@ function parseFrame(bytes: Uint8Array): Frame | undefined {
 }
 
 const MAX_EARLY = 512;
+/** The relay forwards 20 frames a second, 60 in a burst, and the socket's pongs count too. */
+const RATE_PER_SECOND = 16;
+const BURST = 40;
 /** Replaced runs of the peer remembered at once, so their late frames stay ignored. */
 const RETIRED_KEPT = 64;
 
@@ -100,6 +109,11 @@ const RETIRED_KEPT = 64;
  * sequence number, the other side acknowledges what it delivered, and everything not yet
  * acknowledged goes out again after any reconnect or switch, and on a timer. The receiver
  * delivers each number once, in order, holding back any that arrive early.
+ *
+ * Frames leave at a steady pace under the relay's limit, and a frame waiting its turn is
+ * never queued twice: a resend of a message already waiting, or a second acknowledgement,
+ * folds into the one that waits, and every frame carries the latest acknowledgement when it
+ * leaves. So a side asked for a lot at once falls behind for a moment rather than off the relay.
  *
  * Every page load is a new run with a random id. A run delivers only frames addressed to it,
  * which the other side can write only after hearing from it, so a frame recorded before this
@@ -136,8 +150,18 @@ export class Link extends Emitter<LinkEvents> {
 
 	#outbox: Promise<void> = Promise.resolve();
 	#inbox: Promise<void> = Promise.resolve();
+	/** Frames waiting for their turn to leave. */
 	#ackDue = false;
 	#helloDue = false;
+	readonly #signals: unknown[] = [];
+	/** Messages waiting to go out again, by sequence number. */
+	readonly #due = new Set<number>();
+	readonly #ratePerSecond: number;
+	readonly #burst: number;
+	#tokens: number;
+	#refilledAt = Date.now();
+	#pump: ReturnType<typeof setTimeout> | undefined;
+	#pumpQueued = false;
 
 	constructor(options: LinkOptions) {
 		super();
@@ -145,28 +169,35 @@ export class Link extends Emitter<LinkEvents> {
 		this.#cipher = options.cipher;
 		this.#relay = options.relay;
 		this.#retransmitMs = options.retransmitMs ?? 1500;
+		this.#ratePerSecond = options.ratePerSecond ?? RATE_PER_SECOND;
+		this.#burst = options.burst ?? BURST;
+		this.#tokens = this.#burst;
 		this.#relay.listen({
 			open: () => {
 				this.#everOpen = true;
 				this.#update();
 				this.#hello();
-				this.#resend();
+				this.#flush();
 			},
 			close: () => this.#update(),
 			frame: (frame) => this.#take(frame),
 			peer: (present) => {
 				this.#update();
 				if (!present) return;
-				// The socket that joined may be a new run: the direct path waits until it is heard.
+				// The socket that joined may be a new run, which ignores frames meant for another:
+				// what this side holds goes again once the peer is heard, and the direct path waits
+				// for that too.
 				this.#heard = false;
 				this.#hello();
-				this.#resend();
 			},
 			failed: (failure) => this.emit('failed', failure)
 		});
 		this.#connector =
 			options.direct?.({
-				sendSignal: (message) => this.#emitFrame('s', message, this.#relay),
+				sendSignal: (message) => {
+					this.#signals.push(message);
+					this.#flush();
+				},
 				opened: (path) => this.#openDirect(path)
 			}) ?? null;
 		this.#timer = setInterval(() => this.#retransmit(), Math.max(50, this.#retransmitMs / 2));
@@ -196,12 +227,14 @@ export class Link extends Emitter<LinkEvents> {
 		if (this.#state === 'closed') return;
 		const seq = this.#nextSeq++;
 		this.#unacked.set(seq, { body, sentAt: Date.now() });
-		this.#emitFrame('d', body, undefined, seq);
+		this.#due.add(seq);
+		this.#flush();
 	}
 
 	close(): void {
 		if (this.#state === 'closed') return;
 		clearInterval(this.#timer);
+		clearTimeout(this.#pump);
 		this.#connector?.close();
 		this.#direct?.close();
 		this.#direct = null;
@@ -267,6 +300,7 @@ export class Link extends Emitter<LinkEvents> {
 		return first.done ? this.#nextSeq : first.value;
 	}
 
+	/** Seals a frame as things stand when its turn comes, and sends it. */
 	#emitFrame(t: Frame['t'], m?: unknown, via?: Path | RelayPath, s?: number) {
 		this.#outbox = this.#outbox.then(async () => {
 			if (this.#state === 'closed') return;
@@ -286,40 +320,92 @@ export class Link extends Emitter<LinkEvents> {
 		});
 	}
 
-	#hello() {
-		if (this.#helloDue) return;
-		this.#helloDue = true;
+	/** Sends what waits, as fast as the pace allows, once there is a path to send it on. */
+	#flush() {
+		if (this.#pumpQueued || this.#pump !== undefined) return;
+		this.#pumpQueued = true;
 		queueMicrotask(() => {
+			this.#pumpQueued = false;
+			this.#drain();
+		});
+	}
+
+	#drain() {
+		this.#pump = undefined;
+		if (this.#state === 'closed' || !this.#path()) return;
+		const now = Date.now();
+		this.#tokens = Math.min(
+			this.#burst,
+			this.#tokens + ((now - this.#refilledAt) / 1000) * this.#ratePerSecond
+		);
+		this.#refilledAt = now;
+		while (this.#tokens >= 1 && this.#next()) this.#tokens -= 1;
+		if (this.#helloDue || this.#ackDue || this.#signals.length || (this.#heard && this.#due.size)) {
+			const wait = ((1 - this.#tokens) / this.#ratePerSecond) * 1000;
+			this.#pump = setTimeout(() => this.#drain(), Math.max(1, Math.ceil(wait)));
+		}
+	}
+
+	/** Sends the next frame that waits; false when none does. */
+	#next(): boolean {
+		if (this.#helloDue) {
 			this.#helloDue = false;
 			this.#emitFrame('h');
-		});
+			return true;
+		}
+		if (this.#signals.length) {
+			if (!this.#relay.isOpen) this.#signals.length = 0;
+			else {
+				this.#emitFrame('s', this.#signals.shift(), this.#relay);
+				return true;
+			}
+		}
+		// Messages wait until the peer's run is heard: a new run ignores frames meant for another.
+		while (this.#heard && this.#due.size) {
+			// The oldest first: the other side delivers in order, so it is the one it waits on.
+			let seq = Infinity;
+			for (const s of this.#due) seq = Math.min(seq, s);
+			this.#due.delete(seq);
+			const entry = this.#unacked.get(seq);
+			if (!entry) continue;
+			entry.sentAt = Date.now();
+			// A data frame carries the acknowledgement as well.
+			this.#ackDue = false;
+			this.#emitFrame('d', entry.body, undefined, seq);
+			return true;
+		}
+		if (this.#ackDue) {
+			this.#ackDue = false;
+			this.#emitFrame('a');
+			return true;
+		}
+		return false;
+	}
+
+	#hello() {
+		this.#helloDue = true;
+		this.#flush();
 	}
 
 	#ack() {
-		if (this.#ackDue) return;
 		this.#ackDue = true;
-		queueMicrotask(() => {
-			this.#ackDue = false;
-			this.#emitFrame('a');
-		});
+		this.#flush();
 	}
 
+	/** Sends again everything not yet acknowledged. */
 	#resend() {
-		const now = Date.now();
-		for (const [seq, entry] of this.#unacked) {
-			entry.sentAt = now;
-			this.#emitFrame('d', entry.body, undefined, seq);
-		}
+		for (const seq of this.#unacked.keys()) this.#due.add(seq);
+		this.#flush();
 	}
 
 	#retransmit() {
 		if (!this.#path() || !this.#peerPresent) return;
+		// A peer that has not been heard since it joined is greeted until it is.
+		if (!this.#heard) this.#hello();
 		const now = Date.now();
-		for (const [seq, entry] of this.#unacked) {
-			if (now - entry.sentAt < this.#retransmitMs) continue;
-			entry.sentAt = now;
-			this.#emitFrame('d', entry.body, undefined, seq);
-		}
+		for (const [seq, entry] of this.#unacked)
+			if (now - entry.sentAt >= this.#retransmitMs) this.#due.add(seq);
+		if (this.#due.size) this.#flush();
 	}
 
 	#take(sealed: Uint8Array) {
@@ -358,6 +444,7 @@ export class Link extends Emitter<LinkEvents> {
 			if (!this.#direct?.isOpen && this.#relay.peerPresent) this.#connector?.start(true);
 		} else if (!this.#heard) {
 			this.#heard = true;
+			this.#resend();
 			if (!this.#direct?.isOpen && this.#relay.peerPresent) this.#connector?.start();
 		}
 
