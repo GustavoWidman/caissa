@@ -47,10 +47,9 @@
 		>
 			{#if moveClass}<ClassBadge {moveClass} size={14} />{/if}
 			{move.node.move?.san}
-		</button>
-		{#each move.variations as variation (variation[0]!.node.id)}
-			<span class="variation">{@render line(variation)}</span>
-		{/each}
+		</button>{#each move.variations as variation (variation[0]!.node.id)}<span class="variation">
+				{@render line(variation)}
+			</span>{/each}
 	{/each}
 {/snippet}
 
@@ -107,6 +106,7 @@
 	}
 
 	.variation {
+		margin-inline: 0.2rem;
 		color: var(--text-muted);
 	}
 
@@ -117,7 +117,12 @@
 
 	.variation::after {
 		content: ')';
+		margin-left: -0.15rem;
 		color: var(--text-faint);
+	}
+
+	.variation > .number:first-child {
+		margin-left: 0.1rem;
 	}
 
 	.variation .move {
