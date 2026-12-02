@@ -92,20 +92,16 @@
 		<ul class="panel list">
 			{#each games as game (game.id)}
 				<li>
-					<GameRow {game} />
-					<span class="extras">
-						{#if accuracy[game.id] !== undefined}
-							<span class="accuracy tabular" title="Your accuracy">
-								{accuracy[game.id]!.toFixed(1)}
-							</span>
-						{/if}
-						<IconButton
-							icon="download"
-							label="Download PGN"
-							size="sm"
-							onclick={() => downloadPgn(game)}
-						/>
-					</span>
+					<GameRow {game} accuracy={accuracy[game.id]}>
+						{#snippet extra()}
+							<IconButton
+								icon="download"
+								label="Download PGN"
+								size="sm"
+								onclick={() => downloadPgn(game)}
+							/>
+						{/snippet}
+					</GameRow>
 				</li>
 			{/each}
 		</ul>
@@ -131,38 +127,14 @@
 		list-style: none;
 	}
 
-	.list li {
-		display: flex;
-		align-items: center;
-		padding-right: var(--space-3);
-	}
-
-	.list li > :global(.game) {
-		flex: 1;
-		min-width: 0;
-	}
-
 	.list li + li {
 		border-top: 1px solid var(--border);
 	}
 
-	.extras,
 	.actions {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
-	}
-
-	@media (max-width: 759px) {
-		li {
-			flex-wrap: wrap;
-		}
-
-		.extras {
-			width: 100%;
-			justify-content: flex-end;
-			padding-bottom: var(--space-2);
-		}
 	}
 
 	.accuracy {
