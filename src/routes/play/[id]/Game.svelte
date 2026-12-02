@@ -640,9 +640,13 @@
 	}
 
 	.end-actions {
-		display: flex;
-		flex-wrap: wrap;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
 		gap: var(--space-2);
+	}
+
+	.end-actions > :global(:first-child:nth-last-child(3)) {
+		grid-column: 1 / -1;
 	}
 
 	.desktop {
@@ -803,15 +807,6 @@
 		flex-direction: column;
 		gap: var(--space-3);
 		padding: var(--space-3);
-	}
-
-	.phone-end .end-actions {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-	}
-
-	.phone-end .end-actions > :global(:first-child:nth-last-child(3)) {
-		grid-column: 1 / -1;
 	}
 
 	.menu {
