@@ -109,7 +109,10 @@ background and takes over the next time you open caissa, never in the middle of 
 one player makes a link, `https://<host>/p/<room>#<key>`, and sends it. the key is 32 random
 bytes. the relay token is hkdf of the key with the info `relay token`, and the room is the first
 16 bytes of the token's sha-256. the key sits in the fragment, which a browser never sends to a
-server, so the relay only ever learns the room, and a room doesn't give the token back.
+server, so the relay only ever learns the room, and a room doesn't give the token back. the page
+that opens the link takes the key out of the address bar at once and keeps it with the room in
+indexeddb, beside the games, along with whatever the match needs to pick up after a reload. an
+export leaves rooms out, keys and all.
 
 both browsers open a websocket to `/relay/<room>` and ask for two subprotocols, `caissa.v1` and
 `t.<token>`. the token rides in the `Sec-WebSocket-Protocol` header rather than the url, so it
@@ -235,8 +238,11 @@ nix build
 bun run relay
 ```
 
+the dev and preview servers pass `/relay/*` on to the relay at `127.0.0.1:$RELAY_PORT`, 8790
+unless set. `bun run test:e2e` starts its own relay at `$PORT + 2000`.
+
 any static host serves the build. it needs one rule: unknown paths answer with `index.html`, so
-that a link to `/review/<id>` reaches the app. games against a friend also need the relay at
+that a link to `/review/<id>` or `/p/<room>` reaches the app. games against a friend also need the relay at
 `/relay/*` on the same host, with websocket upgrades passed through. on nixos,
 `services.caissa.relay.enable` runs it as a hardened systemd service and routes `/relay/*` to it
 on the site's upstreamer virtual host, which needs an upstreamer with websocket upgrade support.
@@ -311,7 +317,7 @@ and 16 sockets go a lot less far.
 │   │   ├── board/       # the chessground board, themes, pieces, marks
 │   │   ├── sound/       # synthesized move sounds
 │   │   └── ui/          # the component kit
-│   ├── routes/          # home, play, review, analysis, games, settings
+│   ├── routes/          # home, play, friend rooms, review, analysis, games, settings
 │   └── service-worker/  # precache and offline navigation
 ├── static/pieces/       # the piece sets and their licenses
 └── tests/               # end-to-end tests on a phone and a desktop
