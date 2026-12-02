@@ -110,15 +110,20 @@ one player makes a link, `https://<host>/p/<room>#<key>`, and sends it. the room
 bytes and the key 32 more. the key sits in the fragment, which a browser never sends to a
 server, so the relay only ever learns the room.
 
-both browsers open a websocket to `/relay/<room>`. the relay, in [`relay/`](relay), holds two
-sockets per room and forwards each binary frame to the other socket untouched. it writes only
+both browsers open a websocket to `/relay/<room>?t=<token>`. the token is hkdf of the link's
+key with the info `relay`, so both players get the same one and nobody without the key can make
+it. the relay, in [`relay/`](relay), holds two sockets per room and forwards each binary frame
+to the other socket untouched. a room keeps the first token it sees and turns away any socket
+with another, so someone who learns a room's name from a log can't squat in it. it writes only
 small json text frames of its own: who is in the room, and a ping every 25 s, since cloudflare
 cuts a websocket that carries nothing for 100 s. it refuses origins outside its allow-list,
 frames over 8 KB, sockets that send more than about 20 messages a second, more than 16 sockets
-from one address, and new rooms past 2000. it closes a socket that stops reading with 128 KB
-queued, a room that forwarded nothing for two hours, and a room nobody joined within ten
-minutes. a socket that has missed a ping gives its place to a newcomer, so a phone that
-switched networks gets straight back in. it never logs a frame.
+from one client, and new rooms past 2000. a client is an ipv4 address or an ipv6 /64, and it
+takes its place in that count the moment its request arrives, before the upgrade. it closes a
+socket that stops reading with 128 KB queued, a room that forwarded nothing for two hours, and a
+room nobody joined within ten minutes. a socket that has missed two pings gives its place to a
+newcomer with the room's token, so a phone that switched networks gets straight back in. it
+never logs a frame.
 
 every frame is sealed with aes-256-gcm before it leaves the browser. each direction has its own
 key, derived with hkdf from the link's key, the room, the sender's role and a random epoch that
@@ -147,11 +152,24 @@ each side times its own moves and sends its time left with each move. clocks kee
 someone is away. a player may claim the game when the other clock has run 2 s past zero, or
 when the other side has been gone for a whole minute of its own turn. every remote move goes
 through chessops, and an illegal one ends the game as an error. a claim against you is checked
-against your own clock, and a draw or a takeback is accepted only when you asked for it. after a
-reconnect both sides compare their copies of the game and keep the one further along, as far as
-the side behind agreed to it: the other side's copy never changes your moves or your clock, and
-ends the game only in its own loss or in a draw you offered. the game is saved like any other,
-with the friend's name, unrated. friendship is its own reward.
+against your own device: a claim on time stands only once your clock reads zero, and never
+against a move you made with time left, and a claim of abandonment only when your link was
+really down, or your page closed, for a minute of your turn. sitting there thinking is not
+abandoning. a draw or a takeback is accepted only when you asked for it, and your offer lapses
+when the other side moves, since an honest answer always comes first. offers survive a reload.
+after a reconnect both sides compare their copies of the game and keep the one further along, as
+far as the side behind agreed to it: the other side's copy never changes your moves, and ends
+the game only in its own loss, in a draw you offered, or in a claim your own device bears out.
+
+two people can end a game at the same moment in different ways: both resign, one accepts a draw
+as the other resigns, a claim crosses a move. so whoever's game ends sends its final copy once,
+and the two copies settle. a side still playing takes the other's ending if it stands behind it.
+when both copies are finished and differ, and each side stands behind the other's ending, the
+ending with fewer moves wins, and on a tie the host's, and since both sides run the same rule
+they keep the same game. if either side can't stand behind the other's ending, it sends a
+dispute and the game ends as an error on both, whatever it said before. the saved clocks settle
+too, each to the lower of the two copies. the game is saved like any other, with the friend's
+name, unrated. friendship is its own reward.
 
 ## running it
 
@@ -175,6 +193,10 @@ that a link to `/review/<id>` reaches the app. games against a friend also need 
 `/relay/*` on the same host, with websocket upgrades passed through. on nixos,
 `services.caissa.relay.enable` runs it as a hardened systemd service and routes `/relay/*` to it
 on the site's upstreamer virtual host, which needs an upstreamer with websocket upgrade support.
+the relay counts sockets by the `X-Real-IP` that upstreamer writes from the visitor's address.
+behind cloudflare, set `services.caissa.behindCloudflare` so upstreamer trusts cloudflare's ranges
+and reads `CF-Connecting-IP`; otherwise every visitor looks like a handful of cloudflare edges,
+and 16 sockets go a lot less far.
 
 ## sharp edges
 
@@ -194,6 +216,8 @@ on the site's upstreamer virtual host, which needs an upstreamer with websocket 
 - **a friend's clock is on their honour.** each side reports its own time, and a modified app
   could lie about it, within what the clock allows and about two seconds a move past what your
   device saw. play friends.
+- **a friend can void a game.** a modified app can always send a dispute and turn a game whose
+  two final copies have not yet matched into an error. it can't win or draw one that way.
 
 ## file structure
 
