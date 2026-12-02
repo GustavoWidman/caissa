@@ -398,8 +398,11 @@ export class OnlineMatch {
 				if (m.ply >= 2) return this.#fail('the other side aborted a game under way');
 				return this.#settle(m.ply, { type: 'abort' });
 			case 'flag':
+				// A claim on this side's time stands only if this side's own clock agrees.
+				if (m.color === this.color && !this.#outOfTime(m.ply)) return this.#sync();
 				return this.#settle(m.ply, { type: 'timeout', color: m.color });
 			case 'abandon':
+				if (!this.#awayOnTurn(m.ply)) return this.#sync();
 				return this.#settle(m.ply, { type: 'abandoned', winner: remote });
 			case 'rematch':
 				if (s.phase.kind !== 'over') return;
@@ -425,6 +428,28 @@ export class OnlineMatch {
 		if (!s.adopt(theirs)) return this.#fail('the other side’s game is not a legal one');
 		this.offers = { ...this.offers, draw: null, takeback: null };
 		this.#tick();
+	}
+
+	/**
+	 * Whether this side's time, as its own clock runs it, was out when `ply` moves were on the
+	 * board, give or take the grace that covers the network.
+	 */
+	#outOfTime(ply: number): boolean {
+		const s = this.session!;
+		const tc = s.record.timeControl;
+		const moves = s.record.moves.length;
+		if (!tc || ply < 2 || ply > moves || s.moverAt(ply) !== this.color) return false;
+		const grace = this.#o.flagGraceMs ?? FLAG_GRACE_MS;
+		// A move of this side's that crossed the claim was made with the time it reports.
+		const left = ply === moves ? s.remainingMs(this.color) : s.record.clocks[ply]! - tc.incrementMs;
+		return left !== null && left <= grace;
+	}
+
+	/** Whether this side's turn at `ply` moves is the one on the board, and has lasted long enough to claim. */
+	#awayOnTurn(ply: number): boolean {
+		const s = this.session!;
+		if (ply !== s.record.moves.length || s.moverAt(ply) !== this.color) return false;
+		return Date.now() - s.turn.startedAt >= (this.#o.abandonMs ?? ABANDON_MS);
 	}
 
 	/** Sends this side's copy of the game, so a reconnect can reconcile the two. */
