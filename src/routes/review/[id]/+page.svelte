@@ -21,6 +21,7 @@
 	import type { Color, Fen, SquareName, Uci } from '#lib/chess/types.ts';
 	import type { CoachNote } from '#lib/coach/index.ts';
 	import { createAnalyser, createEngine, type Analyser } from '#lib/engine/index.ts';
+	import { useShortcuts } from '#lib/keys/shortcuts.svelte.ts';
 	import { expectedPoints, type MoveClass, type MoveJudgement } from '#lib/review/index.ts';
 	import type { GameId, Player } from '#lib/store/index.ts';
 	import Button from '#lib/ui/Button.svelte';
@@ -276,24 +277,23 @@
 		setTimeout(() => (copied = false), 1600);
 	}
 
-	function onkeydown(event: KeyboardEvent) {
-		if (mode !== 'moves' || event.target instanceof HTMLInputElement) return;
-		const target = {
-			ArrowLeft: ply - 1,
-			ArrowRight: ply + 1,
-			Home: 0,
-			End: fens.length - 1
-		}[event.key];
-		if (target === undefined || event.metaKey || event.ctrlKey || event.altKey) return;
-		event.preventDefault();
-		go(target);
-	}
+	const stepping = () => mode === 'moves';
+	useShortcuts({
+		screen: () => 'review',
+		actions: {
+			back: { run: () => go(ply - 1), when: stepping },
+			forward: { run: () => go(ply + 1), when: stepping },
+			start: { run: () => go(0), when: stepping },
+			end: { run: () => go(fens.length - 1), when: stepping },
+			flip: { run: () => (orientation = other(orientation)) },
+			nextMoment: { run: nextMistake, when: () => stepping() && nextMoment !== undefined }
+		}
+	});
 
 	const top = $derived(other(orientation));
 </script>
 
 <svelte:head><title>Game review · caissa</title></svelte:head>
-<svelte:window {onkeydown} />
 
 {#if phase.kind === 'missing'}
 	<p class="message">
