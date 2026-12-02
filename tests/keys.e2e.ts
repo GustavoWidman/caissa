@@ -33,6 +33,26 @@ async function typeMovesOn(page: Page) {
 	const toggle = page.getByRole('switch', { name: 'Type moves with the keyboard' });
 	await page.getByText('Type moves with the keyboard').click();
 	await expect(toggle).toBeChecked();
+	await expect.poll(() => storedTypeMoves(page)).toBe(true);
+}
+
+/** The typed-moves setting in IndexedDB, once its write has committed. */
+function storedTypeMoves(page: Page): Promise<boolean | undefined> {
+	return page.evaluate(
+		() =>
+			new Promise<boolean | undefined>((done) => {
+				const open = indexedDB.open('caissa');
+				open.onsuccess = () => {
+					const get = open.result.transaction('settings').objectStore('settings').get('settings');
+					get.onsuccess = () => {
+						done(get.result?.typeMoves);
+						open.result.close();
+					};
+					get.onerror = () => done(undefined);
+				};
+				open.onerror = () => done(undefined);
+			})
+	);
 }
 
 test('arrows, Home and End step through the game, and F flips the board', async ({ page }) => {
