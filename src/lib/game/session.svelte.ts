@@ -2,7 +2,7 @@ import { tick } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import type { FlourishTiming } from '#lib/board/flourishes/index.ts';
 import { enqueue, takeTurn, type Premoves } from '#lib/board/premoves.ts';
-import { botById, chooseMove, type Bot } from '#lib/bots/index.ts';
+import { botById, chooseMove, speechFor, type Bot } from '#lib/bots/index.ts';
 import type { OpeningBook } from '#lib/chess/openings.ts';
 import { legalMoves, outcomeOf, positionOf, replay, turnOf } from '#lib/chess/position.ts';
 import type { Color, Evaluation, Fen, GameResult, Uci } from '#lib/chess/types.ts';
@@ -183,6 +183,8 @@ export class GameSession {
 	#movedAt = -Infinity;
 	/** The player's move the board is celebrating, and when its flourish ends. */
 	#flourish: { readonly index: number; readonly endsAt: number } | null = null;
+	/** The ply of the position on which the bot last spoke, so it keeps its lines spaced out. */
+	#spokeAt: number | null = null;
 	#waiters: { test: () => boolean; resolve: () => void }[] = [];
 
 	constructor(record: GameRecord, deps: SessionDeps) {
@@ -545,6 +547,7 @@ export class GameSession {
 			if (index >= keep) this.judgements.delete(index);
 		for (const index of this.#coached) if (index >= keep) this.#coached.delete(index);
 		this.#flourish = null;
+		if (this.#spokeAt !== null && this.#spokeAt > keep) this.#spokeAt = keep;
 		this.turn = { startedAt: Date.now() - spent, stoppedAt: null };
 		this.viewing = null;
 		this.coachNote = null;
@@ -942,7 +945,31 @@ export class GameSession {
 			this.#celebrate(i, judgement.class);
 			this.#react(i, judgement);
 		}
+		this.#chat();
 		this.#notify();
+	}
+
+	/**
+	 * Lets the bot react to the latest move: a blunder, a brilliant move, a check, or the game
+	 * tipping. It says what the judgements and evaluations so far support, at most once every
+	 * QUIET_PLIES plies.
+	 */
+	#chat() {
+		const { bot, botColor } = this;
+		if (!bot || botColor === null || this.phase.kind === 'over') return;
+		const speech = speechFor(
+			{
+				bot,
+				botColor,
+				fens: this.fens,
+				judgements: this.judgements,
+				evaluations: this.evaluations
+			},
+			this.#spokeAt
+		);
+		if (!speech) return;
+		this.speech = speech.line;
+		this.#spokeAt = this.fens.length - 1;
 	}
 
 	async #evaluation(fen: Fen): Promise<Evaluation | undefined> {
