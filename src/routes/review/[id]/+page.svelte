@@ -144,6 +144,13 @@
 		return { fen, lastMove: squares(current.uci), moveClass, shapes };
 	});
 
+	/** The positions from the start to the one on the board. */
+	const line = $derived.by(() => {
+		if (retry.kind === 'off') return fens.slice(0, ply + 1);
+		const before = fens.slice(0, retry.ply);
+		return retry.kind === 'trying' ? before : [...before, view.fen];
+	});
+
 	const score = $derived(session.evals[retry.kind === 'off' ? ply : retry.ply - 1]?.score ?? null);
 
 	const startNote = $derived<CoachNote>({
@@ -333,6 +340,7 @@
 					</div>
 					<Board
 						fen={view.fen}
+						{line}
 						{orientation}
 						movable={retry.kind === 'trying' ? student : null}
 						lastMove={view.lastMove}
