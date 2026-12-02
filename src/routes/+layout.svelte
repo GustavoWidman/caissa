@@ -3,6 +3,8 @@
 	import { onMount } from 'svelte';
 	import { on } from 'svelte/events';
 	import { prefersReducedMotion } from 'svelte/motion';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import ShortcutsSheet from '#lib/keys/ShortcutsSheet.svelte';
@@ -52,6 +54,8 @@
 
 	const home = resolve('/');
 	const pushed = $derived(PUSHED.includes(page.route.id ?? ''));
+	const phone = new MediaQuery('(max-width: 759px)');
+	const depth = (route: string | null | undefined) => (PUSHED.includes(route ?? '') ? 1 : 0);
 	const isCurrent = (routes: readonly string[]) => {
 		const id = page.route.id ?? '';
 		return routes.some((r) => id === r || (r !== '/' && id.startsWith(`${r}/`)));
@@ -71,6 +75,29 @@
 		else root.dataset.theme = theme;
 		const meta = document.querySelector('meta[name="theme-color"]');
 		meta?.setAttribute('content', getComputedStyle(document.body).backgroundColor);
+	});
+
+	/**
+	 * On a phone, a pushed screen slides in from the right and slides back out on the way back,
+	 * while the bars stay in place. A tab switch, or a change within one screen, is instant.
+	 */
+	onNavigate((navigation) => {
+		const from = navigation.from?.route.id;
+		const to = navigation.to?.route.id;
+		if (!document.startViewTransition || prefersReducedMotion.current || !phone.current) return;
+		if (!from || !to || from === to || (depth(from) === 0 && depth(to) === 0)) return;
+		const back =
+			depth(to) < depth(from) ||
+			(depth(to) === depth(from) && navigation.type === 'popstate' && (navigation.delta ?? 0) < 0);
+		const root = document.documentElement;
+		root.dataset.navigation = back ? 'back' : 'forward';
+		return new Promise((ready) => {
+			const transition = document.startViewTransition(async () => {
+				ready();
+				await navigation.complete;
+			});
+			void transition.finished.finally(() => delete root.dataset.navigation);
+		});
 	});
 
 	onMount(unlockAudioOnGesture);
@@ -142,6 +169,7 @@
 		z-index: 50;
 		height: var(--status-bar);
 		background-color: var(--bg);
+		view-transition-name: status-band;
 	}
 
 	.rail {
@@ -158,6 +186,7 @@
 		padding: 0 env(safe-area-inset-right, 0px) var(--safe-bottom) env(safe-area-inset-left, 0px);
 		background: var(--surface);
 		border-top: 1px solid var(--border);
+		view-transition-name: tabbar;
 	}
 
 	.tab {
