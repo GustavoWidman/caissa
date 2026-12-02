@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+	import { prefersReducedMotion } from 'svelte/motion';
 	import type { Color } from '#lib/chess/types.ts';
 	import ClassBadge from './ClassBadge.svelte';
 
@@ -45,12 +46,14 @@
 		scroller.scrollTo({ left, top, behavior });
 	}
 
-	$effect(() => reveal('smooth'));
+	const glide = (): ScrollBehavior => (prefersReducedMotion.current ? 'instant' : 'smooth');
+
+	$effect(() => reveal(glide()));
 
 	$effect(() => {
 		let first = true;
 		const observer = new ResizeObserver(() => {
-			reveal(first ? 'instant' : 'smooth');
+			reveal(first ? 'instant' : glide());
 			first = false;
 		});
 		observer.observe(list);
