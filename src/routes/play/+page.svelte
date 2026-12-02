@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { pieceUrl } from '#lib/board/themes.ts';
 	import { faceOf } from '#lib/bots/faces.ts';
-	import { BOTS, botById, type BotId } from '#lib/bots/roster.ts';
+	import { BOTS, bandOf, botById, type BotId } from '#lib/bots/roster.ts';
 	import type { Color } from '#lib/chess/types.ts';
 	import {
 		ASSIST_LABELS,
@@ -51,9 +51,9 @@
 	const preset = $derived(custom ? 'custom' : (presetOf(assists) ?? 'custom'));
 	const rated = $derived(bot !== null && isUnaided(assists));
 
-	const OPPONENTS: readonly { value: Opponent; label: string; wide?: boolean }[] = [
+	const OPPONENTS: readonly { value: Opponent; label: string; wide?: boolean; group?: string }[] = [
 		{ value: FRIEND, label: 'A friend on this device', wide: true },
-		...BOTS.map((b) => ({ value: b.id, label: `${b.name} ${b.rating}` }))
+		...BOTS.map((b) => ({ value: b.id, label: `${b.name} ${b.rating}`, group: bandOf(b).label }))
 	];
 
 	const COLORS = [
