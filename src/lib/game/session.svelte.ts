@@ -75,6 +75,8 @@ export interface RemoteHooks {
 	moved(move: PlayedMove): void;
 	/** This device's player ran out of time. */
 	flagged(): void;
+	/** The game ended, however it ended. */
+	ended(): void;
 }
 
 /** How a game against a remote player ends when the two sides settle it. */
@@ -715,25 +717,9 @@ export class GameSession {
 		for (let i = 0; i < keep; i++) if (copy.moves[i] !== mine[i]) return false;
 		for (let i = keep; i < copy.moves.length; i++)
 			if (this.moverAt(i) !== this.remoteColor) return false;
-		let fens: Fen[];
-		try {
-			fens = replay(this.record.startFen, copy.moves);
-		} catch {
-			return false;
-		}
+		const outcome = this.#check(copy);
+		if (outcome === false) return false;
 		const timed = this.record.timeControl !== null;
-		if (timed && copy.clocks.length !== copy.moves.length) return false;
-		const outcome = outcomeOf(fens);
-		const BOARD = ['checkmate', 'stalemate', 'insufficient', 'threefold', 'fifty-move'];
-		const byBoard = copy.result && BOARD.includes(copy.result.termination);
-		if (byBoard && JSON.stringify(outcome) !== JSON.stringify(copy.result)) return false;
-		if (outcome && copy.result && !byBoard) return false;
-		if (copy.result?.termination === 'timeout') {
-			// The flag falls on the side to move, and the other side wins if it has mating material.
-			const flagged = turnOf(fens.at(-1)!);
-			const canWin = !positionOf(fens.at(-1)!).hasInsufficientMaterial(other(flagged));
-			if (copy.result.winner !== (canWin ? other(flagged) : null)) return false;
-		}
 		const result = copy.result ?? outcome;
 
 		this.#cancelBot();
@@ -752,6 +738,90 @@ export class GameSession {
 		} else this.phase = this.#isRemoteTurn() ? { kind: 'remote' } : { kind: 'human' };
 		this.#commit();
 		return true;
+	}
+
+	/**
+	 * Replaces a finished game against a remote player with the other side's finished copy, when
+	 * the two sides settled on that copy's ending. The first `keep` moves, which both copies
+	 * share, keep this side's clocks. False, changing nothing, when the game is not over, or the
+	 * copy has no result, is not a legal game, or names a result that does not follow from its
+	 * moves.
+	 */
+	rewrite(copy: GameCopy, keep: number): boolean {
+		const mine = this.record;
+		if (this.phase.kind !== 'over' || !this.vsRemote || !copy.result) return false;
+		if (keep < 0 || keep > mine.moves.length || keep > copy.moves.length) return false;
+		for (let i = 0; i < keep; i++) if (copy.moves[i] !== mine.moves[i]) return false;
+		if (this.#check(copy) === false) return false;
+		const result = copy.result;
+		this.record = {
+			...mine,
+			moves: [...copy.moves],
+			clocks: mine.timeControl ? [...mine.clocks.slice(0, keep), ...copy.clocks.slice(keep)] : [],
+			takebacks: copy.takebacks,
+			result,
+			updatedAt: Date.now()
+		};
+		for (const index of [...this.judgements.keys()])
+			if (index >= keep) this.judgements.delete(index);
+		for (const index of this.#coached) if (index >= keep) this.#coached.delete(index);
+		this.viewing = null;
+		this.phase = { kind: 'over', result };
+		this.#commit();
+		return true;
+	}
+
+	/**
+	 * Ends a game against a remote player with an error, replacing any result it had: the two
+	 * sides could not agree how it ended. Moves of this side's own after `plies` are dropped, as
+	 * moves that crossed the other side's ending, so both copies keep the same moves.
+	 */
+	annul(plies: number = this.record.moves.length): void {
+		if (!this.vsRemote) return;
+		const moves = this.record.moves.length;
+		let own = plies >= 0;
+		for (let i = Math.max(0, plies); i < moves; i++) own &&= this.moverAt(i) === this.humanColor;
+		if (own && plies < moves) {
+			this.#cancelBot();
+			const result = this.record.result;
+			this.#undo(moves - plies);
+			if (result) this.record = { ...this.record, result };
+		}
+		if (this.phase.kind !== 'over') {
+			this.#dispatch({ type: 'failed' });
+			this.#commit();
+			return;
+		}
+		const result: GameResult = { winner: null, termination: 'error' };
+		this.record = { ...this.record, result, updatedAt: Date.now() };
+		this.phase = { kind: 'over', result };
+		this.#commit();
+	}
+
+	/**
+	 * Whether a copy of this game is a legal one whose result follows from its moves: the
+	 * outcome on the board, or null, when it is; false when it is not.
+	 */
+	#check(copy: GameCopy): GameResult | null | false {
+		let fens: Fen[];
+		try {
+			fens = replay(this.record.startFen, copy.moves);
+		} catch {
+			return false;
+		}
+		if (this.record.timeControl !== null && copy.clocks.length !== copy.moves.length) return false;
+		const outcome = outcomeOf(fens);
+		const BOARD = ['checkmate', 'stalemate', 'insufficient', 'threefold', 'fifty-move'];
+		const byBoard = copy.result && BOARD.includes(copy.result.termination);
+		if (byBoard && JSON.stringify(outcome) !== JSON.stringify(copy.result)) return false;
+		if (outcome && copy.result && !byBoard) return false;
+		if (copy.result?.termination === 'timeout') {
+			// The flag falls on the side to move, and the other side wins if it has mating material.
+			const flagged = turnOf(fens.at(-1)!);
+			const canWin = !positionOf(fens.at(-1)!).hasInsufficientMaterial(other(flagged));
+			if (copy.result.winner !== (canWin ? other(flagged) : null)) return false;
+		}
+		return outcome;
 	}
 
 	get canAbort(): boolean {
@@ -811,6 +881,7 @@ export class GameSession {
 		this.hint = null;
 		this.#deps.live.clear(this.record.id);
 		this.#deps.sound('end');
+		this.#deps.remote?.ended();
 		const bot = this.bot;
 		if (bot && result.termination !== 'aborted') {
 			const { lines } = bot;

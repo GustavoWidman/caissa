@@ -638,7 +638,11 @@ describe('a game against a remote player', () => {
 			...h,
 			deps: {
 				...h.deps,
-				remote: { moved: (m) => void moved.push(m), flagged: () => void flagged++ }
+				remote: {
+					moved: (m) => void moved.push(m),
+					flagged: () => void flagged++,
+					ended: () => undefined
+				}
 			}
 		});
 		return { session, moved, flagged: () => flagged, h };

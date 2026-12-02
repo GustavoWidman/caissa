@@ -64,6 +64,8 @@ interface Player {
 	match: OnlineMatch;
 	link: Link;
 	saved: GameRecord[];
+	/** Stops the match hearing the other side, so that this side's link speaks only as a test says. */
+	mute(): void;
 }
 
 async function player(
@@ -82,6 +84,12 @@ async function player(
 		instance
 	});
 	const saved: GameRecord[] = [];
+	let heard = true;
+	const on = link.on.bind(link);
+	link.on = ((event, handler) =>
+		on(event, ((...args: never[]) => {
+			if (heard || event !== 'message') (handler as (...a: never[]) => void)(...args);
+		}) as never)) as Link['on'];
 	const match = new OnlineMatch({
 		link,
 		role,
@@ -95,7 +103,7 @@ async function player(
 		...extra
 	});
 	open.push(match, link);
-	return { match, link, saved };
+	return { match, link, saved, mute: () => void (heard = false) };
 }
 
 async function setup({
@@ -276,6 +284,19 @@ describe('an online match', () => {
 		expect(host.saved.at(-1)!.result?.termination).toBe('error');
 	});
 
+	it('ends the game on the other device too when it finds a message impossible', async () => {
+		const { host, guest } = await setup({ terms: { ...openingTerms(), hostColor: 'white' } });
+		await start(host, guest);
+		await play(host, guest, ['e2e4']);
+		guest.link.send({ type: 'abort', game: 0, ply: 4 } satisfies Message);
+		await until(() => guest.match.session!.phase.kind === 'over');
+		for (const p of [host, guest])
+			expect(p.saved.at(-1)).toMatchObject({
+				moves: ['e2e4'],
+				result: { winner: null, termination: 'error' }
+			});
+	});
+
 	it('hears a flag that fell on the other device', async () => {
 		const clock = { initialMs: 300, incrementMs: 0 };
 		const { host, guest } = await setup({
@@ -402,8 +423,12 @@ describe('an online match under faults', () => {
 	});
 });
 
-/** Sends a message from `from`'s device as a modified app would, and waits until it is handled. */
+/**
+ * Sends a message from `from`'s device as a modified app would, and waits until it is handled.
+ * From then on `from`'s own match hears nothing, so it never answers for the modified app.
+ */
 async function forge(from: Player, message: Message) {
+	from.mute();
 	from.link.send(message);
 	await until(() => from.link.pending === 0);
 }
@@ -619,16 +644,35 @@ describe('an online match taking a modified app’s copy of the game', () => {
 		...copy
 	});
 
-	it('plays on through a result this side never agreed to', async () => {
-		const { white, black } = await opening();
-		await forge(black, sync({ result: { winner: 'black', termination: 'resignation' } }));
-		await forge(black, sync({ result: { winner: 'black', termination: 'abandoned' } }));
-		await forge(black, sync({ result: { winner: null, termination: 'agreement' } }));
-		await forge(black, sync({ result: { winner: null, termination: 'aborted' } }));
-		await forge(black, sync({ result: { winner: 'black', termination: 'timeout' } }));
-		await forge(black, sync({ result: { winner: null, termination: 'error' } }));
-		expect(white.match.session!.phase.kind).toBe('remote');
-		expect(white.match.error).toBeNull();
+	it('ends the game with an error, not the result, when it never agreed to that result', async () => {
+		const results = [
+			{ winner: 'black', termination: 'resignation' },
+			{ winner: 'black', termination: 'abandoned' },
+			{ winner: null, termination: 'agreement' },
+			{ winner: null, termination: 'aborted' },
+			{ winner: 'black', termination: 'timeout' }
+		] as const;
+		for (const result of results) {
+			const { white, black } = await opening();
+			await forge(black, sync({ result }));
+			expect(white.match.session!.record).toMatchObject({
+				moves: ['e2e4', 'e7e5', 'g1f3'],
+				result: { winner: null, termination: 'error' }
+			});
+		}
+	});
+
+	it('keeps a finished game both sides sent alike against a later dispute', async () => {
+		const { host, guest } = await setup({ terms: { ...openingTerms(), hostColor: 'white' } });
+		await start(host, guest);
+		await play(host, guest, FOOLS_MATE);
+		await until(() => host.link.pending === 0 && guest.link.pending === 0);
+		await new Promise((r) => setTimeout(r, 50));
+		await forge(guest, { type: 'dispute', game: 0, ply: 4 });
+		expect(host.match.session!.record.result).toEqual({
+			winner: 'black',
+			termination: 'checkmate'
+		});
 	});
 
 	it('takes a loss the other side owns up to, and a draw this side offered', async () => {
@@ -674,5 +718,131 @@ describe('an online match taking a modified app’s copy of the game', () => {
 		const { clocks } = white.match.session!.record;
 		expect(clocks.slice(0, 3)).toEqual(own);
 		expect(clocks[3]).toBeLessThanOrEqual(60_000);
+	});
+});
+
+describe('an online match whose two sides end it at once', () => {
+	async function opening(terms: Partial<Terms> = {}) {
+		const all = { ...openingTerms(), hostColor: 'white' as const, ...terms };
+		const { relay, host, guest } = await setup({ terms: all });
+		await start(host, guest);
+		return { relay, white: host, black: guest };
+	}
+
+	/** Waits until both sides have finished and gone quiet, and returns the game both saved. */
+	async function settled(white: Player, black: Player) {
+		const done = () =>
+			[white, black].every((p) => p.match.session!.phase.kind === 'over' && p.link.pending === 0);
+		await until(done);
+		await new Promise((r) => setTimeout(r, 150));
+		await until(done);
+		const [w, b] = [white, black].map((p) => {
+			const { moves, takebacks, result } = p.saved.at(-1)!;
+			return { moves, takebacks, result };
+		});
+		expect(w).toEqual(b);
+		return w!;
+	}
+
+	it('ends on the host’s copy when two resignations cross', async () => {
+		const { relay, white, black } = await opening();
+		await play(white, black, ['e2e4', 'e7e5']);
+		relay.disconnect('host');
+		white.match.resign();
+		black.match.resign();
+		relay.reconnect('host');
+		expect(await settled(white, black)).toEqual({
+			moves: ['e2e4', 'e7e5'],
+			takebacks: 0,
+			result: { winner: 'black', termination: 'resignation' }
+		});
+	});
+
+	it('ends on the host’s copy when an accepted draw crosses a resignation', async () => {
+		const { relay, white, black } = await opening();
+		await play(white, black, ['e2e4', 'e7e5']);
+		black.match.offerDraw();
+		await until(() => white.match.offers.draw?.by === 'peer');
+		relay.disconnect('host');
+		white.match.answerDraw(true);
+		black.match.resign();
+		relay.reconnect('host');
+		expect(await settled(white, black)).toEqual({
+			moves: ['e2e4', 'e7e5'],
+			takebacks: 0,
+			result: { winner: null, termination: 'agreement' }
+		});
+	});
+
+	it('ends with an error when a claim on time comes before the move that started the clock, and the player moves', async () => {
+		const { relay, white, black } = await opening({ clock: { initialMs: 800, incrementMs: 0 } });
+		await play(white, black, ['e2e4', 'e7e5', 'g1f3']);
+		relay.disconnect('host');
+		black.match.move('b8c6' as Uci);
+		await until(() => black.match.claims.flag, 3000);
+		black.match.claimFlag();
+		relay.reconnect('host');
+		await until(() => white.match.session!.record.moves.length === 4);
+		await until(() => white.link.pending === 0 && black.link.pending === 0);
+		expect(white.match.session!.phase.kind).toBe('human');
+		expect(white.match.move('f1b5' as Uci)).toBe(true);
+		expect(await settled(white, black)).toEqual({
+			moves: ['e2e4', 'e7e5', 'g1f3', 'b8c6'],
+			takebacks: 0,
+			result: { winner: null, termination: 'error' }
+		});
+	});
+
+	it('ends with an error when a claim of abandonment crosses the turn it claims, delivered late', async () => {
+		const { relay, white, black } = await opening();
+		await play(white, black, ['e2e4', 'e7e5', 'g1f3']);
+		relay.disconnect('host');
+		black.match.move('b8c6' as Uci);
+		await until(() => black.match.claims.abandon, 3000);
+		black.match.claimAbandon();
+		relay.reconnect('host');
+		expect(await settled(white, black)).toEqual({
+			moves: ['e2e4', 'e7e5', 'g1f3', 'b8c6'],
+			takebacks: 0,
+			result: { winner: null, termination: 'error' }
+		});
+	});
+
+	it('ends on the resignation when it crosses the acceptance of a takeback', async () => {
+		const { relay, white, black } = await opening({
+			aids: { host: aids('takebacks'), guest: NO_AIDS }
+		});
+		await play(white, black, ['e2e4', 'e7e5', 'g1f3']);
+		white.match.requestTakeback();
+		await until(() => black.match.offers.takeback?.by === 'peer');
+		relay.disconnect('host');
+		black.match.answerTakeback(true);
+		white.match.resign();
+		relay.reconnect('host');
+		expect(await settled(white, black)).toEqual({
+			moves: ['e2e4', 'e7e5', 'g1f3'],
+			takebacks: 0,
+			result: { winner: 'black', termination: 'resignation' }
+		});
+	});
+
+	it('takes back across a cancel and a move, then ends on the resignation that follows', async () => {
+		const { relay, white, black } = await opening({
+			aids: { host: aids('takebacks'), guest: NO_AIDS }
+		});
+		await play(white, black, ['e2e4', 'e7e5', 'g1f3', 'b8c6']);
+		white.match.requestTakeback();
+		await until(() => black.match.offers.takeback?.by === 'peer');
+		relay.disconnect('host');
+		white.match.cancelTakeback();
+		expect(white.match.move('f1c4' as Uci)).toBe(true);
+		black.match.answerTakeback(true);
+		black.match.resign();
+		relay.reconnect('host');
+		expect(await settled(white, black)).toEqual({
+			moves: ['e2e4', 'e7e5'],
+			takebacks: 1,
+			result: { winner: 'white', termination: 'resignation' }
+		});
 	});
 });

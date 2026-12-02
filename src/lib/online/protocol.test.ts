@@ -52,6 +52,7 @@ describe('protocol', () => {
 			{ type: 'abort', game: 0, ply: 1 },
 			{ type: 'flag', game: 0, ply: 31, color: 'black' },
 			{ type: 'abandon', game: 0, ply: 31 },
+			{ type: 'dispute', game: 0, ply: 31 },
 			{ type: 'rematch', game: 0 },
 			{ type: 'rematchAnswer', game: 0, accept: true },
 			{
