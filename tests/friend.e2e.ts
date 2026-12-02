@@ -133,3 +133,25 @@ test('a room open in a second tab waits there until the first lets it go', async
 	await ana.close();
 	await expect(second.getByText('Send your friend the link below.')).toBeVisible();
 });
+
+/** Two friends in a room who both pressed Ready, on the game screen. */
+async function seated(browser: Browser): Promise<[Page, Page]> {
+	const ana = await person(browser, 'Ana');
+	const bo = await person(browser, 'Bo');
+	await ana.goto('/friend');
+	await expect(ana.getByText('Send your friend the link below.')).toBeVisible();
+	await bo.goto(await inviteOf(ana));
+	await expect(bo.getByRole('heading', { name: 'Game with Ana' })).toBeVisible();
+	await ana.getByRole('button', { name: 'Ready' }).click();
+	await bo.getByRole('button', { name: 'Ready' }).click();
+	for (const page of [ana, bo]) await expect(page.locator('cg-board')).toBeVisible();
+	return [ana, bo];
+}
+
+test("on a phone the friend's bar follows the move strip", async ({ browser, isMobile }) => {
+	test.skip(!isMobile, 'the strip and the bars stack on a phone');
+	const [ana] = await seated(browser);
+	const strip = (await ana.locator('.phone .strip').boundingBox())!;
+	const bar = (await ana.locator('.phone .bar.top').boundingBox())!;
+	expect(bar.y).toBeCloseTo(strip.y + strip.height, 0);
+});
