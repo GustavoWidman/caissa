@@ -102,8 +102,8 @@ test('arrow keys move through the bots and Enter goes on', async ({ page }) => {
 	await page.goto('/play?opponent=pip');
 	await opponent(page, 'Pip').focus();
 	await page.keyboard.press('ArrowRight');
-	await expect(opponent(page, 'Juniper')).toBeFocused();
-	await expect(opponent(page, 'Juniper')).toHaveAttribute('aria-checked', 'true');
+	await expect(opponent(page, 'Tobi')).toBeFocused();
+	await expect(opponent(page, 'Tobi')).toHaveAttribute('aria-checked', 'true');
 	await page.keyboard.press('ArrowLeft');
 	await page.keyboard.press('ArrowLeft');
 	await expect(page.getByRole('radio', { name: 'A friend on this device' })).toBeFocused();
@@ -111,6 +111,23 @@ test('arrow keys move through the bots and Enter goes on', async ({ page }) => {
 	await page.keyboard.press('Enter');
 	if (isPhone(page)) await expect(page).toHaveURL(/opponent=pip&step=options$/);
 	else await expect(page).toHaveURL(/\/play\/[^/?]+$/);
+});
+
+test('the bots come grouped by rating band', async ({ page }) => {
+	await page.goto('/play');
+	const grid = page.getByRole('radiogroup', { name: 'Opponent' });
+	const bands = grid.getByRole('heading');
+	await expect(bands).toHaveText([
+		'250–550',
+		'600–900',
+		'1000–1300',
+		'1400–1700',
+		'1800–2000',
+		'2100–2300',
+		'2400–2700',
+		'2800+'
+	]);
+	await expect(grid.getByRole('radio')).toHaveCount(50);
 });
 
 test('the Rated badge shows beside unaided assists against a bot', async ({ page }) => {

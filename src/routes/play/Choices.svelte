@@ -6,6 +6,8 @@
 		readonly label: string;
 		/** Spans the whole row. */
 		readonly wide?: boolean;
+		/** A heading shown above the first option of each run of options that share it. */
+		readonly group?: string;
 	}
 
 	interface Props {
@@ -55,6 +57,9 @@
 <div class="choices" role="radiogroup" aria-label={label} bind:this={group}>
 	{#each options as choice, index (choice.value)}
 		{@const checked = choice.value === value}
+		{#if choice.group && choice.group !== options[index - 1]?.group}
+			<h3 class="group">{choice.group}</h3>
+		{/if}
 		<button
 			type="button"
 			role="radio"
@@ -114,5 +119,13 @@
 
 	.wide {
 		grid-column: 1 / -1;
+	}
+
+	.group {
+		grid-column: 1 / -1;
+		margin-top: var(--space-2);
+		font-size: var(--text-sm);
+		font-weight: 700;
+		color: var(--text-muted);
 	}
 </style>
