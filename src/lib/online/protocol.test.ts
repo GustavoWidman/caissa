@@ -12,7 +12,7 @@ describe('protocol', () => {
 				type: 'hello',
 				v: PROTOCOL_VERSION,
 				app: '0.21.0',
-				profile: { name: 'Ana', face: { hue: 210, eyes: [1, 2] } },
+				profile: { name: 'Ana', face: { hue: 210, eyes: [1, 2] }, rating: 1512 },
 				agreed: { rev: 3, terms: openingTerms() },
 				ready: { rev: 3, hash: 'a'.repeat(64), commit: 'b'.repeat(64) }
 			},
@@ -148,6 +148,20 @@ describe('protocol', () => {
 			parseMessage({ type: 'hello', v: 1, app: '1', profile: { name, face: {} }, agreed: null });
 		expect(hello('  ')).toMatchObject({ profile: { name: 'Friend' } });
 		expect(hello('x'.repeat(100))).toMatchObject({ profile: { name: 'x'.repeat(40) } });
+	});
+
+	it('keeps a rating only when it is a plausible one', () => {
+		const rated = (rating: unknown) =>
+			parseMessage({
+				type: 'hello',
+				v: 1,
+				app: '1',
+				profile: { name: 'Ana', face: {}, rating },
+				agreed: null
+			});
+		expect(rated(1511.6)).toMatchObject({ profile: { rating: 1512 } });
+		for (const bad of [-1, 9000, NaN, '1500', null])
+			expect(rated(bad)).not.toHaveProperty('profile.rating');
 	});
 });
 

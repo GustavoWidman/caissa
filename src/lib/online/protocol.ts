@@ -35,6 +35,8 @@ export interface Profile {
 	readonly name: string;
 	/** The player's face, opaque to the protocol. */
 	readonly face: JsonObject;
+	/** The player's rating against the bots, once they have one. */
+	readonly rating?: number;
 }
 
 export interface Revision {
@@ -137,6 +139,7 @@ const HEX64 = /^[0-9a-f]{64}$/;
 
 const MAX_NAME = 40;
 const MAX_FACE_BYTES = 4096;
+const MAX_RATING = 4000;
 const MAX_SECRET = 128;
 
 const PID = /^[A-Za-z0-9_-]{1,32}$/;
@@ -146,7 +149,11 @@ function parseProfile(value: unknown): Profile | undefined {
 	if (!isObject(value) || typeof value.name !== 'string' || !isObject(value.face)) return undefined;
 	const name = value.name.trim().slice(0, MAX_NAME);
 	if (JSON.stringify(value.face).length > MAX_FACE_BYTES) return undefined;
-	return { name: name || 'Friend', face: value.face as JsonObject };
+	const profile = { name: name || 'Friend', face: value.face as JsonObject };
+	const { rating } = value;
+	return typeof rating === 'number' && rating >= 0 && rating <= MAX_RATING
+		? { ...profile, rating: Math.round(rating) }
+		: profile;
 }
 
 function parseReady(value: unknown): ReadyMark | undefined {
