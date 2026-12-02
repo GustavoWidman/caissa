@@ -9,6 +9,10 @@
  * ten moves, and how many plies it stays in the book.
  *
  *   bun scripts/personalities-check.ts [--samples 3] [--openings 16] [--jobs 6] [--bots pip,otto]
+ *                                      [--engine-only]
+ *
+ * Bots within Maia's range play with Maia, as in the app; `--engine-only` makes every bot pick
+ * among the engine's lines instead.
  *
  * Traps are judged the same way for every bot: the move is searched to 10,000 nodes, and it is
  * a trap when the opponent's most natural reply loses at least TRAP_GAIN against the engine's.
@@ -24,6 +28,8 @@ import { START_FEN, outcomeOf, play, positionOf, turnOf } from '#lib/chess/posit
 import type { Fen, Uci } from '#lib/chess/types.ts';
 import type { Engine } from '#lib/engine/index.ts';
 import { createNodeEngine } from '#lib/engine/node.ts';
+import type { Maia } from '#lib/maia/index.ts';
+import { createNodeMaia } from '#lib/maia/node.ts';
 import { mulberry32 } from '#lib/random.ts';
 
 const { values: args } = parseArgs({
@@ -32,7 +38,8 @@ const { values: args } = parseArgs({
 		openings: { type: 'string', default: '16' },
 		jobs: { type: 'string', default: '6' },
 		bots: { type: 'string' },
-		seed: { type: 'string', default: '1' }
+		seed: { type: 'string', default: '1' },
+		'engine-only': { type: 'boolean', default: false }
 	}
 });
 
@@ -74,7 +81,12 @@ async function isTrap(measure: Engine, fen: Fen, uci: Uci): Promise<boolean> {
 	return (await trapGain(measure, fen, uci, value, line.pv[1])) >= TRAP_GAIN;
 }
 
-async function measureBot(bot: Bot, engine: Engine, measure: Engine): Promise<Tendencies> {
+async function measureBot(
+	bot: Bot,
+	engine: Engine,
+	measure: Engine,
+	maia: Maia | undefined
+): Promise<Tendencies> {
 	const t: Tendencies = {
 		moves: 0,
 		king: 0,
@@ -102,6 +114,7 @@ async function measureBot(bot: Bot, engine: Engine, measure: Engine): Promise<Te
 				fen,
 				history: PAST_THE_BOOK,
 				engine,
+				maia,
 				random: mulberry32(seed * 7919 + s),
 				clockMs: null
 			},
@@ -133,7 +146,7 @@ async function measureBot(bot: Bot, engine: Engine, measure: Engine): Promise<Te
 	}
 
 	// The opponent keeps to the book as long as it can, so the bot is the one that leaves it.
-	const neutral = { ...baseStyle(bot.rating), bookPlies: OPENING_PLIES };
+	const neutral = { ...baseStyle(bot.rating), bookPlies: OPENING_PLIES, maia: style.maia };
 	for (let g = 0; g < Number(args.openings); g++) {
 		await engine.newGame();
 		const random = mulberry32(seed * 104_729 + g);
@@ -147,7 +160,7 @@ async function measureBot(bot: Bot, engine: Engine, measure: Engine): Promise<Te
 			const fen = fens.at(-1)!;
 			const own = turnOf(fen) === botSide;
 			const { uci } = await chooseWithStyle(
-				{ bot, fen, history, engine, random, clockMs: null },
+				{ bot, fen, history, positions: fens, engine, maia, random, clockMs: null },
 				own ? style : neutral
 			);
 			const f = own ? featuresOf(fen, uci) : undefined;
@@ -173,15 +186,17 @@ await Promise.all(
 	Array.from({ length: Number(args.jobs) }, async () => {
 		const engine = await createNodeEngine();
 		const measure = await createNodeEngine();
+		const maia = args['engine-only'] ? undefined : await createNodeMaia();
 		while (next < bots.length) {
 			const bot = bots[next++]!;
 			if (!bot.personality) continue;
-			measured.set(bot, await measureBot(bot, engine, measure));
+			measured.set(bot, await measureBot(bot, engine, measure, maia));
 			const elapsed = ((performance.now() - started) / 1000).toFixed(0);
 			console.error(`${bot.name}: ${elapsed}s`);
 		}
 		engine.dispose();
 		measure.dispose();
+		maia?.dispose();
 	})
 );
 
