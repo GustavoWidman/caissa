@@ -42,10 +42,12 @@ export type Body =
 	/** Offers the next game, or takes the other side's offer of it. */
 	| { readonly t: 'rematch' }
 	/**
-	 * The guest's dispute of entry `at`, which its own clock or absences did not bear out: the
-	 * game ends with an error, as it stood before that entry.
+	 * The guest's dispute, which ends the game with an error, as it stood before entry `at`. With
+	 * no `pid`, it disputes entry `at`, which its own clock or absences did not bear out. With
+	 * one, it disputes what became of its proposal `pid`, which the host refused though the
+	 * rules allowed it, or left unanswered, when the log was `at` entries long.
 	 */
-	| { readonly t: 'void'; readonly at: number };
+	| { readonly t: 'void'; readonly at: number; readonly pid?: string };
 
 export type Kind = Body['t'];
 
@@ -262,22 +264,45 @@ export function step(state: GameState, by: Role, body: Body, rules: Rules): Game
 }
 
 /**
- * Whether the guest may void entry `at`: an entry it never built on, whose standing depended on
- * the guest's own clock or absences. While the game is on, that is any of the host's entries or
- * a move of the guest's, whose time the host may have cut. Once it is over, only the host's
- * claim that ended it: a claim the guest's own state must bear out.
+ * Whether the guest may void the game at `at`, by a dispute that names proposal `pid` or none.
+ * Only what the guest has not built on: it saw every entry before an act of its own in the log.
+ * Of the entries, only those whose standing hangs on time the guest saw: the last move on the
+ * board, whose time either side may have stretched, and the host's claim on the guest's time or
+ * absence. Once the game is over, only the host's entry that ended it. A proposal the host
+ * refused or never answered is disputed where the log stood then, while the game was on.
  */
-function voidable(log: readonly Entry[], state: GameState, at: number): string | null {
+function voidable(
+	log: readonly Entry[],
+	state: GameState,
+	rules: Rules,
+	body: Extract<Body, { t: 'void' }>
+): string | null {
+	const { at, pid } = body;
+	if (at > log.length) return 'a dispute of no entry';
+	const built = pid === undefined ? at + 1 : at;
+	if (log.some((e) => e.seq >= built && e.by === 'guest'))
+		return 'a dispute of an entry the guest built on';
+	if (pid !== undefined) {
+		if (log.some((e) => e.pid === pid)) return 'a dispute of a proposal the log took';
+		const then = fold(log.slice(0, at), rules);
+		if (typeof then === 'string') return then;
+		return then.result === null ? null : 'a dispute of a game already over';
+	}
 	const target = log[at];
 	if (!target) return 'a dispute of no entry';
-	if (log.some((e) => e.after !== null && e.after > at))
-		return 'a dispute of an entry the guest built on';
+	const { body: b } = target;
+	const lastMove =
+		b.t === 'move' &&
+		rules.clock !== null &&
+		b.ply >= 2 &&
+		b.ply === state.moves.length - 1 &&
+		b.takebacks === state.takebacks;
+	const claim =
+		target.by === 'host' &&
+		(b.t === 'abandon' || (b.t === 'flag' && b.color === rules.colors.guest));
 	if (state.result === null)
-		return target.by === 'host' || target.body.t === 'move'
-			? null
-			: 'a dispute of the guest’s own act';
-	const claim = target.body.t === 'abandon' || target.body.t === 'flag';
-	return state.endedAt === at && target.by === 'host' && claim
+		return lastMove ? null : 'a dispute of an entry that does not hang on the guest’s time';
+	return state.endedAt === at && target.by === 'host' && (lastMove || claim)
 		? null
 		: 'a dispute of a game already over';
 }
@@ -305,7 +330,7 @@ export function advance(
 		return 'a rematch made before the end of the game reached the guest';
 	if (entry.body.t !== 'void') return step(state, entry.by, entry.body, rules);
 	if (entry.by !== 'guest' || state.next) return 'a dispute out of place';
-	const why = voidable(log, state, entry.body.at);
+	const why = voidable(log, state, rules, entry.body);
 	if (why) return why;
 	const before = fold(log.slice(0, entry.body.at), rules);
 	if (typeof before === 'string') return before;
