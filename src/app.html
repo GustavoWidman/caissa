@@ -34,6 +34,8 @@
 			try {
 				const theme = localStorage.getItem('caissa.theme');
 				if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+				if (localStorage.getItem('caissa.sidebar') === 'rail')
+					document.documentElement.dataset.sidebar = 'rail';
 			} catch {}
 		</script>
 		%sveltekit.head%

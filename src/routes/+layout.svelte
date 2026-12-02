@@ -4,16 +4,26 @@
 	import { on } from 'svelte/events';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { onNavigate } from '$app/navigation';
+	import { afterNavigate, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import { BOTS, botById } from '#lib/bots/roster.ts';
+	import { replay, turnOf } from '#lib/chess/position.ts';
+	import type { Fen, SquareName } from '#lib/chess/types.ts';
+	import { ownFaceSpec, playerFace } from '#lib/faces/own.ts';
+	import { newGame } from '#lib/game/setup.ts';
 	import ShortcutsSheet from '#lib/keys/ShortcutsSheet.svelte';
+	import Sidebar, { type NavItem, type OpenGame } from '#lib/shell/Sidebar.svelte';
+	import { ratingTrend, rematches, unfinished, type Rematch } from '#lib/shell/summary.ts';
 	import { unlockAudioOnGesture } from '#lib/sound/index.ts';
 	import { writeLocal } from '#lib/local.ts';
+	import { playerRating } from '#lib/store/rating.ts';
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import Icon from '#lib/ui/Icon.svelte';
-	import Logo from '#lib/ui/Logo.svelte';
+	import { summarize } from '#lib/ui/games.ts';
 	import type { IconName } from '#lib/ui/icons.ts';
+	import { library } from './library.svelte.ts';
+	import { launch } from './play/handoff.ts';
 
 	let { children } = $props();
 
@@ -23,31 +33,12 @@
 		routes: readonly string[];
 		label: string;
 		icon: IconName;
-		rail: boolean;
 	}[] = [
-		{ href: resolve('/'), routes: ['/'], label: 'Home', icon: 'home', rail: false },
-		{ href: resolve('/play'), routes: ['/play'], label: 'Play', icon: 'pawn', rail: true },
-		{
-			href: resolve('/analysis'),
-			routes: ['/analysis'],
-			label: 'Analysis',
-			icon: 'analysis',
-			rail: true
-		},
-		{
-			href: resolve('/games'),
-			routes: ['/games', '/review'],
-			label: 'Games',
-			icon: 'games',
-			rail: true
-		},
-		{
-			href: resolve('/settings'),
-			routes: ['/settings'],
-			label: 'Settings',
-			icon: 'settings',
-			rail: true
-		}
+		{ href: resolve('/'), routes: ['/'], label: 'Home', icon: 'home' },
+		{ href: resolve('/play'), routes: ['/play'], label: 'Play', icon: 'pawn' },
+		{ href: resolve('/analysis'), routes: ['/analysis'], label: 'Analysis', icon: 'analysis' },
+		{ href: resolve('/games'), routes: ['/games', '/review'], label: 'Games', icon: 'games' },
+		{ href: resolve('/settings'), routes: ['/settings'], label: 'Settings', icon: 'settings' }
 	];
 
 	/** Screens pushed over a tab, which take the whole phone screen under a nav bar of their own. */
@@ -103,6 +94,104 @@
 		});
 	});
 
+	const games = $derived(library.games);
+	afterNavigate(() => void library.refresh());
+
+	/** The sidebar's links: the tab bar's, with Play as the bots and counts beside them. */
+	const sideNav = $derived<NavItem[]>([
+		{ href: home, label: 'Home', icon: 'home', current: isCurrent(['/']) },
+		{
+			href: resolve('/play'),
+			label: 'Bots',
+			icon: 'pawn',
+			current: isCurrent(['/play']),
+			count: BOTS.length
+		},
+		{
+			href: resolve('/analysis'),
+			label: 'Analysis',
+			icon: 'analysis',
+			current: isCurrent(['/analysis'])
+		},
+		{
+			href: resolve('/games'),
+			label: 'Games',
+			icon: 'games',
+			current: isCurrent(['/games', '/review']),
+			count: games?.length ?? null
+		}
+	]);
+
+	const rating = $derived(games ? playerRating(games) : null);
+	const trend = $derived(rating ? ratingTrend(rating, Date.now()) : null);
+	const recent = $derived(rematches(games ?? []));
+
+	/** The unfinished game, unless it is the one on screen. */
+	const open = $derived.by((): OpenGame | null => {
+		const game = games ? unfinished(games) : undefined;
+		if (!game) return null;
+		const row = summarize(game);
+		if (page.url.pathname === row.href) return null;
+		const fen = replay(game.startFen, game.moves).at(-1) as Fen;
+		const last = game.moves.at(-1);
+		return {
+			href: row.href,
+			name: row.opponent.name,
+			face: playerFace(row.opponent, settings.current.face),
+			yourMove:
+				game.white.kind === 'human' && game.black.kind === 'human' ? true : turnOf(fen) === row.you,
+			fen,
+			orientation: row.you,
+			lastMove: last ? ([last.slice(0, 2), last.slice(2, 4)] as [SquareName, SquareName]) : null,
+			moves: row.moves
+		};
+	});
+
+	const you = $derived({
+		name: settings.current.playerName,
+		face: ownFaceSpec(settings.current.face),
+		rating: rating && rating.games > 0 ? Math.round(rating.rating) : null
+	});
+
+	/** A new game against the same bot, on the same side and clock as the last one. */
+	function rematch({ botId, game }: Rematch) {
+		const bot = botById(botId);
+		if (!bot) return;
+		void launch(
+			newGame({
+				bot,
+				color: summarize(game).you,
+				timeControl: game.timeControl,
+				assists: $state.snapshot(settings.current.assists),
+				playerName: settings.current.playerName
+			})
+		);
+	}
+
+	const systemDark = new MediaQuery('(prefers-color-scheme: dark)');
+	const dark = $derived(
+		settings.current.theme === 'system' ? systemDark.current : settings.current.theme === 'dark'
+	);
+
+	/** Whether the person narrowed the sidebar to the rail, kept for the next launch. */
+	let narrowed = $state(false);
+	onMount(() => {
+		narrowed = document.documentElement.dataset.sidebar === 'rail';
+	});
+
+	function toggleSidebar() {
+		narrowed = !narrowed;
+		const root = document.documentElement;
+		if (narrowed) root.dataset.sidebar = 'rail';
+		else delete root.dataset.sidebar;
+		writeLocal('caissa.sidebar', narrowed ? 'rail' : null);
+	}
+
+	let offline = $state(false);
+	onMount(() => {
+		void navigator.serviceWorker?.ready.then(() => (offline = true));
+	});
+
 	onMount(unlockAudioOnGesture);
 	// WebKit on iOS applies :active on touch only while a touchstart listener exists.
 	onMount(() => on(document, 'touchstart', () => undefined, { passive: true }));
@@ -116,24 +205,26 @@
 	-->
 	<div class="status-band" aria-hidden="true"></div>
 
-	<nav class="rail" aria-label="Main">
-		<a class="brand" href={home} aria-label="caissa home"><Logo size={28} /></a>
-		<ul>
-			{#each NAV.filter((n) => n.rail) as item (item.href)}
-				<li>
-					<a
-						href={item.href}
-						class="rail-link"
-						aria-current={isCurrent(item.routes) ? 'page' : undefined}
-						title={item.label}
-					>
-						<Icon name={item.icon} />
-						<span class="rail-label">{item.label}</span>
-					</a>
-				</li>
-			{/each}
-		</ul>
-	</nav>
+	{#each ['full', 'rail'] as const as variant (variant)}
+		<div class="side side-{variant}">
+			<Sidebar
+				{variant}
+				{home}
+				newGame={resolve('/play')}
+				settings={resolve('/settings')}
+				nav={sideNav}
+				{open}
+				{trend}
+				rematches={recent}
+				onrematch={rematch}
+				{you}
+				{offline}
+				{dark}
+				ontheme={() => settings.update({ theme: dark ? 'light' : 'dark' })}
+				ontoggle={toggleSidebar}
+			/>
+		</div>
+	{/each}
 
 	<main class="content">
 		{@render children()}
@@ -175,7 +266,7 @@
 		view-transition-name: status-band;
 	}
 
-	.rail {
+	.side {
 		display: none;
 	}
 
@@ -230,7 +321,7 @@
 	@media (min-width: 760px) {
 		.shell {
 			display: grid;
-			grid-template-columns: 64px minmax(0, 1fr);
+			grid-template-columns: var(--rail-width) minmax(0, 1fr);
 		}
 
 		.content {
@@ -241,101 +332,23 @@
 			display: none;
 		}
 
-		.rail {
-			position: sticky;
-			top: 0;
-			height: var(--app-height);
-			display: flex;
-			flex-direction: column;
-			gap: var(--space-4);
-			padding: var(--space-4) var(--space-2);
-			background: var(--surface);
-			border-right: 1px solid var(--border);
-		}
-
-		.brand {
-			display: flex;
-			justify-content: center;
-			height: 2.5rem;
-			align-items: center;
-			text-decoration: none;
-		}
-
-		.brand :global(.wordmark) {
-			display: none;
-		}
-
-		ul {
-			display: flex;
-			flex-direction: column;
-			gap: 2px;
-			margin: 0;
-			padding: 0;
-			list-style: none;
-		}
-
-		.rail-link {
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			gap: var(--space-3);
-			height: 2.25rem;
-			padding: 0 var(--space-3);
-			border-radius: var(--radius-md);
-			color: var(--text-muted);
-			text-decoration: none;
-			font-size: var(--text-md);
-			font-weight: 600;
-			transition:
-				background-color var(--dur-fast) var(--ease),
-				color var(--dur-fast) var(--ease);
-		}
-
-		@media (hover: hover) {
-			.rail-link:hover {
-				background: var(--surface-2);
-				color: var(--text);
-			}
-		}
-
-		.rail-link[aria-current='page'] {
-			background: var(--surface-3);
-			color: var(--text);
-		}
-
-		.rail-link[aria-current='page'] :global(.icon) {
-			color: var(--primary);
-		}
-
-		.rail-label {
-			display: none;
+		.side-rail {
+			display: block;
 		}
 	}
 
-	@media (min-width: 1024px) {
-		.shell {
-			grid-template-columns: var(--rail-width) minmax(0, 1fr);
+	/* The wide sidebar fits from here, unless the person narrowed it to the rail. */
+	@media (min-width: 1200px) {
+		:global(:root:not([data-sidebar='rail'])) .shell {
+			grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
 		}
 
-		.rail {
-			padding-inline: var(--space-3);
+		:global(:root:not([data-sidebar='rail'])) .side-full {
+			display: block;
 		}
 
-		.brand {
-			justify-content: flex-start;
-			padding-left: var(--space-3);
-		}
-
-		.brand :global(.wordmark) {
-			display: inline;
-		}
-
-		.rail-link {
-			justify-content: flex-start;
-		}
-
-		.rail-label {
-			display: inline;
+		:global(:root:not([data-sidebar='rail'])) .side-rail {
+			display: none;
 		}
 	}
 </style>
