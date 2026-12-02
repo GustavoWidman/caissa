@@ -15,7 +15,7 @@ export {
 	type Moment,
 	type Personality
 } from './roster.ts';
-export { momentAfter, speechAfter, type Speech, type SpeechState } from './speech.ts';
+export { momentAfter, speechAfter, speechFor, type Speech, type SpeechState } from './speech.ts';
 
 export interface BotMove {
 	readonly uci: Uci;

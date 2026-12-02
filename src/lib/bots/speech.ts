@@ -4,6 +4,9 @@ import type { MoveJudgement } from '#lib/review/index.ts';
 import { pointsFor } from '#lib/review/points.ts';
 import type { Bot, Moment } from './roster.ts';
 
+/** The fewest plies between two of a bot's lines, so it doesn't chatter. */
+export const QUIET_PLIES = 6;
+
 /** The bot's expected score at or above which it counts as winning big: about +4.5 pawns. */
 export const BIG_LEAD = 0.84;
 
@@ -56,4 +59,14 @@ export function speechAfter(state: SpeechState): Speech | null {
 	const lines = state.bot.lines[moment];
 	const move = Math.floor((state.fens.length - 2) / 2);
 	return { moment, line: lines[move % lines.length]! };
+}
+
+/**
+ * The bot's line for the latest move, unless it spoke fewer than QUIET_PLIES plies ago.
+ * `spokeAt` is the ply of the position on which it last spoke, null if it has not.
+ */
+export function speechFor(state: SpeechState, spokeAt: number | null): Speech | null {
+	const ply = state.fens.length - 1;
+	if (spokeAt !== null && ply - spokeAt < QUIET_PLIES) return null;
+	return speechAfter(state);
 }
