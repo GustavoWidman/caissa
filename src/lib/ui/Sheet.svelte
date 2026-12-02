@@ -22,6 +22,29 @@
 		}
 		if (!open && dialog.open) dialog.close();
 	});
+
+	/** How far a finger has pulled the sheet down by its top, or null when nothing pulls. */
+	let pull = $state<number | null>(null);
+	let pullFrom = 0;
+	const DISMISS_PX = 80;
+
+	function grab(event: PointerEvent) {
+		if (event.pointerType === 'mouse' || (event.target as Element).closest('button')) return;
+		(event.currentTarget as Element).setPointerCapture(event.pointerId);
+		pullFrom = event.clientY;
+		pull = 0;
+	}
+
+	function drag(event: PointerEvent) {
+		if (pull !== null) pull = Math.max(0, event.clientY - pullFrom);
+	}
+
+	function release() {
+		if (pull === null) return;
+		const dismiss = pull > DISMISS_PX;
+		pull = null;
+		if (dismiss) dialog.close();
+	}
 </script>
 
 <dialog
@@ -38,12 +61,21 @@
 	oncancel={() => (open = false)}
 	onclick={(e) => e.target === dialog && dialog.close()}
 >
-	<div class="panel">
-		<span class="handle" aria-hidden="true"></span>
-		<header>
-			<h2>{title}</h2>
-			<IconButton icon="close" label="Close" onclick={() => dialog.close()} />
-		</header>
+	<div class="panel" class:pulled={pull !== null} style:translate={pull ? `0 ${pull}px` : null}>
+		<div
+			class="grip"
+			role="presentation"
+			onpointerdown={grab}
+			onpointermove={drag}
+			onpointerup={release}
+			onpointercancel={release}
+		>
+			<span class="handle" aria-hidden="true"></span>
+			<header>
+				<h2>{title}</h2>
+				<IconButton icon="close" label="Close" onclick={() => dialog.close()} />
+			</header>
+		</div>
 		<div class="body">
 			{@render children()}
 		</div>
@@ -83,6 +115,17 @@
 		box-shadow: var(--shadow-3);
 		padding-bottom: var(--safe-bottom);
 		animation: rise var(--dur-slow) var(--ease);
+	}
+
+	.panel:not(.pulled) {
+		transition: translate var(--dur) var(--ease);
+	}
+
+	/* A finger on the top of the sheet pulls it down, and far enough closes it. */
+	.grip {
+		display: flex;
+		flex-direction: column;
+		touch-action: none;
 	}
 
 	.handle {
