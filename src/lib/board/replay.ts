@@ -1,8 +1,8 @@
 /**
  * Replays the moves between two positions on the board instead of jumping straight from one to
  * the other. A jump goes back along the line on screen to the last position it shares with the
- * new line, then forward along the new one, and plays at a pace that starts near a normal move's
- * and speeds up so the whole replay stays short however many moves it crosses.
+ * new line, then forward along the new one, at one even pace chosen so the whole replay stays
+ * short however many moves it crosses.
  */
 import { ROLES, type Piece, type Role } from 'chessops';
 import type { Board } from 'chessops/board';
@@ -98,69 +98,17 @@ export const replaySpan = (stepMs: number): number =>
  * to replay: a single move, or an animation too short to show one.
  *
  * The replay takes `span · tanh(plies · stepMs / span)` in all: about one move animation per move
- * for a few moves, and never more than the span. The first move plays at the normal pace and the
- * pace then grows exponentially, just enough to end on time, so a long jump starts readable and
- * ends in a rush. Moves that would take less than `MIN_STEP_MS` share a step, and the steps are
- * then evened out so none lasts longer than the one before.
+ * for a few moves, and never more than the span. It keeps one pace from start to end, so a short
+ * jump plays at about a move's pace and a long one plays fast throughout. When a move would take
+ * less than `MIN_STEP_MS`, the moves are spread evenly over as many equal steps as fit.
  */
 export function replaySchedule(plies: number, stepMs: number): ReplayStep[] {
 	if (plies < 2 || stepMs < MIN_STEP_MS) return [];
 	const span = replaySpan(stepMs);
 	const total = span * Math.tanh((plies * stepMs) / span);
-	const growth = paceGrowth((plies * stepMs) / total);
-	/** When the `i`-th move ends, as the pace grows until the last plays `1 + growth` times faster. */
-	const end = (i: number) =>
-		growth === 0
-			? (total * i) / plies
-			: (total * Math.log1p((growth * i) / plies)) / Math.log1p(growth);
-
-	const ends: number[] = [];
-	let start = 0;
-	for (let i = 1; i <= plies; i++) {
-		if (end(i) - start < MIN_STEP_MS && i < plies) continue;
-		// What is left at the end joins the step before when it is too short for one of its own.
-		if (end(i) - start < MIN_STEP_MS && ends.length) ends.pop();
-		ends.push(i);
-		start = end(i);
-	}
-	const lengths = ends.map((to, k) => end(to) - end(k ? ends[k - 1]! : 0));
-	return nonIncreasing(lengths).map((ms, k) => ({ to: ends[k]!, ms }));
-}
-
-/**
- * How much faster the last move plays than the first so that `plies` moves started at the normal
- * pace end in `total`: the `g` with `g / ln(1 + g) = plies · stepMs / total`, by bisection.
- */
-function paceGrowth(ratio: number): number {
-	const of = (g: number) => g / Math.log1p(g);
-	if (ratio <= 1 + 1e-9) return 0;
-	let low = 0;
-	let high = 1;
-	while (of(high) < ratio) high *= 2;
-	for (let i = 0; i < 60; i++) {
-		const mid = (low + high) / 2;
-		if (of(mid) < ratio) low = mid;
-		else high = mid;
-	}
-	return (low + high) / 2;
-}
-
-/**
- * The closest sequence to `values` in which no value exceeds the one before, with the same sum:
- * each run that would rise is replaced by its mean.
- */
-function nonIncreasing(values: readonly number[]): number[] {
-	const runs: { sum: number; count: number }[] = [];
-	for (const value of values) {
-		runs.push({ sum: value, count: 1 });
-		while (runs.length > 1) {
-			const last = runs.at(-1)!;
-			const before = runs.at(-2)!;
-			if (before.sum / before.count >= last.sum / last.count) break;
-			runs.pop();
-			before.sum += last.sum;
-			before.count += last.count;
-		}
-	}
-	return runs.flatMap((run) => Array<number>(run.count).fill(run.sum / run.count));
+	const count = Math.max(1, Math.min(plies, Math.floor(total / MIN_STEP_MS)));
+	return Array.from({ length: count }, (_, k) => ({
+		to: Math.round(((k + 1) * plies) / count),
+		ms: total / count
+	}));
 }
