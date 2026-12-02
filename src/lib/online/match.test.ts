@@ -529,15 +529,28 @@ describe('an online match against a modified app making claims', () => {
 		expect(white.match.move('g1f3' as Uci)).toBe(true);
 	});
 
-	it('takes a claim on its time once its own clock has run out', async () => {
+	it('loses on time by its own clock when a claim on its time comes a moment early', async () => {
 		const { white, black } = await opening({ initialMs: 150, incrementMs: 0 });
 		await play(white, black, ['e2e4', 'e7e5', 'g1f3', 'b8c6']);
-		// White's own device would flag itself first; the claim arrives as it does.
 		await until(() => (white.match.session!.remainingMs('white') ?? 1) <= 50);
 		await forge(black, { type: 'flag', game: 0, ply: 4, color: 'white' });
-		expect(white.match.session!.record.result).toEqual({
-			winner: 'black',
-			termination: 'timeout'
+		expect(white.match.session!.record.result).toBeNull();
+		await until(() => white.match.session!.phase.kind === 'over');
+		expect(white.match.session!.record).toMatchObject({
+			moves: ['e2e4', 'e7e5', 'g1f3', 'b8c6'],
+			result: { winner: 'black', termination: 'timeout' }
+		});
+	});
+
+	it('plays on through a claim on its time that crossed a move it made with time left', async () => {
+		const { white, black } = await opening({ initialMs: 600, incrementMs: 0 });
+		await play(white, black, ['e2e4', 'e7e5']);
+		await until(() => (white.match.session!.remainingMs('white') ?? 1e9) <= 80);
+		expect(white.match.move('g1f3' as Uci)).toBe(true);
+		await forge(black, { type: 'flag', game: 0, ply: 2, color: 'white' });
+		expect(white.match.session!.record).toMatchObject({
+			moves: ['e2e4', 'e7e5', 'g1f3'],
+			result: null
 		});
 	});
 

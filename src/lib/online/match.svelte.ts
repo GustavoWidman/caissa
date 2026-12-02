@@ -586,17 +586,17 @@ export class OnlineMatch {
 
 	/**
 	 * Whether this side's time, as its own clock runs it, was out when `ply` moves were on the
-	 * board, give or take the grace that covers the network.
+	 * board. A move this side made with time left beats a claim that crossed it. A turn still in
+	 * progress is lost only at zero: a claim that comes a moment early is refused, and this
+	 * side's own flag falls when its clock reaches zero.
 	 */
 	#outOfTime(ply: number): boolean {
 		const s = this.session!;
 		const tc = s.record.timeControl;
 		const moves = s.record.moves.length;
 		if (!tc || ply < 2 || ply > moves || s.moverAt(ply) !== this.color) return false;
-		const grace = this.#o.flagGraceMs ?? FLAG_GRACE_MS;
-		// A move of this side's that crossed the claim was made with the time it reports.
 		const left = ply === moves ? s.remainingMs(this.color) : s.record.clocks[ply]! - tc.incrementMs;
-		return left !== null && left <= grace;
+		return left !== null && left <= 0;
 	}
 
 	/** Opens or closes a span of this side's absence. */
