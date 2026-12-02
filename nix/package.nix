@@ -1,7 +1,12 @@
-{ bun2nix, ... }:
+{ self, bun2nix, ... }:
 {
   perSystem =
-    { lib, system, ... }:
+    {
+      lib,
+      pkgs,
+      system,
+      ...
+    }:
     let
       bunLib = bun2nix.packages.${system}.default;
       root = ../.;
@@ -16,6 +21,7 @@
         ../.prettierignore
         ../scripts
         ../src
+        ../relay
         (lib.fileset.maybeMissing ../static)
       ];
 
@@ -51,15 +57,46 @@
           license = lib.licenses.gpl3Plus;
         };
       };
+
+      # The relay needs nothing beyond bun's runtime: its sources run as they are.
+      caissa-relay = pkgs.stdenvNoCC.mkDerivation {
+        pname = "caissa-relay";
+        inherit version;
+        src = lib.fileset.toSource {
+          root = ../relay;
+          fileset = lib.fileset.fileFilter (
+            file: file.hasExt "ts" && !lib.hasSuffix ".test.ts" file.name
+          ) ../relay;
+        };
+        nativeBuildInputs = [ pkgs.makeWrapper ];
+
+        installPhase = ''
+          runHook preInstall
+          mkdir -p $out/share/caissa-relay
+          cp *.ts $out/share/caissa-relay/
+          # bun would otherwise try to keep a transpiler cache in a home it may not have
+          makeWrapper ${lib.getExe pkgs.bun} $out/bin/caissa-relay \
+            --set BUN_RUNTIME_TRANSPILER_CACHE_PATH 0 \
+            --add-flags $out/share/caissa-relay/main.ts
+          runHook postInstall
+        '';
+
+        meta = {
+          description = "The relay that pairs two caissa players over the network";
+          license = lib.licenses.gpl3Plus;
+          mainProgram = "caissa-relay";
+          platforms = pkgs.bun.meta.platforms;
+        };
+      };
     in
     {
       packages = {
-        inherit caissa;
+        inherit caissa caissa-relay;
         default = caissa;
       };
 
       checks = {
-        inherit caissa;
+        inherit caissa caissa-relay;
 
         caissa-test = bunLib.mkDerivation {
           pname = "caissa-test";
@@ -81,6 +118,9 @@
           installPhase = "touch $out";
           dontFixup = true;
         };
+      }
+      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+        relay-vm = pkgs.testers.runNixOSTest (import ./test.nix { inherit self; });
       };
     };
 }

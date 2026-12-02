@@ -36,38 +36,197 @@
             set on `services.upstreamer.virtualHosts.<host>.tls`, which is merged with this.
           '';
         };
+
+        relay = {
+          enable = lib.mkEnableOption ''
+            the relay that pairs two players' browsers for games over the network. With
+            `services.caissa.enable`, the site's virtual host proxies `/relay/*` to it, which
+            needs upstreamer with WebSocket upgrade support
+          '';
+
+          package = lib.mkOption {
+            type = lib.types.package;
+            default = self.packages.${pkgs.stdenv.hostPlatform.system}.caissa-relay;
+            defaultText = lib.literalExpression "caissa.packages.\${system}.caissa-relay";
+            description = "The relay: bun and the relay's sources, behind a `caissa-relay` wrapper.";
+          };
+
+          port = lib.mkOption {
+            type = lib.types.port;
+            default = 8790;
+            description = ''
+              The port the relay listens on, on 127.0.0.1 only. Browsers reach it through the
+              virtual host at `/relay/<room>`.
+            '';
+          };
+
+          allowedOrigins = lib.mkOption {
+            type = lib.types.listOf lib.types.str;
+            default = lib.optional cfg.enable "https://${cfg.virtualHost}";
+            defaultText = lib.literalExpression ''lib.optional config.services.caissa.enable "https://''${config.services.caissa.virtualHost}"'';
+            example = [ "https://caissa.example.com" ];
+            description = ''
+              The origins whose pages may open a relay socket, such as
+              `https://caissa.example.com`. Any other origin, and a request with none, is
+              refused. `*` allows every origin. The relay forwards only end-to-end encrypted
+              frames, so the list keeps other sites from using it, not anyone from reading it.
+            '';
+          };
+        };
       };
 
-      config = lib.mkIf cfg.enable (
-        {
+      config = lib.mkMerge [
+        (lib.mkIf cfg.relay.enable {
           assertions = [
             {
-              assertion = options ? services.upstreamer;
-              message = "services.caissa needs upstreamer's NixOS module (services.upstreamer).";
+              assertion = cfg.relay.allowedOrigins != [ ];
+              message = "services.caissa.relay.allowedOrigins needs at least one origin.";
             }
           ];
-        }
-        # Without upstreamer's module, services.upstreamer is not an option, and even a
-        # disabled definition of it would fail evaluation.
-        // lib.optionalAttrs (options ? services.upstreamer) {
-          services.upstreamer = {
-            enable = lib.mkDefault true;
-            virtualHosts.${cfg.virtualHost} = {
-              headers = {
-                Server = null;
-                X-Content-Type-Options = "nosniff";
-                X-Frame-Options = "DENY";
-                Referrer-Policy = "no-referrer";
-                Permissions-Policy = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()";
-                Cross-Origin-Opener-Policy = "same-origin";
-              };
 
-              routes = [
-                {
-                  name = "immutable";
-                  when.path = "/_app/immutable/*";
-                  routes = [
-                    { headers.Cache-Control = "public, max-age=31536000, immutable"; }
+          systemd.services.caissa-relay = {
+            description = "caissa relay";
+            wantedBy = [ "multi-user.target" ];
+            wants = [ "network-online.target" ];
+            after = [ "network-online.target" ];
+
+            serviceConfig = {
+              ExecStart = lib.escapeShellArgs (
+                [
+                  (lib.getExe cfg.relay.package)
+                  "--host"
+                  "127.0.0.1"
+                  "--port"
+                  (toString cfg.relay.port)
+                ]
+                ++ lib.concatMap (origin: [
+                  "--origin"
+                  origin
+                ]) cfg.relay.allowedOrigins
+              );
+              Restart = "on-failure";
+              RestartSec = "5s";
+
+              DynamicUser = true;
+              UMask = "0077";
+
+              CapabilityBoundingSet = "";
+              DevicePolicy = "closed";
+              LockPersonality = true;
+              # bun's JavaScript engine compiles to machine code, which needs writable and
+              # executable memory, so MemoryDenyWriteExecute stays off.
+              NoNewPrivileges = true;
+              PrivateDevices = true;
+              PrivateTmp = true;
+              PrivateUsers = true;
+              ProcSubset = "pid";
+              ProtectClock = true;
+              ProtectControlGroups = true;
+              ProtectHome = true;
+              ProtectHostname = true;
+              ProtectKernelLogs = true;
+              ProtectKernelModules = true;
+              ProtectKernelTunables = true;
+              ProtectProc = "invisible";
+              ProtectSystem = "strict";
+              RemoveIPC = true;
+              RestrictAddressFamilies = [
+                "AF_INET"
+                "AF_INET6"
+                "AF_UNIX"
+              ];
+              RestrictNamespaces = true;
+              RestrictRealtime = true;
+              RestrictSUIDSGID = true;
+              SystemCallArchitectures = "native";
+              SystemCallFilter = [
+                "@system-service"
+                "~@privileged"
+                "~@resources"
+              ];
+            };
+          };
+        })
+        (lib.mkIf cfg.enable (
+          {
+            assertions = [
+              {
+                assertion = options ? services.upstreamer;
+                message = "services.caissa needs upstreamer's NixOS module (services.upstreamer).";
+              }
+            ];
+          }
+          # Without upstreamer's module, services.upstreamer is not an option, and even a
+          # disabled definition of it would fail evaluation.
+          // lib.optionalAttrs (options ? services.upstreamer) {
+            services.upstreamer = {
+              enable = lib.mkDefault true;
+              virtualHosts.${cfg.virtualHost} = {
+                headers = {
+                  Server = null;
+                  X-Content-Type-Options = "nosniff";
+                  X-Frame-Options = "DENY";
+                  Referrer-Policy = "no-referrer";
+                  Permissions-Policy = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()";
+                  Cross-Origin-Opener-Policy = "same-origin";
+                };
+
+                routes =
+                  lib.optional cfg.relay.enable {
+                    # Before every file route: the relay's sockets and its health check.
+                    name = "relay";
+                    when.path = "/relay/*";
+                    proxy = "http://127.0.0.1:${toString cfg.relay.port}";
+                  }
+                  ++ [
+                    {
+                      name = "immutable";
+                      when.path = "/_app/immutable/*";
+                      routes = [
+                        { headers.Cache-Control = "public, max-age=31536000, immutable"; }
+                        {
+                          files = {
+                            root = "${site}";
+                            precompressed = [
+                              "br"
+                              "gzip"
+                            ];
+                          };
+                        }
+                      ];
+                    }
+                    {
+                      headers = {
+                        Cache-Control = "no-cache";
+                        Last-Modified = null;
+                      };
+                    }
+                    { requestHeaders.If-Modified-Since = null; }
+                    {
+                      name = "sidecar";
+                      when.path = [
+                        "*.etag"
+                        "*.br"
+                        "*.gz"
+                      ];
+                      error = 404;
+                    }
+                    {
+                      # Client routes such as /review/<id> load the app; a missing asset stays a 404.
+                      name = "client-route";
+                      when.none = [
+                        { path = "/_app/*"; }
+                        { path = "/engine/*"; }
+                        { path = "/pieces/*"; }
+                        {
+                          file = {
+                            root = "${site}";
+                            paths = [ "{path}" ];
+                          };
+                        }
+                      ];
+                      rewrite = "/index.html";
+                    }
                     {
                       files = {
                         root = "${site}";
@@ -75,56 +234,14 @@
                           "br"
                           "gzip"
                         ];
+                        etagSidecar = ".etag";
                       };
                     }
                   ];
-                }
-                {
-                  headers = {
-                    Cache-Control = "no-cache";
-                    Last-Modified = null;
-                  };
-                }
-                { requestHeaders.If-Modified-Since = null; }
-                {
-                  name = "sidecar";
-                  when.path = [
-                    "*.etag"
-                    "*.br"
-                    "*.gz"
-                  ];
-                  error = 404;
-                }
-                {
-                  # Client routes such as /review/<id> load the app; a missing asset stays a 404.
-                  name = "client-route";
-                  when.none = [
-                    { path = "/_app/*"; }
-                    { path = "/engine/*"; }
-                    { path = "/pieces/*"; }
-                    {
-                      file = {
-                        root = "${site}";
-                        paths = [ "{path}" ];
-                      };
-                    }
-                  ];
-                  rewrite = "/index.html";
-                }
-                {
-                  files = {
-                    root = "${site}";
-                    precompressed = [
-                      "br"
-                      "gzip"
-                    ];
-                    etagSidecar = ".etag";
-                  };
-                }
-              ];
+              };
             };
-          };
-        }
-      );
+          }
+        ))
+      ];
     };
 }
