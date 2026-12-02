@@ -496,8 +496,6 @@
 		width: 100%;
 		aspect-ratio: 1;
 		container-type: inline-size;
-		user-select: none;
-		-webkit-user-select: none;
 	}
 
 	.board {

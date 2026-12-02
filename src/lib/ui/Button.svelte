@@ -57,8 +57,6 @@
 		line-height: 1;
 		text-decoration: none;
 		white-space: nowrap;
-		user-select: none;
-		-webkit-user-select: none;
 		transition:
 			background-color var(--dur-fast) var(--ease),
 			color var(--dur-fast) var(--ease),

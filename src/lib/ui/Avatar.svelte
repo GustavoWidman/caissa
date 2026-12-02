@@ -36,6 +36,5 @@
 		font-size: calc(var(--size) * 0.45);
 		font-weight: 600;
 		line-height: 1;
-		user-select: none;
 	}
 </style>
