@@ -26,15 +26,6 @@
           '';
         };
 
-        behindCloudflare = lib.mkEnableOption ''
-          serving the site through Cloudflare's proxy. upstreamer then trusts Cloudflare's
-          published ranges and takes the visitor's address from the `CF-Connecting-IP` header
-          that Cloudflare writes, so `{remote_host}`, and the relay's per-client cap with it,
-          is the visitor rather than a Cloudflare edge. A request that reaches the host
-          directly keeps its own address. This sets `services.upstreamer.trustedProxies`,
-          which applies to every virtual host on the machine
-        '';
-
         virtualHost = lib.mkOption {
           type = lib.types.str;
           example = "caissa.example.com";
@@ -72,10 +63,11 @@
               proxy step writes from upstreamer's `{remote_host}`, overwriting any the client
               sent, and trusts it only because nothing but that proxy can reach a port on
               127.0.0.1. `{remote_host}` is the visitor only when upstreamer is reached directly
-              or trusts the proxy in front of it: behind Cloudflare, set
-              `services.caissa.behindCloudflare`, or `services.upstreamer.trustedProxies`
-              yourself for another CDN. Otherwise every visitor arrives from a handful of edge
-              addresses, and the cap counts them all as a few clients.
+              or trusts the proxy in front of it. Behind Cloudflare, set
+              `services.upstreamer.trustedProxies = { from = [ "cloudflare" ]; header =
+              "CF-Connecting-IP"; }` on the host, which covers every virtual host there.
+              Otherwise every visitor arrives from a handful of edge addresses, and the cap
+              counts them all as a few clients.
             '';
           };
 
@@ -193,12 +185,6 @@
           // lib.optionalAttrs (options ? services.upstreamer) {
             services.upstreamer = {
               enable = lib.mkDefault true;
-              trustedProxies = lib.mkIf cfg.behindCloudflare (
-                lib.mkDefault {
-                  from = [ "cloudflare" ];
-                  header = "CF-Connecting-IP";
-                }
-              );
               virtualHosts.${cfg.virtualHost} = {
                 headers = {
                   Server = null;

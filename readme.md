@@ -194,8 +194,8 @@ that a link to `/review/<id>` reaches the app. games against a friend also need 
 `services.caissa.relay.enable` runs it as a hardened systemd service and routes `/relay/*` to it
 on the site's upstreamer virtual host, which needs an upstreamer with websocket upgrade support.
 the relay counts sockets by the `X-Real-IP` that upstreamer writes from the visitor's address.
-behind cloudflare, set `services.caissa.behindCloudflare` so upstreamer trusts cloudflare's ranges
-and reads `CF-Connecting-IP`; otherwise every visitor looks like a handful of cloudflare edges,
+behind cloudflare, the host sets upstreamer's `trustedProxies` to cloudflare's ranges and
+`CF-Connecting-IP`; otherwise every visitor looks like a handful of cloudflare edges,
 and 16 sockets go a lot less far.
 
 ## sharp edges
