@@ -30,14 +30,16 @@ async function side(
 	role: Role,
 	relay: MemoryRelay,
 	direct?: MemoryDirect,
-	instance?: string
+	instance?: string,
+	pace: { ratePerSecond?: number; burst?: number } = { ratePerSecond: 100_000, burst: 1000 }
 ): Promise<Side> {
 	const link = new Link({
 		cipher: await createCipher({ invite, role }),
 		relay: relay.end(role),
 		direct: direct?.connector(role),
 		retransmitMs: 40,
-		instance
+		instance,
+		...pace
 	});
 	links.push(link);
 	const s: Side = { link, got: [], states: [], sessions: [] };
@@ -56,6 +58,18 @@ async function setup({ seed = 1, direct = false } = {}) {
 	const guest = await side(invite, 'guest', relay, dc);
 	relay.connect();
 	return { invite, relay, direct: dc, host, guest };
+}
+
+/** Counts the frames one side puts on the relay from now on. */
+function countFrames(relay: MemoryRelay, role: Role): () => number {
+	const end = relay.end(role);
+	const send = end.send.bind(end);
+	let count = 0;
+	end.send = (frame) => {
+		if (end.isOpen) count++;
+		send(frame);
+	};
+	return () => count;
 }
 
 const range = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => from + i);
@@ -189,6 +203,39 @@ describe('link under faults', () => {
 				relay.reconnect(role);
 			}
 		});
+	});
+
+	it('paces its frames under a rate however much it is asked to send at once', async () => {
+		const invite = newInvite();
+		const relay = new MemoryRelay(mulberry32(12));
+		const pace = { ratePerSecond: 40, burst: 8 };
+		const host = await side(invite, 'host', relay, undefined, undefined, pace);
+		const guest = await side(invite, 'guest', relay, undefined, undefined, pace);
+		relay.connect();
+		await until(() => host.sessions.length === 1 && guest.sessions.length === 1);
+		await new Promise((r) => setTimeout(r, 300));
+		const sent = countFrames(relay, 'host');
+		const start = Date.now();
+		for (let i = 0; i < 40; i++) host.link.send(i);
+		await new Promise((r) => setTimeout(r, 250));
+		const allowed = pace.burst + ((Date.now() - start) / 1000) * pace.ratePerSecond;
+		expect(sent()).toBeLessThanOrEqual(Math.ceil(allowed) + 1);
+		await until(() => guest.got.length === 40, 5000);
+		expect(guest.got).toEqual(range(0, 40));
+	});
+
+	it('sends what waited once, not once per event, when the relay comes back', async () => {
+		const { relay, host, guest } = await setup({ seed: 13 });
+		await exchange(host, guest, 3);
+		relay.disconnect('host');
+		await until(() => host.link.state === 'reconnecting');
+		for (let i = 0; i < 10; i++) host.link.send(`offline ${i}`);
+		const sent = countFrames(relay, 'host');
+		relay.reconnect('host');
+		await until(() => guest.got.length === 13 && host.link.pending === 0);
+		await new Promise((r) => setTimeout(r, 100));
+		// Ten messages, a hello and an acknowledgement or two; never the ten twice.
+		expect(sent()).toBeLessThan(16);
 	});
 
 	it('tells both sides when a peer comes back as a new run, and delivers what it missed', async () => {
