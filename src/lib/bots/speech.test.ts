@@ -3,7 +3,7 @@ import { START_FEN, replay } from '#lib/chess/position.ts';
 import type { Color, Evaluation, Fen, Score, Uci } from '#lib/chess/types.ts';
 import type { MoveClass, MoveJudgement } from '#lib/review/index.ts';
 import { botById } from './roster.ts';
-import { momentAfter, speechAfter, type SpeechState } from './speech.ts';
+import { QUIET_PLIES, momentAfter, speechAfter, speechFor, type SpeechState } from './speech.ts';
 
 const felix = botById('felix')!;
 const cp = (value: number): Score => ({ kind: 'cp', cp: value });
@@ -91,5 +91,22 @@ describe('speechAfter', () => {
 			].map((moves) => speechAfter({ ...state(moves, 'white'), bot: pip })?.line)
 		);
 		expect(lines).toEqual(new Set(pip.lines.check));
+	});
+});
+
+describe('speechFor', () => {
+	const check = state(['e2e4', 'd7d5', 'f1b5'], 'white');
+
+	it('speaks when the bot has not spoken yet', () => {
+		expect(speechFor(check, null)?.moment).toBe('check');
+	});
+
+	it('keeps quiet for a few plies after its last line', () => {
+		expect(speechFor(check, 3 - QUIET_PLIES + 1)).toBeNull();
+		expect(speechFor(check, 3 - QUIET_PLIES)?.moment).toBe('check');
+	});
+
+	it('says nothing when the moment does not call for it, however long it has been quiet', () => {
+		expect(speechFor(state(['e2e4'], 'black'), null)).toBeNull();
 	});
 });
