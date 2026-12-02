@@ -1,0 +1,405 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import type { OpeningBook } from '#lib/chess/openings.ts';
+import { legalMoves, turnOf } from '#lib/chess/position.ts';
+import type { Evaluation, Uci } from '#lib/chess/types.ts';
+import type { Engine } from '#lib/engine/index.ts';
+import type { LiveState, SessionDeps } from '#lib/game/session.svelte.ts';
+import { mulberry32 } from '#lib/random.ts';
+import type { GameRecord } from '#lib/store/index.ts';
+import { createCipher, newInvite, type Invite, type Role } from './crypto.ts';
+import { Link, newInstance } from './link.ts';
+import { OnlineMatch, type MatchOptions } from './match.svelte.ts';
+import type { Message } from './protocol.ts';
+import { MemoryDirect, MemoryRelay, type Faults } from './testing.ts';
+import { NO_AIDS, openingTerms, type Terms } from './terms.ts';
+
+const flat: Engine = {
+	async search({ fen }) {
+		const lines = legalMoves(fen)
+			.slice(0, 2)
+			.map((uci) => ({ score: { kind: 'cp', cp: 0 } as const, pv: [uci], depth: 12 }));
+		return { fen, depth: 12, score: { kind: 'cp', cp: 0 }, lines } satisfies Evaluation;
+	},
+	newGame: async () => undefined,
+	dispose: () => undefined
+};
+
+const NO_BOOK: OpeningBook = {
+	opening: () => undefined,
+	isBook: () => false,
+	continuations: () => []
+};
+
+function deps(saved: GameRecord[]): Omit<SessionDeps, 'remote'> {
+	const live = new Map<string, LiveState>();
+	return {
+		save: (game) => void saved.push(structuredClone(game)),
+		startEngine: async () => flat,
+		book: async () => NO_BOOK,
+		random: mulberry32(3),
+		sound: () => undefined,
+		live: {
+			get: (id) => live.get(id),
+			set: (id, state) => void live.set(id, state),
+			clear: (id) => void live.delete(id)
+		}
+	};
+}
+
+const open: (OnlineMatch | Link)[] = [];
+
+afterEach(() => {
+	for (const thing of open.splice(0)) thing.close();
+});
+
+async function until(test: () => boolean, ms = 5000): Promise<void> {
+	const end = Date.now() + ms;
+	while (!test()) {
+		if (Date.now() > end) throw new Error('timed out');
+		await new Promise((r) => setTimeout(r, 5));
+	}
+}
+
+interface Player {
+	match: OnlineMatch;
+	link: Link;
+	saved: GameRecord[];
+}
+
+async function player(
+	invite: Invite,
+	role: Role,
+	relay: MemoryRelay,
+	direct: MemoryDirect | undefined,
+	extra: Partial<MatchOptions> = {},
+	instance?: string
+): Promise<Player> {
+	const link = new Link({
+		cipher: await createCipher({ invite, role }),
+		relay: relay.end(role),
+		direct: direct?.connector(role),
+		retransmitMs: 40,
+		instance
+	});
+	const saved: GameRecord[] = [];
+	const match = new OnlineMatch({
+		link,
+		role,
+		me: { name: role === 'host' ? 'Ana' : 'Bo', face: {} },
+		app: 'test',
+		deps: deps(saved),
+		secret: `${role} secret`,
+		tickMs: 10,
+		flagGraceMs: 100,
+		abandonMs: 300,
+		...extra
+	});
+	open.push(match, link);
+	return { match, link, saved };
+}
+
+async function setup({
+	terms = openingTerms(),
+	seed = 1,
+	direct = false
+}: { terms?: Terms; seed?: number; direct?: boolean } = {}) {
+	const invite = newInvite();
+	const random = mulberry32(seed);
+	const relay = new MemoryRelay(random);
+	const dc = direct ? new MemoryDirect(random) : undefined;
+	const host = await player(invite, 'host', relay, dc, { terms });
+	const guest = await player(invite, 'guest', relay, dc);
+	relay.connect();
+	await until(() => guest.match.lobby.agreed !== null && host.match.lobby.peer !== null);
+	return { invite, relay, direct: dc, host, guest };
+}
+
+/** Readies both sides and returns them as White and Black. */
+async function start(host: Player, guest: Player) {
+	host.match.act({ type: 'ready' });
+	guest.match.act({ type: 'ready' });
+	await until(() => !!host.match.session && !!guest.match.session);
+	return host.match.color === 'white'
+		? { white: host, black: guest }
+		: { white: guest, black: host };
+}
+
+/** Plays the moves in turn, each on the device of the side to move, waiting for it to land. */
+async function play(white: Player, black: Player, moves: string[]) {
+	for (const uci of moves) {
+		const fen = white.match.session!.liveFen;
+		const [mover, other] = turnOf(fen) === 'white' ? [white, black] : [black, white];
+		const before = other.match.session!.record.moves.length;
+		await until(() => mover.match.session!.record.moves.length === before);
+		expect(mover.match.move(uci as Uci)).toBe(true);
+		await until(() => other.match.session!.record.moves.length === before + 1, 10_000);
+	}
+}
+
+const FOOLS_MATE = ['f2f3', 'e7e5', 'g2g4', 'd8h4'];
+const RUY_LOPEZ = [
+	'e2e4',
+	'e7e5',
+	'g1f3',
+	'b8c6',
+	'f1b5',
+	'a7a6',
+	'b5a4',
+	'g8f6',
+	'e1g1',
+	'f8e7',
+	'f1e1',
+	'b7b5',
+	'a4b3',
+	'd7d6',
+	'c2c3',
+	'e8g8',
+	'h2h3',
+	'c6a5',
+	'b3c2',
+	'c7c5'
+];
+
+const aids = (...on: string[]) =>
+	Object.fromEntries(Object.keys(NO_AIDS).map((k) => [k, on.includes(k)])) as typeof NO_AIDS;
+
+describe('an online match', () => {
+	it('starts both sides on opposite colours, each with its own player’s aids', async () => {
+		const terms: Terms = {
+			hostColor: 'white',
+			clock: { initialMs: 300_000, incrementMs: 2_000 },
+			aids: { host: aids('coach', 'evalBar'), guest: NO_AIDS }
+		};
+		const { host, guest } = await setup({ terms });
+		const { white, black } = await start(host, guest);
+		expect(white).toBe(host);
+		for (const p of [host, guest]) {
+			const record = p.match.session!.record;
+			expect(record.timeControl).toEqual(terms.clock);
+			expect(record.aids).toEqual({ white: aids('coach', 'evalBar'), black: NO_AIDS });
+		}
+		expect(host.match.session!.active.coach).toBe(true);
+		expect(guest.match.session!.active).toEqual(NO_AIDS);
+		expect(host.match.session!.record.black).toEqual({ kind: 'friend', name: 'Bo' });
+		expect(guest.match.session!.record.white).toEqual({ kind: 'friend', name: 'Ana' });
+		expect(black.match.session!.phase.kind).toBe('remote');
+	});
+
+	it('plays a short game to mate and saves it on both devices as an unrated friend game', async () => {
+		const { host, guest } = await setup();
+		const { white, black } = await start(host, guest);
+		await play(white, black, FOOLS_MATE);
+		const mate = { winner: 'black', termination: 'checkmate' };
+		for (const p of [white, black]) {
+			expect(p.match.session!.record.result).toEqual(mate);
+			expect(p.saved.at(-1)!.result).toEqual(mate);
+			expect(p.saved.at(-1)!.moves).toEqual(FOOLS_MATE);
+			expect(p.match.session!.rated).toBe(false);
+		}
+	});
+
+	it('swaps colours on a rematch', async () => {
+		const { host, guest } = await setup();
+		const { white, black } = await start(host, guest);
+		white.match.resign();
+		await until(() => black.match.session!.phase.kind === 'over');
+		expect(black.match.session!.record.result).toEqual({
+			winner: 'black',
+			termination: 'resignation'
+		});
+		white.match.offerRematch();
+		await until(() => black.match.offers.rematch === 'peer');
+		black.match.offerRematch();
+		await until(() => white.match.game === 1 && black.match.game === 1);
+		expect(white.match.color).toBe('black');
+		expect(black.match.color).toBe('white');
+		await play(black, white, ['e2e4', 'e7e5']);
+	});
+
+	it('agrees a draw and takes back a move when the other side says yes', async () => {
+		const terms = { ...openingTerms(), hostColor: 'white' as const };
+		terms.aids = { host: aids('takebacks'), guest: NO_AIDS };
+		const { host, guest } = await setup({ terms });
+		await start(host, guest);
+		await play(host, guest, ['e2e4', 'e7e5', 'g1f3']);
+		guest.match.requestTakeback();
+		expect(guest.match.canRequestTakeback).toBe(false);
+		expect(guest.match.offers.takeback).toBeNull();
+
+		host.match.requestTakeback();
+		await until(() => guest.match.offers.takeback?.by === 'peer');
+		guest.match.answerTakeback(true);
+		await until(() => host.match.session!.record.moves.length === 2);
+		for (const p of [host, guest])
+			expect(p.match.session!.record).toMatchObject({ moves: ['e2e4', 'e7e5'], takebacks: 1 });
+
+		guest.match.offerDraw();
+		await until(() => host.match.offers.draw?.by === 'peer');
+		host.match.answerDraw(true);
+		await until(() => guest.match.session!.phase.kind === 'over');
+		expect(guest.match.session!.record.result).toEqual({ winner: null, termination: 'agreement' });
+	});
+
+	it('ends the game with an error when the other side moves out of turn', async () => {
+		const { host, guest } = await setup({ terms: { ...openingTerms(), hostColor: 'white' } });
+		await start(host, guest);
+		guest.link.send({
+			type: 'move',
+			game: 0,
+			ply: 0,
+			uci: 'e2e4' as Uci,
+			clockMs: null,
+			thinkMs: 0,
+			takebacks: 0
+		} satisfies Message);
+		await until(() => host.match.error !== null);
+		expect(host.match.error).toBe('the other side moved out of turn');
+		expect(host.match.session!.record.result).toEqual({ winner: null, termination: 'error' });
+	});
+
+	it('ends the game with an error on an illegal move', async () => {
+		const { host, guest } = await setup({ terms: { ...openingTerms(), hostColor: 'white' } });
+		await start(host, guest);
+		await play(host, guest, ['e2e4']);
+		guest.link.send({
+			type: 'move',
+			game: 0,
+			ply: 1,
+			uci: 'e7e4' as Uci,
+			clockMs: null,
+			thinkMs: 0,
+			takebacks: 0
+		} satisfies Message);
+		await until(() => host.match.error !== null);
+		expect(host.match.error).toBe('the other side played an illegal move');
+		expect(host.saved.at(-1)!.result?.termination).toBe('error');
+	});
+
+	it('hears a flag that fell on the other device', async () => {
+		const clock = { initialMs: 300, incrementMs: 0 };
+		const { host, guest } = await setup({
+			terms: { ...openingTerms(), hostColor: 'white', clock }
+		});
+		await start(host, guest);
+		await play(host, guest, ['e2e4', 'e7e5', 'g1f3']);
+		await until(() => host.match.session!.phase.kind === 'over');
+		for (const p of [host, guest])
+			expect(p.match.session!.record.result).toEqual({ winner: 'white', termination: 'timeout' });
+	});
+
+	it('lets a player claim on time when the other side has gone quiet', async () => {
+		const clock = { initialMs: 200, incrementMs: 0 };
+		const { host, guest } = await setup({
+			terms: { ...openingTerms(), hostColor: 'white', clock }
+		});
+		await start(host, guest);
+		await play(host, guest, ['e2e4', 'e7e5', 'g1f3']);
+		guest.match.close();
+		expect(host.match.claims.flag).toBe(false);
+		await until(() => host.match.claims.flag);
+		host.match.claimFlag();
+		expect(host.match.session!.record.result).toEqual({ winner: 'white', termination: 'timeout' });
+	});
+
+	it('lets a player claim the game when the other side stays away through its turn', async () => {
+		const { relay, host, guest } = await setup({
+			terms: { ...openingTerms(), hostColor: 'white' }
+		});
+		await start(host, guest);
+		await play(host, guest, ['e2e4']);
+		relay.disconnect('guest');
+		await until(() => !host.match.peerPresent);
+		expect(host.match.claims.abandon).toBe(false);
+		await until(() => host.match.claims.abandon);
+		host.match.claimAbandon();
+		expect(host.match.session!.record.result).toEqual({
+			winner: 'white',
+			termination: 'abandoned'
+		});
+		relay.reconnect('guest');
+		await until(() => guest.match.session!.phase.kind === 'over');
+		expect(guest.match.session!.record.result).toEqual({
+			winner: 'white',
+			termination: 'abandoned'
+		});
+	});
+
+	it('drops a move that crossed a resignation, so both games end alike', async () => {
+		const { relay, host, guest } = await setup({
+			terms: { ...openingTerms(), hostColor: 'white' }
+		});
+		await start(host, guest);
+		await play(host, guest, ['e2e4', 'e7e5']);
+		relay.disconnect('host');
+		host.match.move('g1f3' as Uci);
+		guest.match.resign();
+		relay.reconnect('host');
+		await until(() => host.match.session!.phase.kind === 'over');
+		await new Promise((r) => setTimeout(r, 100));
+		for (const p of [host, guest])
+			expect(p.match.session!.record).toMatchObject({
+				moves: ['e2e4', 'e7e5'],
+				result: { winner: 'white', termination: 'resignation' }
+			});
+		expect(host.match.error).toBeNull();
+		expect(guest.match.error).toBeNull();
+	});
+});
+
+describe('an online match under faults', () => {
+	const chaos: Faults = { drop: 0.25, duplicate: 0.25, jitterMs: 15 };
+
+	it('plays the same game on both devices through drops, duplicates, reordering, disconnects and path switches', async () => {
+		const { relay, direct, host, guest } = await setup({ seed: 11, direct: true });
+		const { white, black } = await start(host, guest);
+		await until(() => host.link.state === 'direct');
+		relay.faults = chaos;
+		direct!.faults = chaos;
+		const half = RUY_LOPEZ.slice(0, 10);
+		await play(white, black, half);
+		direct!.cut();
+		relay.disconnect('guest');
+		setTimeout(() => relay.reconnect('guest'), 50);
+		await play(white, black, RUY_LOPEZ.slice(10, 16));
+		direct!.cut();
+		await play(white, black, RUY_LOPEZ.slice(16));
+		await new Promise((r) => setTimeout(r, 200));
+		expect(white.match.session!.record.moves).toEqual(RUY_LOPEZ);
+		expect(black.match.session!.record.moves).toEqual(RUY_LOPEZ);
+		expect(white.match.error).toBeNull();
+		expect(black.match.error).toBeNull();
+	});
+
+	it('catches up after a reload that lost a move on the way', async () => {
+		const { invite, relay, host, guest } = await setup({
+			seed: 12,
+			terms: { ...openingTerms(), hostColor: 'white' }
+		});
+		await start(host, guest);
+		await play(host, guest, ['e2e4', 'e7e5']);
+		relay.faults = { drop: 1, duplicate: 0, jitterMs: 0 };
+		host.match.move('g1f3' as Uci);
+		await new Promise((r) => setTimeout(r, 50));
+		expect(guest.match.session!.record.moves).toHaveLength(2);
+
+		// The host's page reloads with the move saved but never delivered.
+		const lock = host.match.lobby.lock!;
+		const record = host.saved.at(-1)!;
+		host.match.close();
+		relay.replace('host');
+		relay.faults = { drop: 0, duplicate: 0, jitterMs: 0 };
+		const again = await player(
+			invite,
+			'host',
+			relay,
+			undefined,
+			{ resume: { lock, game: 0, record } },
+			newInstance(Date.now() + 1000)
+		);
+		relay.reconnect('host');
+		await until(() => guest.match.session!.record.moves.length === 3);
+		expect(guest.match.session!.record.moves).toEqual(['e2e4', 'e7e5', 'g1f3']);
+		await play(again, guest, ['b8c6']);
+		expect(again.match.session!.record.moves).toEqual(['e2e4', 'e7e5', 'g1f3', 'b8c6']);
+	});
+});
