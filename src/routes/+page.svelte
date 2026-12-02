@@ -31,7 +31,10 @@
 		};
 	});
 
-	const featured = BOTS.filter((_, i) => i % 2 === 0);
+	/** A spread of the ladder, weakest to strongest. */
+	const featured = ['pip', 'otto', 'bram', 'felix', 'dante', 'sasha', 'vega'].flatMap(
+		(id) => botById(id) ?? []
+	);
 	const play = resolve('/play');
 
 	/**
