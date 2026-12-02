@@ -155,3 +155,23 @@ test("on a phone the friend's bar follows the move strip", async ({ browser, isM
 	const bar = (await ana.locator('.phone .bar.top').boundingBox())!;
 	expect(bar.y).toBeCloseTo(strip.y + strip.height, 0);
 });
+
+test("a friend's rematch offer is accepted from the one rematch button", async ({ browser }) => {
+	const [ana, bo] = await seated(browser);
+	if (narrow(ana)) await ana.getByRole('button', { name: 'More' }).click();
+	await ana.getByRole('button', { name: 'Abort' }).click();
+	for (const page of [ana, bo])
+		await expect(page.getByRole('dialog', { name: 'Game aborted' })).toBeVisible();
+	await bo.getByRole('dialog').getByRole('button', { name: 'Rematch' }).click();
+	await expect(ana.getByText('Bo wants a rematch.')).toBeVisible();
+	await ana.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+
+	const rematch = ana
+		.getByRole('button', { name: /rematch|play again/i })
+		.filter({ visible: true });
+	await expect(rematch).toHaveCount(1);
+	await expect(rematch).toHaveText('Accept rematch');
+	await rematch.click();
+	for (const page of [ana, bo]) await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(ana.getByText('Bo wants a rematch.')).toHaveCount(0);
+});
