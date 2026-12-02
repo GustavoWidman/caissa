@@ -4,8 +4,8 @@ a chess site that lives on your device, the coach included.
 
 caissa plays bots, reviews games and runs an analysis board, all inside the browser. stockfish
 19 runs as webassembly in web workers, every game is kept in the browser's indexeddb, and a
-service worker keeps the whole thing working with no network at all. there is no server: the
-build is a folder of static files.
+service worker keeps the whole thing working with no network at all. the build is a folder of
+static files. the one server is a small relay, needed only to play a friend on another device.
 
 named after caïssa, the goddess of chess from william jones' 1763 poem. she never needed a
 subscription either.
@@ -104,6 +104,47 @@ the service worker precaches the build, the engine and the piece sets when you f
 site. after that every page loads from the cache, online or not. a new version installs in the
 background and takes over the next time you open caissa, never in the middle of a game.
 
+## playing a friend
+
+one player makes a link, `https://<host>/p/<room>#<key>`, and sends it. the room is 12 random
+bytes and the key 32 more. the key sits in the fragment, which a browser never sends to a
+server, so the relay only ever learns the room.
+
+both browsers open a websocket to `/relay/<room>`. the relay, in [`relay/`](relay), holds two
+sockets per room and forwards each binary frame to the other socket untouched. it writes only
+small json text frames of its own: who is in the room, and a ping every 25 s, since cloudflare
+cuts a websocket that carries nothing for 100 s. it refuses origins outside its allow-list,
+frames over 8 KB, sockets that send more than about 20 messages a second, and new rooms past
+2000, and it closes a room that forwarded nothing for two hours. it never logs a frame.
+
+every frame is sealed with aes-256-gcm before it leaves the browser. each direction has its own
+key, derived with hkdf from the link's key, the room, the sender's role and a random epoch that
+every page load picks anew, and a counter is the nonce. a frame that fails authentication,
+comes back the wrong way or repeats a counter is dropped. the relay sees addresses, sizes and
+timing, and nothing else.
+
+over the relay, the two browsers negotiate a webrtc datachannel, with
+`stun:stun.cloudflare.com:3478` to find their public addresses. when a direct path opens, the
+messages move to it, still sealed the same way. when it does not, as between two phones on
+strict carrier nat, the game stays on the relay. there is no turn server, because the relay
+already does that job. every message carries a sequence number and stays queued until the
+other side acknowledges it, so a dropped socket, a reconnect or a switch between paths loses
+nothing and repeats nothing.
+
+before the first move both players agree on the terms: sides, the clock, and each player's
+aids, which can differ. either side can change anything, the other player's aids included, and
+nothing changes until the other side accepts. ready names a revision of the terms, and when both
+sides are ready on the same one, the terms lock for the game and its rematches. a random side is
+decided by both players' secrets, each committed to before either is revealed. each device runs
+only its own player's aids.
+
+each side times its own moves and sends its time left with each move. clocks keep running while
+someone is away. a player may claim the game when the other clock has run 2 s past zero, or
+when the other side has been gone for a whole minute of its own turn. every remote move goes
+through chessops, and an illegal one ends the game as an error. after a reconnect both sides
+compare their copies of the game and keep the one further along. the game is saved like any
+other, with the friend's name, unrated. friendship is its own reward.
+
 ## running it
 
 ```bash
@@ -116,10 +157,16 @@ bun run build
 
 # or the same thing through nix, in result/
 nix build
+
+# the relay, for pages served from the dev server
+bun run relay
 ```
 
 any static host serves the build. it needs one rule: unknown paths answer with `index.html`, so
-that a link to `/review/<id>` reaches the app.
+that a link to `/review/<id>` reaches the app. games against a friend also need the relay at
+`/relay/*` on the same host, with websocket upgrades passed through. on nixos,
+`services.caissa.relay.enable` runs it as a hardened systemd service and routes `/relay/*` to it
+on the site's upstreamer virtual host, which needs an upstreamer with websocket upgrade support.
 
 ## sharp edges
 
@@ -133,6 +180,11 @@ that a link to `/review/<id>` reaches the app.
 - **the bots' ratings come from engine games, not people.** expect them to be off by a class or
   so against humans.
 - **the first visit needs a network.** everything after that doesn't.
+- **two strict nats stay on the relay.** without a turn server, a game between two phones on
+  carrier nat never goes direct. the relay forwards a few hundred bytes a move, so it hardly
+  matters.
+- **a friend's clock is on their honour.** each side reports its own time, and a modified app
+  could lie about it, within what the clock allows. play friends.
 
 ## file structure
 
@@ -141,8 +193,9 @@ that a link to `/review/<id>` reaches the app.
 ├── .github/
 │   ├── workflows/       # the pull request checks and the release
 │   └── scripts/         # the release's tagging and cache publishing
-├── flake.nix            # the dev shell, the static site package and its checks
-├── nix/                 # the package and the dev shell
+├── flake.nix            # the dev shell, the site and relay packages, and their checks
+├── nix/                 # the packages, the dev shell, the nixos module and its vm test
+├── relay/               # the websocket relay that pairs two players' browsers
 ├── docs/calibration.md  # the bot ladder, written by scripts/calibrate.ts
 ├── scripts/
 │   ├── vendor.ts        # copies the engine out of node_modules before every build
@@ -159,6 +212,7 @@ that a link to `/review/<id>` reaches the app.
 │   │   ├── review/      # expected points, move classes, accuracy, game review
 │   │   ├── coach/       # notes and hints, written from the motifs
 │   │   ├── game/        # the game's phases as a reducer, and the session that runs them
+│   │   ├── online/      # links, encryption, the relay and direct paths, the lobby, the match
 │   │   ├── analysis/    # the review runner, the move tree, the eval graph
 │   │   ├── store/       # indexeddb, import and export, the derived rating
 │   │   ├── board/       # the chessground board, themes, pieces, marks
@@ -177,7 +231,7 @@ nix develop          # bun and node
 
 bun run check        # svelte-check
 bun run lint         # prettier and the style lint
-bun run test         # the unit tests, with the real engine under node
+bun run test         # the unit tests, with the real engine under node, and the relay's tests
 
 # the end-to-end tests on a fresh build, on webkit at phone size and chromium at desktop size
 PORT=4391 bunx playwright test
@@ -186,8 +240,8 @@ PORT=4391 bunx playwright test
 nix develop -c lock
 ```
 
-every pull request runs `nix flake check`, which type checks, lints, runs the unit tests and
-builds the site. a pull request also has to raise the version in `package.json` unless it is
+every pull request runs `nix flake check`, which type checks, lints, runs the unit tests, builds
+the site and the relay, and boots the relay's nixos module in a vm. a pull request also has to raise the version in `package.json` unless it is
 labeled `no-release`.
 
 a push to main with a version that has no release yet builds the site for each system, pushes it
