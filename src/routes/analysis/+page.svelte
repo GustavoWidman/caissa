@@ -604,7 +604,10 @@
 
 	@media (min-width: 760px) {
 		.analysis {
-			grid-template-columns: minmax(0, min(100%, calc(100dvh - 7rem))) min(24rem, max(20rem, 30vw));
+			grid-template-columns: minmax(0, min(100%, calc(var(--app-height) - 7rem))) min(
+					24rem,
+					max(20rem, 30vw)
+				);
 			justify-content: center;
 			align-items: start;
 			gap: var(--space-5);
@@ -620,7 +623,7 @@
 		.panel {
 			position: sticky;
 			top: var(--space-5);
-			max-height: calc(100dvh - 2 * var(--space-5));
+			max-height: calc(var(--app-height) - 2 * var(--space-5));
 			padding: var(--space-4);
 		}
 
@@ -632,7 +635,7 @@
 
 	@media (min-width: 760px) and (max-aspect-ratio: 5/6) {
 		.analysis {
-			grid-template-columns: minmax(0, min(100%, calc(100dvh - 24rem)));
+			grid-template-columns: minmax(0, min(100%, calc(var(--app-height) - 24rem)));
 		}
 
 		.panel {

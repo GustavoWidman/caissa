@@ -605,7 +605,7 @@
 
 	@media (min-width: 760px) {
 		.review {
-			grid-template-columns: minmax(0, min(100%, calc(100dvh - 8.5rem))) min(
+			grid-template-columns: minmax(0, min(100%, calc(var(--app-height) - 8.5rem))) min(
 					24rem,
 					max(20rem, 30vw)
 				);
@@ -623,7 +623,7 @@
 		.panel {
 			position: sticky;
 			top: var(--space-5);
-			max-height: calc(100dvh - 2 * var(--space-5));
+			max-height: calc(var(--app-height) - 2 * var(--space-5));
 			padding: var(--space-4);
 			overflow: hidden;
 		}
@@ -641,7 +641,7 @@
 
 	@media (min-width: 760px) and (max-aspect-ratio: 5/6) {
 		.review {
-			grid-template-columns: minmax(0, min(100%, calc(100dvh - 26rem)));
+			grid-template-columns: minmax(0, min(100%, calc(var(--app-height) - 26rem)));
 		}
 
 		.panel {

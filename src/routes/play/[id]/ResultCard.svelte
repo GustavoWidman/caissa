@@ -231,7 +231,7 @@
 		color: var(--text);
 		box-shadow: var(--shadow-3);
 		inset: auto 0 0 0;
-		max-height: min(92dvh, 100%);
+		max-height: min(0.92 * var(--app-height), 100%);
 		border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 		animation: rise var(--dur-slow) var(--ease) both;
 	}
@@ -493,7 +493,7 @@
 			inset: 50% auto auto 50%;
 			translate: -50% -50%;
 			width: min(25rem, calc(100vw - 2rem));
-			max-height: calc(100dvh - 2rem);
+			max-height: calc(var(--app-height) - 2rem);
 			border-radius: var(--radius-lg);
 			animation-name: pop;
 		}

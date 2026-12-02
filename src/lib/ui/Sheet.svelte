@@ -60,7 +60,7 @@
 		inset: auto 0 0 0;
 		width: 100%;
 		max-width: 100%;
-		max-height: min(88dvh, 100%);
+		max-height: min(0.88 * var(--app-height), 100%);
 		margin: 0;
 		padding: 0;
 		border: 0;
@@ -77,7 +77,7 @@
 	.panel {
 		display: flex;
 		flex-direction: column;
-		max-height: min(88dvh, 100%);
+		max-height: min(0.88 * var(--app-height), 100%);
 		background: var(--surface);
 		border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 		box-shadow: var(--shadow-3);
@@ -112,8 +112,8 @@
 		.sheet {
 			inset: 0 0 0 auto;
 			width: min(420px, 100vw);
-			height: 100dvh;
-			max-height: 100dvh;
+			height: var(--app-height);
+			max-height: var(--app-height);
 		}
 
 		.panel {

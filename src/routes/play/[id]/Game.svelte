@@ -656,7 +656,7 @@
 		--gutter: calc(var(--pad) + 20px + var(--space-2));
 		--size: min(
 			100cqw - var(--side) - var(--gap) - 2 * var(--gutter),
-			100dvh - 2 * var(--pad) - 2 * var(--bar) - 2 * var(--space-2)
+			var(--app-height) - 2 * var(--pad) - 2 * var(--bar) - 2 * var(--space-2)
 		);
 		display: grid;
 		grid-template-columns: var(--size) var(--side);
@@ -664,7 +664,7 @@
 		align-items: start;
 		gap: var(--gap);
 		padding: var(--pad) var(--gutter);
-		min-height: 100dvh;
+		min-height: var(--app-height);
 	}
 
 	.desktop .board-row {
@@ -694,7 +694,7 @@
 			--side-height: 18rem;
 			--size: min(
 				100cqw - 2 * var(--gutter),
-				100dvh - 2 * var(--pad) - 2 * var(--bar) - 2 * var(--space-2) - var(--gap) -
+				var(--app-height) - 2 * var(--pad) - 2 * var(--bar) - 2 * var(--space-2) - var(--gap) -
 					var(--side-height)
 			);
 			grid-template-columns: var(--size);
@@ -703,7 +703,8 @@
 		.side {
 			height: max(
 				var(--side-height),
-				100dvh - 2 * var(--pad) - var(--size) - 2 * var(--bar) - 2 * var(--space-2) - var(--gap)
+				var(--app-height) - 2 * var(--pad) - var(--size) - 2 * var(--bar) - 2 * var(--space-2) -
+					var(--gap)
 			);
 		}
 	}
@@ -762,12 +763,12 @@
 		--eval-row: 0px;
 		--size: min(
 			100cqw,
-			100dvh - var(--tabbar-height) - var(--safe-bottom) - var(--safe-top) - 2 * var(--bar) -
-				var(--eval-row) - 8rem
+			var(--app-height) - var(--tabbar-height) - var(--safe-bottom) - var(--safe-top) - 2 *
+				var(--bar) - var(--eval-row) - 8rem
 		);
 		display: flex;
 		flex-direction: column;
-		min-height: calc(100dvh - var(--tabbar-height) - var(--safe-bottom));
+		min-height: calc(var(--app-height) - var(--tabbar-height) - var(--safe-bottom));
 		padding-top: var(--safe-top);
 	}
 
