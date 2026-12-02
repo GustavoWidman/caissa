@@ -53,6 +53,13 @@
 		height: 2.75rem;
 	}
 
+	@media (pointer: coarse) {
+		.md {
+			width: 2.75rem;
+			height: 2.75rem;
+		}
+	}
+
 	@media (hover: hover) {
 		.icon-button:hover:not(:disabled) {
 			background: var(--surface-2);
