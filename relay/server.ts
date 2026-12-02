@@ -10,15 +10,19 @@ import type { Server, ServerWebSocket } from 'bun';
  * - `{"t":"join"}` and `{"t":"leave"}` when the other socket comes and goes;
  * - `{"t":"ping"}` every `pingMs`, which the client answers with any text frame.
  *
- * A socket closes with one of the `CLOSE` codes when it breaks a limit.
+ * A socket closes with one of the `CLOSE` codes when it breaks a limit. A room holds two
+ * sockets, but a socket that has missed a ping gives its place to a newcomer, as when a phone
+ * switches networks and its old socket has not yet timed out.
  */
 
 export const CLOSE = {
-	/** The room already holds two sockets. */
+	/** The room already holds two sockets, both live. */
 	roomFull: 4409,
+	/** The relay holds as many rooms as it may. */
+	busy: 4503,
 	/** Too many messages for the rate limit. */
 	rateLimited: 4429,
-	/** Nothing received from the socket for `idleSocketMs`. */
+	/** Nothing received from the socket for `idleSocketMs`, or for `staleSocketMs` when a newcomer wants its place. */
 	idle: 4408,
 	/** No frame forwarded in the room for `idleRoomMs`. */
 	expired: 4410,
@@ -39,6 +43,8 @@ export interface RelayOptions {
 	readonly rateBurst?: number;
 	readonly pingMs?: number;
 	readonly idleSocketMs?: number;
+	/** A socket silent this long gives its place in a full room to a newcomer. */
+	readonly staleSocketMs?: number;
 	readonly idleRoomMs?: number;
 }
 
@@ -50,6 +56,8 @@ export const DEFAULTS = {
 	// Cloudflare cuts a WebSocket that carries nothing for 100 s.
 	pingMs: 25_000,
 	idleSocketMs: 70_000,
+	// A live client answers every ping within a few seconds.
+	staleSocketMs: 30_000,
 	idleRoomMs: 2 * 60 * 60 * 1000
 } as const;
 
@@ -87,6 +95,15 @@ export function startRelay(options: RelayOptions): Relay {
 	const allowed = (origin: string | null) => anyOrigin || (origin !== null && origins.has(origin));
 
 	const other = (room: Room, ws: ServerWebSocket<Peer>) => [...room.sockets].find((s) => s !== ws);
+
+	/** Takes a socket out of its room; false when it was not in one. */
+	function leave(room: Room, ws: ServerWebSocket<Peer>): boolean {
+		if (!room.sockets.delete(ws)) return false;
+		sockets--;
+		if (room.sockets.size === 0) rooms.delete(ws.data.room);
+		else for (const s of room.sockets) s.send(control({ t: 'leave' }));
+		return true;
+	}
 
 	/** Charges one message to the socket's bucket; false when the bucket is empty. */
 	function spend(peer: Peer, now: number): boolean {
@@ -127,12 +144,17 @@ export function startRelay(options: RelayOptions): Relay {
 			sendPings: false,
 			open(ws) {
 				const { room: name } = ws.data;
+				const now = Date.now();
 				let room = rooms.get(name);
 				if (!room) {
-					if (rooms.size >= o.maxRooms) return ws.close(CLOSE.roomFull, 'too many rooms');
-					room = { sockets: new Set(), activeAt: Date.now() };
+					if (rooms.size >= o.maxRooms) return ws.close(CLOSE.busy, 'too many rooms');
+					room = { sockets: new Set(), activeAt: now };
 					rooms.set(name, room);
 				}
+				if (room.sockets.size >= 2)
+					for (const s of room.sockets)
+						if (now - s.data.seenAt > o.staleSocketMs && leave(room, s))
+							s.close(CLOSE.idle, 'replaced');
 				if (room.sockets.size >= 2) return ws.close(CLOSE.roomFull, 'room full');
 				room.sockets.add(ws);
 				sockets++;
@@ -152,10 +174,7 @@ export function startRelay(options: RelayOptions): Relay {
 			},
 			close(ws) {
 				const room = rooms.get(ws.data.room);
-				if (!room?.sockets.delete(ws)) return;
-				sockets--;
-				if (room.sockets.size === 0) rooms.delete(ws.data.room);
-				else for (const s of room.sockets) s.send(control({ t: 'leave' }));
+				if (room) leave(room, ws);
 			}
 		}
 	});

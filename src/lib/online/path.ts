@@ -35,6 +35,7 @@ export interface RelayPath extends Omit<Path, 'listen'> {
 /** The relay's close codes, as `relay/server.ts` sends them. */
 export const RELAY_CLOSE = {
 	roomFull: 4409,
+	busy: 4503,
 	rateLimited: 4429,
 	idle: 4408,
 	expired: 4410
@@ -60,6 +61,11 @@ export interface RelaySocketOptions {
 	readonly maxBackoffMs?: number;
 	/** A socket that hears nothing for this long, pings included, is presumed dead. */
 	readonly silenceMs?: number;
+	/**
+	 * How long a full room is tried again before giving up. The relay frees the place of a
+	 * socket that has gone silent, as this device's own old one after a network switch.
+	 */
+	readonly fullRetryMs?: number;
 	readonly random?: () => number;
 }
 
@@ -68,7 +74,8 @@ const OPEN = 1;
 /**
  * The relay's WebSocket. It reconnects with exponential backoff and jitter whenever the socket
  * drops, answers the relay's pings, and reconnects when the relay goes quiet for longer than
- * its pings allow. A full room ends it for good.
+ * its pings allow. A room that stays full for `fullRetryMs` ends it for good; a busy relay is
+ * tried again for as long as it takes.
  */
 export class RelaySocket implements RelayPath {
 	peerPresent = false;
@@ -78,6 +85,8 @@ export class RelaySocket implements RelayPath {
 	#closed = false;
 	#attempt = 0;
 	#retry: ReturnType<typeof setTimeout> | undefined;
+	/** When the room was first found full since a socket last opened. */
+	#fullSince: number | null = null;
 	#silence: ReturnType<typeof setTimeout> | undefined;
 	readonly #o: Required<RelaySocketOptions>;
 
@@ -87,6 +96,7 @@ export class RelaySocket implements RelayPath {
 			backoffMs: 500,
 			maxBackoffMs: 15_000,
 			silenceMs: 60_000,
+			fullRetryMs: 120_000,
 			random: Math.random,
 			...options
 		};
@@ -130,6 +140,7 @@ export class RelaySocket implements RelayPath {
 		socket.onopen = () => {
 			if (this.#socket !== socket) return;
 			this.#attempt = 0;
+			this.#fullSince = null;
 			this.#heard();
 			this.#handlers?.open();
 		};
@@ -143,7 +154,9 @@ export class RelaySocket implements RelayPath {
 			if (this.#socket !== socket) return;
 			this.#socket = null;
 			clearTimeout(this.#silence);
-			if (event.code === RELAY_CLOSE.roomFull) {
+			const now = Date.now();
+			if (event.code === RELAY_CLOSE.roomFull) this.#fullSince ??= now;
+			if (event.code === RELAY_CLOSE.roomFull && now - this.#fullSince! >= this.#o.fullRetryMs) {
 				this.#closed = true;
 				this.failure = 'room-full';
 				this.#lost();

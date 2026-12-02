@@ -224,4 +224,34 @@ describe('relay', () => {
 		expect(await b.next(binary)).toEqual(new Uint8Array([7]));
 		expect(b.received).toEqual([]);
 	});
+
+	it('gives the place of a socket that has gone silent to a newcomer, as after a network switch', async () => {
+		const r = relay({ pingMs: 30, idleSocketMs: 60_000, staleSocketMs: 100 });
+		const old = await connect(r);
+		const peer = await connect(r);
+		const answer = setInterval(() => peer.ws.send('{"t":"pong"}'), 20);
+		try {
+			await Bun.sleep(150);
+			// The old socket never answers, as a phone that left its network would not.
+			const fresh = await connect(r);
+			expect(await fresh.next(controlOf('peers'))).toEqual({ t: 'peers', n: 2 });
+			expect((await old.closed).code).toBe(CLOSE.idle);
+			await peer.next(controlOf('leave'));
+			await peer.next(controlOf('join'));
+			fresh.ws.send(new Uint8Array([4, 2]));
+			expect(await peer.next(binary)).toEqual(new Uint8Array([4, 2]));
+			expect(r.stats()).toEqual({ rooms: 1, sockets: 2 });
+		} finally {
+			clearInterval(answer);
+		}
+	});
+
+	it('keeps a live pair against a third socket', async () => {
+		const r = relay({ pingMs: 30, staleSocketMs: 1_000 });
+		await connect(r);
+		await connect(r);
+		await Bun.sleep(100);
+		const c = await connect(r);
+		expect((await c.closed).code).toBe(CLOSE.roomFull);
+	});
 });
