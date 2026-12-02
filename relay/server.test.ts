@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { CLOSE, startRelay, type Relay, type RelayOptions } from './server.ts';
+import { CLOSE, clientOfAddress, startRelay, type Relay, type RelayOptions } from './server.ts';
 
 const ORIGIN = 'https://caissa.test';
 const ROOM = 'room-abcdefgh';
@@ -352,6 +352,49 @@ describe('relay', () => {
 		await second.closed;
 		await Bun.sleep(20);
 		await connect(r, 'room-five-aaa', ORIGIN, from('198.51.100.7'));
+	});
+
+	it('counts a client’s place from its request, so upgrades at once cannot all pass the cap', async () => {
+		const r = relay({ maxSocketsPerClient: 2, clientIpHeader: 'X-Real-IP' });
+		const from = { 'X-Real-IP': '198.51.100.7' };
+		const rooms = ['room-one-aaaa', 'room-two-aaaa', 'room-three-aa', 'room-four-aaa'];
+		const tries = await Promise.allSettled(rooms.map((room) => connect(r, room, ORIGIN, from)));
+		expect(tries.filter((t) => t.status === 'fulfilled')).toHaveLength(2);
+		expect(r.stats().sockets).toBe(2);
+	});
+
+	it('gives a turned-away socket’s place in its client’s count back', async () => {
+		const r = relay({ maxSocketsPerClient: 3, clientIpHeader: 'X-Real-IP' });
+		const from = { 'X-Real-IP': '198.51.100.7' };
+		await connect(r, ROOM, ORIGIN, from);
+		await connect(r, ROOM, ORIGIN, from);
+		for (let i = 0; i < 3; i++) {
+			const extra = await connect(r, ROOM, ORIGIN, from);
+			expect((await extra.closed).code).toBe(CLOSE.roomFull);
+		}
+		await Bun.sleep(20);
+		await connect(r, 'room-two-aaaa', ORIGIN, from);
+	});
+
+	it('counts every address in one IPv6 /64 as one client', async () => {
+		const r = relay({ maxSocketsPerClient: 2, clientIpHeader: 'X-Real-IP' });
+		const from = (ip: string) => ({ 'X-Real-IP': ip });
+		await connect(r, 'room-one-aaaa', ORIGIN, from('2001:db8:1:2::1'));
+		await connect(r, 'room-two-aaaa', ORIGIN, from('2001:db8:1:2:aaaa:bbbb:cccc:dddd'));
+		await expect(connect(r, 'room-three-aa', ORIGIN, from('2001:db8:1:2::ffff'))).rejects.toThrow();
+		await connect(r, 'room-four-aaa', ORIGIN, from('2001:db8:1:3::1'));
+	});
+
+	it('names a client by its IPv4 address or its IPv6 /64', () => {
+		expect(clientOfAddress('198.51.100.7')).toBe('198.51.100.7');
+		expect(clientOfAddress('2001:DB8:1:2:3:4:5:6')).toBe('2001:db8:1:2::/64');
+		expect(clientOfAddress('2001:db8::1')).toBe('2001:db8:0:0::/64');
+		expect(clientOfAddress('2001:0db8:0001:0002::')).toBe('2001:db8:1:2::/64');
+		expect(clientOfAddress('fe80::1%eth0')).toBe('fe80:0:0:0::/64');
+		expect(clientOfAddress('::ffff:198.51.100.7')).toBe('198.51.100.7');
+		expect(clientOfAddress('64:ff9b::198.51.100.7')).toBe('64:ff9b:0:0::/64');
+		expect(clientOfAddress('unknown')).toBe('unknown');
+		expect(clientOfAddress('1::2::3')).toBe('1::2::3');
 	});
 
 	it('closes a socket that stops reading before its queue grows large', async () => {
