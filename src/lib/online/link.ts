@@ -30,7 +30,7 @@ export interface LinkOptions {
 	readonly direct?: ConnectDirect;
 	/** An unacknowledged message is sent again after this long. */
 	readonly retransmitMs?: number;
-	/** This run's id, which must sort after every earlier run's. Fixed only in tests. */
+	/** This run's id, random. Fixed only in tests. */
 	readonly instance?: string;
 }
 
@@ -41,17 +41,17 @@ export interface LinkEvents {
 	state: (state: LinkState) => void;
 	peer: (present: boolean) => void;
 	/**
-	 * The first frame from a run of the other side's app this link has not heard before: the
-	 * first contact, or a peer that reloaded, or this side being new to the peer. Messages sent
+	 * The first frame from a run of the other side's app that has heard this run: the first
+	 * contact, or a peer that reloaded, or this side being new to the peer. Messages sent
 	 * before may be lost, so the game should compare notes.
 	 */
 	session: (info: { readonly restarted: boolean }) => void;
 	failed: (failure: RelayFailure) => void;
 }
 
-/** A fresh run id: the start time, fixed-width so that later runs sort after, and a random tail. */
-export function newInstance(now = Date.now()): string {
-	return `${now.toString(36).padStart(9, '0')}.${toBase64Url(randomBytes(6))}`;
+/** A fresh run id: 96 random bits. */
+export function newInstance(): string {
+	return toBase64Url(randomBytes(12));
 }
 
 /**
@@ -87,6 +87,8 @@ function parseFrame(bytes: Uint8Array): Frame | undefined {
 }
 
 const MAX_EARLY = 512;
+/** Replaced runs of the peer remembered at once, so their late frames stay ignored. */
+const RETIRED_KEPT = 64;
 
 /**
  * The connection between the two players. It prefers a direct path, falls back to the relay,
@@ -94,6 +96,12 @@ const MAX_EARLY = 512;
  * sequence number, the other side acknowledges what it delivered, and everything not yet
  * acknowledged goes out again after any reconnect or switch, and on a timer. The receiver
  * delivers each number once, in order, holding back any that arrive early.
+ *
+ * Every page load is a new run with a random id. A run delivers only frames addressed to it,
+ * which the other side can write only after hearing from it, so a frame recorded before this
+ * run began is never delivered, whatever the encryption makes of it. Anything else is answered
+ * with a hello addressed to its sender, and once that sender addresses this run back, it is
+ * the peer and resends what it holds. A run of the peer that has been replaced is ignored.
  */
 export class Link extends Emitter<LinkEvents> {
 	readonly instance: string;
@@ -112,6 +120,11 @@ export class Link extends Emitter<LinkEvents> {
 	readonly #unacked = new Map<number, { readonly body: unknown; sentAt: number }>();
 
 	#peer: string | null = null;
+	/** A run of the peer that has not addressed this one yet, to which hellos go. */
+	#candidate: string | null = null;
+	/** Whether the candidate's frames were addressed to an earlier run of this side. */
+	#candidateKnewAnother = false;
+	readonly #retired = new Set<string>();
 	#recvNext = 1;
 	readonly #early = new Map<number, unknown>();
 
@@ -140,7 +153,8 @@ export class Link extends Emitter<LinkEvents> {
 				if (!present) return;
 				this.#hello();
 				this.#resend();
-				if (!this.#direct) this.#connector?.start();
+				// Signalling is delivered only once the peer has addressed this run.
+				if (!this.#direct && this.#peer) this.#connector?.start();
 			},
 			failed: (failure) => this.emit('failed', failure)
 		});
@@ -250,12 +264,14 @@ export class Link extends Emitter<LinkEvents> {
 	#emitFrame(t: Frame['t'], m?: unknown, via?: Path | RelayPath, s?: number) {
 		this.#outbox = this.#outbox.then(async () => {
 			if (this.#state === 'closed') return;
+			const o = t === 'h' ? (this.#candidate ?? this.#peer) : this.#peer;
 			const frame: Frame = {
 				t,
 				i: this.instance,
-				o: this.#peer,
+				o,
 				b: this.#base,
-				a: this.#recvNext - 1,
+				// What this run delivered belongs to the peer's run, not to a candidate.
+				a: o !== null && o === this.#peer ? this.#recvNext - 1 : 0,
 				...(s === undefined ? {} : { s }),
 				...(m === undefined ? {} : { m })
 			};
@@ -310,26 +326,33 @@ export class Link extends Emitter<LinkEvents> {
 	}
 
 	#receive(f: Frame) {
-		if (this.#peer === null || f.i > this.#peer) {
-			const restarted = this.#peer !== null || (f.o !== null && f.o !== this.instance);
+		if (this.#retired.has(f.i)) return;
+		if (f.o !== this.instance) {
+			// Recorded before this run began, or from a run that has not heard it yet.
+			if (f.i !== this.#peer) {
+				this.#candidate = f.i;
+				this.#candidateKnewAnother = f.o !== null;
+			}
+			this.#hello();
+			return;
+		}
+		if (f.i !== this.#peer) {
+			const restarted =
+				this.#peer !== null || (this.#candidate === f.i && this.#candidateKnewAnother);
+			if (this.#peer !== null) this.#retire(this.#peer);
 			this.#peer = f.i;
+			this.#candidate = null;
 			this.#recvNext = f.b;
 			this.#early.clear();
 			this.emit('session', { restarted });
 			this.#hello();
 			this.#resend();
-		} else if (f.i < this.#peer) {
-			// A frame from a run of the peer's app that has since been replaced.
-			return;
+			if (!this.#direct?.isOpen && this.#relay.peerPresent) this.#connector?.start();
 		}
 
-		if (f.o === this.instance) {
-			for (const seq of this.#unacked.keys()) {
-				if (seq > f.a) break;
-				this.#unacked.delete(seq);
-			}
-		} else {
-			this.#hello();
+		for (const seq of this.#unacked.keys()) {
+			if (seq > f.a) break;
+			this.#unacked.delete(seq);
 		}
 
 		if (f.b > this.#recvNext) {
@@ -351,5 +374,11 @@ export class Link extends Emitter<LinkEvents> {
 			if (this.#state === 'closed') return;
 			this.emit('message', body);
 		}
+	}
+
+	#retire(run: string) {
+		this.#retired.add(run);
+		if (this.#retired.size > RETIRED_KEPT)
+			this.#retired.delete(this.#retired.values().next().value!);
 	}
 }
