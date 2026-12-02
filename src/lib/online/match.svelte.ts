@@ -155,6 +155,10 @@ export class OnlineMatch {
 	#ticker: ReturnType<typeof setInterval>;
 	#awaySince: number | null = Date.now();
 	#closed = false;
+	/** Plies at which this side offered a draw in this game. An acceptance of any of them binds. */
+	#drawsOffered = new Set<number>();
+	/** This side's takeback requests in this game, from their ply to their target, cancelled ones too. */
+	#takebacksAsked = new Map<number, number>();
 
 	constructor(options: MatchOptions) {
 		this.#o = options;
@@ -243,6 +247,8 @@ export class OnlineMatch {
 		this.color = color;
 		this.offers = NO_OFFERS;
 		this.error = null;
+		this.#drawsOffered = new Set();
+		this.#takebacksAsked = new Map();
 		const session = new GameSession(game, {
 			...this.#o.deps,
 			remote: {
@@ -357,10 +363,15 @@ export class OnlineMatch {
 				const mine = this.offers.takeback;
 				if (mine?.by === 'me' && mine.ply === m.ply)
 					this.offers = { ...this.offers, takeback: null };
-				if (!m.accept || !this.#playing) return;
+				// Only an answer to a request of this side's counts, and only for the moves it asked.
+				const to = this.#takebacksAsked.get(m.ply);
+				if (to !== m.to) return;
+				if (!m.accept) return void this.#takebacksAsked.delete(m.ply);
+				if (!this.#playing) return;
 				// An acceptance binds even if this side gave up waiting for it.
 				if (moves !== m.ply) return this.#sync();
-				s.takeBackTo(m.to);
+				this.#takebacksAsked.delete(m.ply);
+				s.takeBackTo(to);
 				return this.#tick();
 			}
 			case 'draw': {
@@ -373,10 +384,14 @@ export class OnlineMatch {
 				this.offers = { ...this.offers, draw: { by: 'peer', ply: m.ply } };
 				return;
 			}
-			case 'drawAnswer':
-				if (this.offers.draw?.by === 'me') this.offers = { ...this.offers, draw: null };
-				if (m.accept) this.#settle(m.ply, { type: 'drawAgreed' });
-				return;
+			case 'drawAnswer': {
+				const mine = this.offers.draw;
+				if (mine?.by === 'me' && mine.ply === m.ply) this.offers = { ...this.offers, draw: null };
+				// Only an answer to an offer of this side's counts.
+				if (!this.#drawsOffered.has(m.ply)) return;
+				if (!m.accept) return void this.#drawsOffered.delete(m.ply);
+				return this.#settle(m.ply, { type: 'drawAgreed' });
+			}
 			case 'resign':
 				return this.#settle(m.ply, { type: 'resign', color: remote });
 			case 'abort':
@@ -469,6 +484,7 @@ export class OnlineMatch {
 		}
 		const ply = this.#moves;
 		this.offers = { ...this.offers, draw: { by: 'me', ply } };
+		this.#drawsOffered.add(ply);
 		this.#send({ type: 'draw', game: this.game, ply });
 	}
 
@@ -493,6 +509,7 @@ export class OnlineMatch {
 		const ply = this.#moves;
 		const to = ply - s.takebackSize;
 		this.offers = { ...this.offers, takeback: { by: 'me', ply, to } };
+		this.#takebacksAsked.set(ply, to);
 		this.#send({ type: 'takeback', game: this.game, ply, to });
 	}
 
