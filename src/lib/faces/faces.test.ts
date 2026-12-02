@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOTS } from '#lib/bots/roster.ts';
+import { BANDS, BOTS } from '#lib/bots/roster.ts';
 import { FACES, faceOf, pieceForRating } from '#lib/bots/faces.ts';
 import { faceFrom, ownFaceSpec, playerFace } from './own.ts';
 import { OWN_FACES, OWN_HUES, ownProps, randomOwnFace } from './pick.ts';
@@ -74,6 +74,16 @@ describe('bot faces', () => {
 		for (const bot of BOTS) expect(FACES[bot.id]).toBeDefined();
 		for (const face of Object.values(FACES))
 			for (const prop of face.props) expect(propFits(prop, face.piece)).toBe(true);
+	});
+
+	it('tells the bots of one band apart by face', () => {
+		for (const band of BANDS) {
+			const faces = BOTS.filter((b) => b.band === band.id).map((b) => faceOf(b));
+			const keys = faces.map((f) => `${f.piece} ${f.hue} ${[...f.props].sort().join(',')}`);
+			expect(new Set(keys).size, band.id).toBe(faces.length);
+			const props = faces.map((f) => [...f.props].sort().join(','));
+			expect(new Set(props).size, band.id).toBe(faces.length);
+		}
 	});
 
 	it('builds the same face for an unknown bot every time, without the laurel', () => {
