@@ -100,7 +100,12 @@ export type GameMessage =
 	/** Offers the next game, with colours swapped. */
 	| { readonly type: 'rematch'; readonly game: number }
 	| { readonly type: 'rematchAnswer'; readonly game: number; readonly accept: boolean }
-	/** This side's whole game, sent after a reconnect so the two can reconcile. */
+	/**
+	 * The two sides could not agree how the game ended, or one side found the other's messages
+	 * impossible: the game ends with an error on both sides, whatever result it had.
+	 */
+	| { readonly type: 'dispute'; readonly game: number; readonly ply: number }
+	/** This side's whole game: after a reconnect so the two can reconcile, and once when it ends. */
 	| {
 			readonly type: 'sync';
 			readonly game: number;
@@ -256,6 +261,7 @@ export function parseMessage(value: unknown): Message | undefined {
 				: undefined;
 		case 'resign':
 		case 'abort':
+		case 'dispute':
 			return count(v.ply) ? { type: v.type, game, ply: v.ply } : undefined;
 		case 'rematch':
 			return { type: v.type, game };

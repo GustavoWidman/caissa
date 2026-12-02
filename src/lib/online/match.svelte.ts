@@ -66,6 +66,12 @@ export interface Request extends Spot {
 
 const keyOf = ({ takebacks, ply }: Spot) => `${takebacks}:${ply}`;
 
+/** How many of this side's moves a copy of the game keeps, and the request of this side's it answers. */
+interface Keeps {
+	readonly moves: number;
+	readonly request: string | null;
+}
+
 /**
  * What a page keeps for a room, so that a reload picks the match up where it was. The lobby
  * carries this side's secret and its commitments, which must outlive the page once it has
@@ -141,14 +147,30 @@ export function friendGame(options: {
 	};
 }
 
-/** Orders two copies of a game: positive when `a` is further along, NaN when they disagree. */
+/** Orders two unfinished copies of a game: positive when `a` is further along, NaN when they disagree. */
 function compareCopies(a: GameCopy, b: GameCopy): number {
-	if (!!a.result !== !!b.result) return a.result ? 1 : -1;
-	if (a.result) return 0;
 	if (a.takebacks !== b.takebacks) return a.takebacks - b.takebacks;
 	const n = Math.min(a.moves.length, b.moves.length);
 	for (let i = 0; i < n; i++) if (a.moves[i] !== b.moves[i]) return NaN;
 	return a.moves.length - b.moves.length;
+}
+
+const copyOf = ({ moves, clocks, takebacks, result }: GameCopy): GameCopy => ({
+	moves: [...moves],
+	clocks: [...clocks],
+	takebacks,
+	result: result && { ...result }
+});
+
+/** Whether two finished copies of a game ended alike: the same moves, takebacks and result. */
+function sameEnding(a: GameCopy, b: GameCopy): boolean {
+	return (
+		a.takebacks === b.takebacks &&
+		a.moves.length === b.moves.length &&
+		a.moves.every((uci, i) => b.moves[i] === uci) &&
+		a.result?.winner === b.result?.winner &&
+		a.result?.termination === b.result?.termination
+	);
 }
 
 /**
@@ -160,10 +182,17 @@ function compareCopies(a: GameCopy, b: GameCopy): number {
  * Offers stand until answered, or until the other side's next move: the other side answers an
  * offer before it moves, and the link keeps order, so an answer that comes later is no honest
  * one. An acceptance binds even when the side that offered has moved since: that move is
- * dropped, so both copies of the game end alike. The same holds for a
- * claim, a resignation or an abort that crosses a move. After any reconnect both sides send
- * their copy of the game, and the one further along (a result, then more agreed takebacks,
- * then more moves) wins, but only as far as the side behind agreed to it.
+ * dropped, so both copies of the game end alike. The same holds for a claim, a resignation or
+ * an abort that crosses a move. After any reconnect both sides send their copy of the game, and
+ * the one further along (more agreed takebacks, then more moves) wins, but only as far as the
+ * side behind agreed to it.
+ *
+ * Whichever way a game ends on one side, that side sends its finished copy once. A side still
+ * playing takes it if it stands behind its ending. When both copies are finished and differ,
+ * and each side stands behind the other's ending, the one with fewer moves wins, and on as many
+ * moves the host's: both sides apply the same rule, so both keep the same game. A side that
+ * refuses the other's ending, or finds a message impossible, sends a dispute, and the game ends
+ * with an error on both sides, replacing any result.
  *
  * The other side's app is trusted with nothing it could not do through its own player: it may
  * end the game in its own loss, but a claim against this side is checked against this side's
@@ -207,6 +236,16 @@ export class OnlineMatch {
 	#drawsAccepted = new Set<string>();
 	/** This side's takeback requests in this game that may still be answered, cancelled ones too. */
 	#takebacksAsked = new Map<string, Request>();
+	/**
+	 * Takebacks this side granted since the other side last moved, with the moves on the board
+	 * before each: the other side may have ended the game before it heard of one.
+	 */
+	#granted = new Map<string, Request & { readonly moves: readonly Uci[] }>();
+	/** This side's copy of the game as it sent it when the game ended. */
+	#final: GameCopy | null = null;
+	/** The other side's copy of the game once it ended there. */
+	#theirs: GameCopy | null = null;
+	#converging = false;
 
 	constructor(options: MatchOptions) {
 		this.#o = options;
@@ -320,11 +359,15 @@ export class OnlineMatch {
 		this.#drawsOffered = new Map();
 		this.#drawsAccepted = new Set();
 		this.#takebacksAsked = new Map();
+		this.#granted = new Map();
+		this.#final = null;
+		this.#theirs = null;
 		const session = new GameSession(game, {
 			...this.#o.deps,
 			remote: {
 				moved: (move) => this.#moved(move),
-				flagged: () => this.#send({ type: 'flag', game: this.game, ply: this.#moves, color })
+				flagged: () => this.#send({ type: 'flag', game: this.game, ply: this.#moves, color }),
+				ended: () => this.#later(() => this.#ended())
 			}
 		});
 		this.session = session;
@@ -358,6 +401,16 @@ export class OnlineMatch {
 			draw: draw?.by === 'peer' ? null : draw,
 			takeback: takeback?.by === 'peer' ? null : takeback
 		};
+		// A move made after the other side ended the game answers its ending.
+		if (this.#theirs) this.#later(() => this.#converge());
+	}
+
+	/** Runs `then` once the change in progress is done, on the game in play now. */
+	#later(then: () => void) {
+		const session = this.session;
+		queueMicrotask(() => {
+			if (this.session === session && !this.#closed) then();
+		});
 	}
 
 	#receive(body: unknown) {
@@ -368,20 +421,33 @@ export class OnlineMatch {
 		this.#onGame(message as GameMessage);
 	}
 
+	/** Ends the game in play with an error on both sides. */
 	#fail(detail: string) {
-		const s = this.#playing;
+		if (!this.#playing) return;
+		this.#dispute(detail);
+	}
+
+	/**
+	 * Ends the game with an error on both sides, replacing any result it had. Each side drops
+	 * its own moves past the other's, so the two copies keep the same moves.
+	 */
+	#dispute(detail: string) {
+		const s = this.session;
 		if (!s) return;
 		this.error = detail;
-		s.settle(s.record.moves.length, { type: 'failed' });
+		s.annul(Math.min(s.record.moves.length, this.#theirs?.moves.length ?? Infinity));
+		this.#send({ type: 'dispute', game: this.game, ply: s.record.moves.length });
 		this.#tick();
 	}
 
-	/** Ends the game as the other side's message says, or compares notes when it cannot. */
+	/**
+	 * Ends the game as the other side's message says. A message this side cannot apply, as one
+	 * about a position it never had, changes nothing: the other side's copy of the game follows
+	 * every ending, and settles it.
+	 */
 	#settle(ply: number, settlement: Settlement) {
 		const s = this.#playing;
-		if (!s) return;
-		if (ply > s.record.moves.length) return this.#sync();
-		if (!s.settle(ply, settlement)) this.#fail('the other side ended a game this side never saw');
+		if (!s || ply > s.record.moves.length || !s.settle(ply, settlement)) return;
 		this.offers = { ...this.offers, draw: null, takeback: null };
 		this.#tick();
 	}
@@ -406,6 +472,7 @@ export class OnlineMatch {
 				// so whatever this side offered or asked at this ply or before has had its answer.
 				this.#drawsOffered.clear();
 				this.#takebacksAsked.clear();
+				this.#granted.clear();
 				const { draw, takeback } = this.offers;
 				this.offers = {
 					...this.offers,
@@ -466,8 +533,7 @@ export class OnlineMatch {
 				// Only an answer to an offer of this side's counts.
 				const key = keyOf({ takebacks: s.record.takebacks, ply: m.ply });
 				if (!this.#drawsOffered.has(key)) return;
-				this.#drawsOffered.delete(key);
-				if (!m.accept) return;
+				if (!m.accept) return void this.#drawsOffered.delete(key);
 				return this.#settle(m.ply, { type: 'drawAgreed' });
 			}
 			case 'resign':
@@ -477,10 +543,10 @@ export class OnlineMatch {
 				return this.#settle(m.ply, { type: 'abort' });
 			case 'flag':
 				// A claim on this side's time stands only if this side's own clock agrees.
-				if (m.color === this.color && !this.#outOfTime(m.ply)) return this.#sync();
+				if (m.color === this.color && !this.#outOfTime(m.ply)) return;
 				return this.#settle(m.ply, { type: 'timeout', color: m.color });
 			case 'abandon':
-				if (!this.#awayOnTurn(m.ply)) return this.#sync();
+				if (!this.#awayOnTurn(m.ply)) return;
 				return this.#settle(m.ply, { type: 'abandoned', winner: remote });
 			case 'rematch':
 				if (s.phase.kind !== 'over') return;
@@ -492,24 +558,31 @@ export class OnlineMatch {
 				if (m.accept) return this.#begin(this.game + 1, null);
 				this.offers = { ...this.offers, rematch: null };
 				return;
+			case 'dispute':
+				// Once both sides sent the same ending, neither has anything left to dispute.
+				if (this.#final && this.#theirs && sameEnding(this.#final, this.#theirs)) return;
+				this.error = 'the two sides could not agree how the game ended';
+				s.annul(m.ply);
+				return this.#tick();
 			case 'sync':
-				return this.#reconcile(m);
+				if (!m.result) return this.#reconcile(m);
+				this.#theirs = copyOf(m);
+				return this.#converge();
 		}
 	}
 
 	/**
-	 * Takes the other side's copy when it is further along, but only as far as this side agreed:
-	 * a result this side never agreed to is ignored and play goes on, and a copy that rewrites
-	 * moves without an agreement ends the game with an error. Neither side answers a copy it
-	 * refuses, so the two never trade copies forever.
+	 * Takes the other side's unfinished copy when it is further along, but only as far as this
+	 * side agreed: a copy that rewrites moves without an agreement ends the game with an error.
+	 * Neither side answers a copy it refuses, so the two never trade copies forever.
 	 */
 	#reconcile(theirs: GameCopy) {
-		const s = this.session!;
+		const s = this.#playing;
+		if (!s) return;
 		const order = compareCopies(theirs, s.record);
 		if (Number.isNaN(order)) return this.#fail('the two games differ');
 		if (order < 0) return this.#sync();
-		if (order === 0 || !this.#playing) return;
-		if (theirs.result && !this.#agreedResult(theirs)) return;
+		if (order === 0) return;
 		const kept = this.#kept(theirs);
 		if (kept === null) return this.#fail('the two games differ');
 		if (!s.adopt(theirs, kept.moves)) return this.#fail('the other side’s game is not a legal one');
@@ -518,14 +591,81 @@ export class OnlineMatch {
 		this.#tick();
 	}
 
+	/** Sends this side's copy once its game ends, and settles it against the other side's. */
+	#ended() {
+		const s = this.session!;
+		if (!this.#final) {
+			this.#final = copyOf(s.record);
+			this.#send({ type: 'sync', game: this.game, ...this.#final });
+		}
+		this.offers = { ...this.offers, draw: null, takeback: null };
+		this.#converge();
+	}
+
 	/**
-	 * Whether this side stands behind the result of the other side's copy: one the board decides
-	 * (the session checks it against the moves), a loss the other side owns up to, an abort before
-	 * the second move, or a draw this side offered or accepted at that ply.
+	 * Settles the game against the other side's finished copy, so that two honest sides end
+	 * with the same saved game. While this side plays on, it takes that copy if it stands behind
+	 * its ending, waits while a claim on its time may still come true on its own clock, and
+	 * otherwise disputes it. Once both copies are finished and differ, and this side stands
+	 * behind the other's ending, the ending at fewer moves wins, and on as many the host's: both
+	 * sides apply the same rule and arrive at the same copy. Any ending a side refuses ends the
+	 * game with an error on both.
 	 */
-	#agreedResult({ result, moves, takebacks }: GameCopy): boolean {
+	#converge() {
+		const s = this.session;
+		const theirs = this.#theirs;
+		if (!s || !theirs?.result || this.#closed) return;
+		if (theirs.result.termination === 'error') {
+			if (this.#final && sameEnding(this.#final, theirs)) return;
+			this.error ??= 'the two sides could not agree how the game ended';
+			s.annul(theirs.moves.length);
+			return this.#tick();
+		}
+		if (s.record.result?.termination === 'error') return;
+		const verdict = this.#verdict(theirs);
+		if (s.phase.kind !== 'over') {
+			if (verdict === 'wait') return;
+			if (verdict === null || !s.adopt(theirs, verdict.moves))
+				return this.#dispute('the other side ended the game in a way this side does not accept');
+			if (verdict.request !== null) this.#takebacksAsked.delete(verdict.request);
+			return this.#tick();
+		}
+		if (sameEnding(s.record, theirs)) return;
+		if (verdict === null || verdict === 'wait')
+			return this.#dispute('the two sides ended the game differently');
+		const fewer = theirs.moves.length - s.record.moves.length;
+		const theirsWins = fewer < 0 || (fewer === 0 && this.role === 'guest');
+		if (theirsWins && !s.rewrite(theirs, verdict.moves))
+			this.#dispute('the other side’s game is not a legal one');
+	}
+
+	/**
+	 * Whether this side stands behind the other side's finished copy: its result, and the moves
+	 * it keeps of this side's. Null when it does not; 'wait' for a claim on this side's time that
+	 * its own clock does not show yet, on the turn it is still playing.
+	 */
+	#verdict(theirs: GameCopy): Keeps | 'wait' | null {
+		const kept = this.#kept(theirs);
+		if (!kept) return null;
+		const agreed = this.#agreedResult(theirs);
+		return agreed === true ? kept : agreed === 'wait' ? 'wait' : null;
+	}
+
+	/**
+	 * Whether this side stands behind the result of the other side's finished copy: one the
+	 * board decides (the session checks it against the moves), a loss the other side owns up
+	 * to, an abort before the second move, a draw this side offered or accepted at that point,
+	 * or a claim against this side that its own clock or absence bears out. Once this side's
+	 * game is over too, an ending with the same winner as its own differs only in how the game
+	 * ended, and stands as well. 'wait' for a claim on this side's time that its clock does not
+	 * show yet, on the turn it is still playing.
+	 */
+	#agreedResult({ result, moves, takebacks }: GameCopy): boolean | 'wait' {
 		const s = this.session!;
 		const me = this.color!;
+		const own = s.record.result;
+		if (own && result!.winner === own.winner) return true;
+		const playing = s.phase.kind !== 'over';
 		switch (result!.termination) {
 			case 'checkmate':
 			case 'stalemate':
@@ -534,11 +674,17 @@ export class OnlineMatch {
 			case 'fifty-move':
 				return true;
 			case 'resignation':
-			case 'abandoned':
 				return result!.winner === me;
+			case 'abandoned':
+				if (result!.winner === me) return true;
+				return playing && this.#awayOnTurn(moves.length);
 			case 'timeout': {
+				if (s.moverAt(moves.length) === me) {
+					if (!playing) return false;
+					if (this.#outOfTime(moves.length)) return true;
+					return moves.length === s.record.moves.length ? 'wait' : false;
+				}
 				// Their own flag: they were to move, and this side wins if it has mating material.
-				if (s.moverAt(moves.length) !== s.remoteColor) return false;
 				let fen: Fen;
 				try {
 					fen = replay(s.record.startFen, moves).at(-1)!;
@@ -563,9 +709,11 @@ export class OnlineMatch {
 	 * How many of this side's moves the other side's copy keeps, and the takeback request it
 	 * answers, if any; null when it keeps too few. With as many takebacks as this side, it keeps
 	 * every move but this side's own that crossed its result. With one more, it answers one of
-	 * this side's takeback requests and keeps exactly the moves before it.
+	 * this side's takeback requests and keeps exactly the moves before it. With one fewer, it
+	 * ended the game before it heard that this side granted its takeback: it keeps every move
+	 * this side had before granting it, and adds only its own.
 	 */
-	#kept(theirs: GameCopy): { readonly moves: number; readonly request: string | null } | null {
+	#kept(theirs: GameCopy): Keeps | null {
 		const s = this.session!;
 		const mine = s.record;
 		if (theirs.takebacks === mine.takebacks) {
@@ -573,6 +721,15 @@ export class OnlineMatch {
 			while (common < mine.moves.length && theirs.moves[common] === mine.moves[common]) common++;
 			for (let i = common; i < mine.moves.length; i++) if (s.moverAt(i) !== this.color) return null;
 			return { moves: common, request: null };
+		}
+		if (theirs.takebacks === mine.takebacks - 1) {
+			for (const { takebacks, to, moves } of this.#granted.values()) {
+				if (takebacks !== theirs.takebacks || mine.moves.length !== to) continue;
+				if (moves.some((uci, i) => theirs.moves[i] !== uci)) continue;
+				const added = theirs.moves.slice(moves.length).map((_, i) => s.moverAt(moves.length + i));
+				if (added.every((color) => color === s.remoteColor)) return { moves: to, request: null };
+			}
+			return null;
 		}
 		if (theirs.takebacks !== mine.takebacks + 1) return null;
 		for (const [key, { takebacks, to }] of this.#takebacksAsked) {
@@ -725,6 +882,10 @@ export class OnlineMatch {
 		if (offer?.by !== 'peer') return;
 		const agreed = accept && !!s && offer.ply === this.#moves;
 		this.offers = { ...this.offers, takeback: null };
+		if (agreed) {
+			const spot = this.#spot;
+			this.#granted.set(keyOf(spot), { ...spot, to: offer.to, moves: [...s!.record.moves] });
+		}
 		this.#send({
 			type: 'takebackAnswer',
 			game: this.game,
