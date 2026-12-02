@@ -54,17 +54,24 @@ describe('premoveDests', () => {
 		);
 	});
 
-	it('stops sliders at the first piece and castles while the rights remain', () => {
+	it('runs sliders through the opponent’s pieces and castles while the rights remain', () => {
 		const start = fen('4k3/8/8/p7/8/8/8/R3K3 b Q - 0 1');
-		expect(destsOf(start, [], 'a1')).toEqual(new Set(['a2', 'a3', 'a4', 'a5', 'b1', 'c1', 'd1']));
+		expect(destsOf(start, [], 'a1')).toEqual(
+			new Set(['a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'b1', 'c1', 'd1'])
+		);
 		expect(destsOf(start, [], 'e1')).toEqual(new Set(['c1', 'd1', 'd2', 'e2', 'f1', 'f2']));
 		const moved = queue(start, ['a1a2', 'a2a1']);
 		expect(destsOf(start, moved, 'e1').has('c1')).toBe(false);
 	});
 
-	it('never lands on the player’s own piece', () => {
-		expect(destsOf(AFTER_E4, [], 'd1').has('d2')).toBe(false);
-		expect(enqueue(AFTER_E4, 'white', [], 'd1d2')).toEqual([]);
+	it('lands on the player’s own piece, to recapture there, but never on the king', () => {
+		const d1 = destsOf(AFTER_E4, [], 'd1');
+		expect(d1.has('d2')).toBe(true);
+		expect(d1.has('d3')).toBe(false);
+		expect(d1.has('e1')).toBe(false);
+		expect(destsOf(AFTER_E4, [], 'e2')).toEqual(new Set());
+		expect(destsOf(AFTER_E4, [], 'e1')).toEqual(new Set(['d1', 'd2', 'e2', 'f1', 'f2']));
+		expect(enqueue(AFTER_E4, 'white', [], 'd1d2')).toEqual(['d1d2']);
 	});
 });
 
@@ -99,10 +106,29 @@ describe('takeTurn', () => {
 		expect(takeTurn(play(AFTER_E4, 'e7e5' as Uci), q)).toBeNull();
 	});
 
-	it('cuts the rest at the first premove the new position blocks', () => {
-		const start = fen('4k3/8/8/8/8/2n5/8/R3K1N1 b - - 0 1');
+	it('cuts the rest at the first premove the new position rules out', () => {
+		const start = fen('4k3/8/8/8/8/1n6/8/R3K1N1 b - - 0 1');
 		const q = queue(start, ['g1f3', 'a1a8', 'f3g5']);
-		const now = play(start, 'c3a2' as Uci);
+		const now = play(start, 'b3a1' as Uci);
 		expect(takeTurn(now, q)).toEqual({ uci: 'g1f3', rest: [] });
+	});
+
+	it('recaptures with a pawn on a piece the opponent takes', () => {
+		const start = fen('4k3/8/4p3/3N4/2P5/8/8/4K3 b - - 0 1');
+		const q = queue(start, ['c4d5']);
+		expect(virtualPlacement(start, 'white', q)).toBe('4k3/8/4p3/3P4/8/8/8/4K3');
+		expect(takeTurn(play(start, 'e6d5' as Uci), q)).toEqual({ uci: 'c4d5', rest: [] });
+	});
+
+	it('recaptures along a line the taking piece clears', () => {
+		const start = fen('4k3/8/8/4N3/8/2q5/8/B6K b - - 0 1');
+		const q = queue(start, ['a1e5']);
+		expect(takeTurn(play(start, 'c3e5' as Uci), q)).toEqual({ uci: 'a1e5', rest: [] });
+	});
+
+	it('drops a recapture when the opponent leaves the piece alone', () => {
+		const start = fen('4k3/8/4p3/3N4/2P5/8/8/4K3 b - - 0 1');
+		const q = queue(start, ['c4d5']);
+		expect(takeTurn(play(start, 'e8d7' as Uci), q)).toBeNull();
 	});
 });
