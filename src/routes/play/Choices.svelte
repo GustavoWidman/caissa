@@ -98,7 +98,8 @@
 		transition:
 			background-color var(--dur-fast) var(--ease),
 			border-color var(--dur-fast) var(--ease),
-			box-shadow var(--dur-fast) var(--ease);
+			box-shadow var(--dur-fast) var(--ease),
+			opacity var(--dur) var(--ease);
 	}
 
 	@media (hover: hover) {

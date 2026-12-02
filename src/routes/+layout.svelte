@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import { onMount } from 'svelte';
+	import { on } from 'svelte/events';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -73,6 +74,8 @@
 	});
 
 	onMount(unlockAudioOnGesture);
+	// WebKit on iOS applies :active on touch only while a touchstart listener exists.
+	onMount(() => on(document, 'touchstart', () => undefined, { passive: true }));
 </script>
 
 <div class="shell" class:pushed>
@@ -168,7 +171,9 @@
 		text-decoration: none;
 		font-size: var(--text-xs);
 		font-weight: 600;
-		transition: color var(--dur-fast) var(--ease);
+		transition:
+			color var(--dur-fast) var(--ease),
+			opacity var(--dur) var(--ease);
 	}
 
 	.tab[aria-current='page'] {

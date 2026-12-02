@@ -75,7 +75,9 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
-		transition: color var(--dur-fast);
+		transition:
+			color var(--dur-fast),
+			opacity var(--dur) var(--ease);
 	}
 
 	.selected {

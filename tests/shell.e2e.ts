@@ -23,6 +23,26 @@ test.describe('the phone shell', () => {
 		await expect(page).toHaveURL(/\/settings$/);
 	});
 
+	test('chrome text is not selectable and a pressed control dims', async ({ page }) => {
+		await page.goto('/settings');
+		const name = page.getByRole('textbox', { name: 'Your name' });
+		await expect(name).toBeVisible();
+		const selected = () => page.evaluate(() => getSelection()?.toString() ?? '');
+		await page.getByRole('heading', { name: 'Settings' }).click({ clickCount: 3 });
+		expect(await selected()).toBe('');
+		await name.fill('Magnus');
+		await name.selectText();
+		expect(await name.evaluate((el: HTMLInputElement) => el.selectionEnd)).toBe(6);
+
+		const tab = page.getByRole('link', { name: 'Home' }).filter({ visible: true });
+		const box = (await tab.boundingBox())!;
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.mouse.down();
+		expect(await tab.evaluate((el) => getComputedStyle(el).opacity)).toBe('0.6');
+		await page.mouse.move(0, 0);
+		await page.mouse.up();
+	});
+
 	test('a game opens full screen and Back returns to where it came from', async ({ page }) => {
 		await page.goto('/settings');
 		await page.locator('input[type=file]').setInputFiles('tests/fixtures/review-game.json');

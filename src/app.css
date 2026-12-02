@@ -175,6 +175,57 @@ body {
 	-webkit-font-smoothing: antialiased;
 }
 
+/*
+ * Touch screens get an app's controls rather than a page's: no double-tap zoom, no callout,
+ * link preview or drag on a long press, and no text selection outside fields. A press dims at
+ * once and fades back, and hover stays with the mouse.
+ */
+* {
+	touch-action: manipulation;
+}
+
+img,
+a {
+	-webkit-user-drag: none;
+}
+
+@media (pointer: coarse) {
+	html {
+		-webkit-touch-callout: none;
+		-webkit-user-select: none;
+		user-select: none;
+	}
+
+	input,
+	textarea,
+	select,
+	[contenteditable] {
+		-webkit-touch-callout: default;
+		-webkit-user-select: text;
+		user-select: text;
+	}
+}
+
+@media (hover: none) {
+	:where(a[href], button, summary, label, [role='button'], [role='radio'], [role='switch']) {
+		transition: opacity var(--dur) var(--ease);
+	}
+
+	/* A label around a slider stays put while the slider is dragged. */
+	:is(
+			a[href],
+			button,
+			summary,
+			label:not(:has(input[type='range'])),
+			[role='button'],
+			[role='radio'],
+			[role='switch']
+		):active:not(:disabled, [aria-disabled='true']) {
+		opacity: 0.6;
+		transition-duration: 0s;
+	}
+}
+
 h1,
 h2,
 h3,
