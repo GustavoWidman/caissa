@@ -46,8 +46,23 @@ test.describe('the desktop sidebar', () => {
 		await expect(page).toHaveURL(/\/play\/[^/]+$/);
 		await expect(page).toHaveTitle(/vs Bram/);
 
-		await page.goto('/');
+		// A game is kept, and offered to continue, from its first move. Until then Back reopens it.
+		const home = main(page).getByRole('link', { name: 'Home', exact: true });
 		const resume = main(page).getByRole('region', { name: 'Continue' }).getByRole('link');
+		await home.click();
+		await expect(page).toHaveURL(/\/$/);
+		await expect(resume).toHaveCount(0);
+		await page.goBack();
+		await expect(page.locator('cg-board')).toBeVisible();
+		const board = (await page.locator('cg-board').boundingBox())!;
+		const square = (file: number, rank: number) => ({
+			x: board.x + (file + 0.5) * (board.width / 8),
+			y: board.y + (7.5 - rank) * (board.height / 8)
+		});
+		for (const at of [square(4, 1), square(4, 3)]) await page.mouse.click(at.x, at.y);
+		await expect(page.locator('.move-list button.move')).not.toHaveCount(0);
+
+		await home.click();
 		await expect(resume).toContainText('Bram');
 		await resume.click();
 		await expect(page).toHaveURL(/\/play\/[^/]+$/);

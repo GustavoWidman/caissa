@@ -11,7 +11,7 @@
 	import Page from '#lib/ui/Page.svelte';
 	import { getStore } from '../../store.ts';
 	import { roomOf } from '../../p/rooms.ts';
-	import { takeHandOff } from '../handoff.ts';
+	import { launchedGame } from '../handoff.ts';
 	import Game from './Game.svelte';
 
 	let session = $state<GameSession | null>(null);
@@ -25,7 +25,8 @@
 		missing = false;
 		void (async () => {
 			const store = await getStore();
-			const game = takeHandOff(id) ?? (await store?.games.get(id as GameId).catch(() => undefined));
+			const game =
+				(await store?.games.get(id as GameId).catch(() => undefined)) ?? launchedGame(id);
 			if (gone) return;
 			if (!game || game.deleted) {
 				missing = true;
