@@ -31,6 +31,9 @@
 	import Sheet from '#lib/ui/Sheet.svelte';
 	import { annotationShape } from '#lib/ui/classes.ts';
 	import type { IconName } from '#lib/ui/icons.ts';
+	import { ownFaceSpec } from '#lib/faces/own.ts';
+	import { settings } from '#lib/store/settings.svelte.ts';
+	import PlayerBar from '#lib/ui/PlayerBar.svelte';
 	import { getStore } from '../store.ts';
 
 	const desktop = new MediaQuery('(min-width: 760px)');
@@ -268,6 +271,21 @@
 	</div>
 {/snippet}
 
+<!-- As in a game: the solver is you, the other side is the puzzle, rated once it is done. -->
+{#snippet bar(color: Color)}
+	{@const you = color === solver}
+	<div class="bar">
+		<PlayerBar
+			name={you ? settings.current.playerName : 'Puzzle'}
+			rating={you ? rating : done && puzzle ? puzzle.rating : null}
+			face={you ? ownFaceSpec(settings.current.face) : null}
+			{color}
+			{fen}
+			active={playing && fen.split(' ')[1] === color[0]}
+		/>
+	</div>
+{/snippet}
+
 {#snippet board()}
 	<div class="board-wrap">
 		<Board
@@ -343,8 +361,12 @@
 <!-- The puzzle on the board, and whether it waits for the player's move, for the end-to-end tests. -->
 <div class="stage" data-puzzle={puzzle?.id} data-ready={trainer.canMove}>
 	{#if desktop.current}
-		<div class="trainer desktop">
-			<div class="board-col">{@render board()}</div>
+		<div class="trainer desktop board-stage">
+			<div class="board-col">
+				{@render bar(orientation === 'white' ? 'black' : 'white')}
+				{@render board()}
+				{@render bar(orientation)}
+			</div>
 			<aside class="side card" aria-label="Puzzle">
 				<header class="head">
 					<h1>Puzzles</h1>
@@ -595,45 +617,19 @@
 		gap: var(--space-2);
 	}
 
-	/* Desktop: the board, and beside it a card as tall as the board. */
-	.desktop {
-		--pad: var(--space-5);
-		--side: clamp(17rem, 30cqw, 23rem);
-		--gap: var(--space-4);
-		--size: min(
-			100cqw - var(--side) - var(--gap) - 2 * var(--pad),
-			var(--app-height) - 2 * var(--pad)
-		);
-		display: grid;
-		grid-template-columns: var(--size) var(--side);
-		justify-content: center;
-		align-items: start;
-		gap: var(--gap);
-		padding: var(--pad);
-		min-height: var(--app-height);
+	/* Desktop: the board between its bars, as in a game (`.board-stage` in app.css). */
+	.bar {
+		display: flex;
+		align-items: center;
+		min-width: 0;
+	}
+
+	.bar > :global(.player) {
+		flex: 1;
 	}
 
 	.side {
-		display: flex;
-		flex-direction: column;
-		height: var(--size);
 		min-height: 22rem;
-		overflow: hidden;
-	}
-
-	@media (max-aspect-ratio: 5/6) {
-		.desktop {
-			--side-height: 20rem;
-			--size: min(
-				100cqw - 2 * var(--pad),
-				var(--app-height) - 2 * var(--pad) - var(--gap) - var(--side-height)
-			);
-			grid-template-columns: var(--size);
-		}
-
-		.side {
-			height: var(--side-height);
-		}
 	}
 
 	.head {
