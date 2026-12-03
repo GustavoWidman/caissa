@@ -385,11 +385,14 @@
 	/** The position whose pieces have come to rest on the board. A flourish waits for it. */
 	let settledFen = $state<Fen | null>(null);
 
-	/** Marks `target` settled once chessground has finished moving the pieces to it. */
+	/**
+	 * Marks `target` settled once its pieces are in place: any replay to it has finished or been
+	 * cut short, and chessground has finished animating.
+	 */
 	function settleOn(target: Fen) {
 		const check = () => {
 			if (!api || shown.fen !== target) return;
-			if (api.state.animation.current) requestAnimationFrame(check);
+			if (replay || api.state.animation.current) requestAnimationFrame(check);
 			else settledFen = target;
 		};
 		check();
@@ -519,7 +522,8 @@
 		touch-action: none;
 	}
 
-	.replaying .arrows {
+	.replaying .arrows,
+	.replaying :global(.flourish) {
 		display: none;
 	}
 

@@ -16,8 +16,8 @@ export type Cue =
 /**
  * Follows what the board shows and says when a flourish starts or stops. One starts when a
  * badge that has a flourish first shows on a move, as soon as the pieces have come to rest.
- * Showing the same badge again leaves things be; a different badge, none, or a flip stops one
- * in flight or about to start.
+ * Showing the same badge again leaves things be. A different badge or none stops one in flight
+ * or about to start; a flip stops one in flight, and one about to start plays the new way up.
  */
 export class FlourishCue {
 	#badge: string | null = null;
@@ -42,8 +42,7 @@ export class FlourishCue {
 			this.#badge = badge;
 			this.#pending = lastMove !== null && plays;
 			if (!this.#pending || !settled) return { kind: 'stop' };
-		} else if (flipped) {
-			this.#pending = false;
+		} else if (flipped && !this.#pending) {
 			return { kind: 'stop' };
 		} else if (!this.#pending || !settled) {
 			return null;
