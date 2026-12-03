@@ -1,8 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
-import { RELAY_CMD, relayArgs } from './relay/harness.ts';
+import { relayArgs } from './relay/harness.ts';
 
 const PORT = Number(process.env.PORT ?? 4173);
-/** The relay for games against a friend, which the preview server proxies `/relay/*` to. */
+/**
+ * The `caissa` server, which the preview server proxies `/relay/*` and `/sync/v1/*` to. Sync
+ * is open to anyone, in a database of its own for the run, with room for every test's account
+ * and requests from one address.
+ */
 const RELAY_PORT = Number(process.env.RELAY_PORT ?? PORT + 2000);
 
 export default defineConfig({
@@ -13,11 +17,15 @@ export default defineConfig({
 	webServer: [
 		{
 			command: [
-				...RELAY_CMD,
-				...relayArgs(RELAY_PORT, { origins: [`http://localhost:${PORT}`] })
+				'cargo build --release --quiet --manifest-path server/Cargo.toml &&',
+				'server/target/release/caissa serve',
+				...relayArgs(RELAY_PORT, { origins: [`http://localhost:${PORT}`] }),
+				'--signup open --db "$(mktemp -d)/caissa.db"',
+				'--requests-per-second 1000 --request-burst 10000 --accounts-per-hour 1000'
 			].join(' '),
 			url: `http://127.0.0.1:${RELAY_PORT}/relay/health`,
-			reuseExistingServer: process.env.E2E_REUSE === '1'
+			reuseExistingServer: process.env.E2E_REUSE === '1',
+			timeout: 600_000
 		},
 		{
 			command: `bun run build && bunx vite preview --port ${PORT} --strictPort`,
