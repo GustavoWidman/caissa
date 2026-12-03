@@ -38,6 +38,7 @@
 	}[] = [
 		{ href: resolve('/'), routes: ['/'], label: 'Home', icon: 'home' },
 		{ href: resolve('/play'), routes: ['/play'], label: 'Play', icon: 'pawn' },
+		{ href: resolve('/puzzles'), routes: ['/puzzles'], label: 'Puzzles', icon: 'puzzle' },
 		{ href: resolve('/analysis'), routes: ['/analysis'], label: 'Analysis', icon: 'analysis' },
 		{ href: resolve('/games'), routes: ['/games', '/review'], label: 'Games', icon: 'games' },
 		{ href: resolve('/settings'), routes: ['/settings'], label: 'Settings', icon: 'settings' }
@@ -133,6 +134,12 @@
 			short: 'Friend',
 			icon: 'link',
 			current: isCurrent(['/friend', '/p'])
+		},
+		{
+			href: resolve('/puzzles'),
+			label: 'Puzzles',
+			icon: 'puzzle',
+			current: isCurrent(['/puzzles'])
 		},
 		{
 			href: resolve('/analysis'),
@@ -322,7 +329,7 @@
 		inset: auto 0 0 0;
 		z-index: 50;
 		display: grid;
-		grid-template-columns: repeat(5, minmax(0, 1fr));
+		grid-template-columns: repeat(6, minmax(0, 1fr));
 		height: calc(var(--tabbar-height) + var(--safe-bottom));
 		padding: 0 env(safe-area-inset-right, 0px) var(--safe-bottom) env(safe-area-inset-left, 0px);
 		background: var(--surface);
