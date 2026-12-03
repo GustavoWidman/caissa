@@ -1,20 +1,20 @@
 # Accounts and sync
 
 caissa keeps every game, puzzle and setting on the device. Sync copies them between a player's
-devices through `caissa-server`. Each device keeps a full copy and works offline, and a device
+devices through `caissa`. Each device keeps a full copy and works offline, and a device
 syncs whenever it is online. The server stores only data the devices encrypted, so it learns
 nothing about the games.
 
 ## What a host chooses
 
-`caissa-server` runs the relay for games between friends and, optionally, sync. The host
+`caissa` runs the relay for games between friends and, optionally, sync. The host
 chooses how accounts are created:
 
-| `--signup`      | Accounts                                                                                     |
-| --------------- | -------------------------------------------------------------------------------------------- |
-| `off` (default) | No sync. The `/sync` routes answer 404, and the app shows no account screens.                |
-| `invite`        | A new account needs an invite code that the host creates with `caissa-server invite create`. |
-| `open`          | Anyone can create an account, within per-address limits.                                     |
+| `--signup`      | Accounts                                                                              |
+| --------------- | ------------------------------------------------------------------------------------- |
+| `off` (default) | No sync. The `/sync` routes answer 404, and the app shows no account screens.         |
+| `invite`        | A new account needs an invite code that the host creates with `caissa invite create`. |
+| `open`          | Anyone can create an account, within per-address limits.                              |
 
 A host can also serve the static site with no server at all. The app hides the account screens
 whenever `/sync/v1` does not answer with a mode.
@@ -146,7 +146,7 @@ the record alone and shows the update bar.
 
 ## Server
 
-`caissa-server` is one Rust binary: axum for HTTP and WebSockets, SQLite for state. It
+`caissa` is one Rust binary: axum for HTTP and WebSockets, SQLite for state. It
 replaces the Bun relay with the same wire protocol, and the relay's test suite runs against
 both.
 
