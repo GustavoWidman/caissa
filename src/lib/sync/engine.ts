@@ -98,9 +98,12 @@ export async function sync(options: EngineOptions): Promise<'off' | 'synced'> {
 	while (step.kind !== 'done') step = await advance(run, step);
 	const { bytes, maxBytes } = run.usage ?? (await run.client.account());
 	// Saved only for the account the run synced, should the device have left it meanwhile.
-	const now = await options.store.sync.account.get();
-	if (now?.key === account.key)
-		await options.store.sync.account.put({ ...now, synced: { at: Date.now(), bytes, maxBytes } });
+	const current = await options.store.sync.account.get();
+	if (current?.key === account.key)
+		await options.store.sync.account.put({
+			...current,
+			synced: { at: Date.now(), bytes, maxBytes }
+		});
 	return 'synced';
 }
 
