@@ -1,4 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { syncClient } from '#lib/sync/client.ts';
+import { deriveKeys, keyIn } from '#lib/sync/keys.ts';
 
 interface RecordSync {
 	key: string;
@@ -193,6 +195,29 @@ test('a device linked through the screens shows the account’s games, and erasi
 	await join(tablet, link);
 	await tablet.goto('/games');
 	await expect(played(tablet)).toBeAttached();
+});
+
+test('a device offers to restore the account a server lost, from its own games', async ({
+	browser,
+	baseURL
+}) => {
+	const phone = await device(browser);
+	const game = await playOne(phone);
+	const link = await turnOn(phone);
+	await pushed(phone, `game:${game}`);
+	const keys = await deriveKeys(keyIn(link)!);
+	await syncClient({ origin: baseURL!, credentials: keys }).deleteAccount();
+
+	await phone.goto('/settings');
+	await phone.getByRole('button', { name: 'Sync now' }).click();
+	await expect(syncStatus(phone)).toHaveText('The server has no account for this device');
+	await phone.getByRole('button', { name: 'Restore' }).click();
+	await expect(syncStatus(phone)).toHaveText(/^Synced /);
+
+	const laptop = await device(browser);
+	await join(laptop, link);
+	await laptop.goto('/games');
+	await expect(laptop.locator(`a[href$="/play/${game}"]`).first()).toBeAttached();
 });
 
 test('a server without sync shows no account', async ({ page }) => {
