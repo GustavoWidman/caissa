@@ -26,6 +26,24 @@ function syncStates(page: Page): Promise<RecordSync[]> {
 	);
 }
 
+/** The moves of a game as the device holds it, or null without the game. */
+function movesOf(page: Page, id: string): Promise<string[] | null> {
+	return page.evaluate(
+		(id) =>
+			new Promise<string[] | null>((done) => {
+				const open = indexedDB.open('caissa');
+				open.onsuccess = () => {
+					const one = open.result.transaction('games').objectStore('games').get(id);
+					one.onsuccess = () => {
+						done(one.result?.moves ?? null);
+						open.result.close();
+					};
+				};
+			}),
+		id
+	);
+}
+
 /** Waits until the device holds `key` and has pushed every change it made. */
 async function pushed(page: Page, key: string) {
 	await expect
@@ -196,6 +214,72 @@ test('a device linked through the screens shows the account’s games, and erasi
 	await tablet.goto('/games');
 	await expect(played(tablet)).toBeAttached();
 });
+
+/** Syncs from Settings and waits for the run to end. */
+async function syncNow(page: Page) {
+	await page.goto('/settings');
+	await page.getByRole('button', { name: 'Sync now' }).click();
+	await expect(syncStatus(page)).toHaveText(/^Synced /);
+}
+
+/** Plays `uci` in an open game and waits for Pip's reply, as the device stores them. */
+async function playWithReply(page: Page, id: string, uci: string) {
+	const before = (await movesOf(page, id))!.length;
+	await drag(page, uci);
+	await expect.poll(async () => (await movesOf(page, id))?.length).toBe(before + 2);
+}
+
+for (const [keep, side] of [
+	['Keep this device’s', 'laptop'],
+	['Keep the other', 'phone']
+] as const)
+	test(`two devices that played a game two ways end with the ${side}’s after “${keep}”`, async ({
+		browser
+	}) => {
+		test.setTimeout(180_000);
+		const [phone, laptop] = await pair(browser);
+		const game = await playOne(phone);
+		await expect.poll(async () => (await movesOf(phone, game))?.length).toBe(2);
+		await pushed(phone, `game:${game}`);
+		await syncNow(laptop);
+		expect(await movesOf(laptop, game)).toEqual(await movesOf(phone, game));
+
+		// Offline, each device plays its own move in the game.
+		for (const page of [phone, laptop]) {
+			await page.goto(`/play/${game}`);
+			await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+			await page.context().setOffline(true);
+		}
+		await playWithReply(phone, game, 'd2d4');
+		await playWithReply(laptop, game, 'e2e4');
+		const versions = { phone: await movesOf(phone, game), laptop: await movesOf(laptop, game) };
+
+		await phone.context().setOffline(false);
+		await pushed(phone, `game:${game}`);
+		await laptop.context().setOffline(false);
+		await laptop.goto('/settings');
+		const row = laptop.getByRole('link', { name: /^1 game differs between devices/ });
+		await expect(row).toBeVisible();
+
+		await row.click();
+		await expect(laptop).toHaveURL(/\/account\/conflicts$/);
+		const conflict = laptop.getByRole('region', { name: 'Pip' });
+		await expect(conflict.getByRole('article', { name: 'This device' })).toContainText('2 moves');
+		await expect(conflict.getByRole('article', { name: 'Your other devices' })).toContainText(
+			'In progress'
+		);
+		await conflict.getByRole('button', { name: keep }).click();
+		await expect(laptop.getByText('No games differ between devices.')).toBeVisible();
+
+		await pushed(laptop, `game:${game}`);
+		await syncNow(phone);
+		for (const page of [phone, laptop]) {
+			expect(await movesOf(page, game)).toEqual(versions[side]);
+			await page.goto('/settings');
+			await expect(syncStatus(page)).toHaveText(/^Synced /);
+			await expect(page.getByRole('link', { name: /differs? between devices/ })).toHaveCount(0);
+		}
+	});
 
 test('a device offers to restore the account a server lost, from its own games', async ({
 	browser,
