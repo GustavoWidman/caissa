@@ -128,7 +128,8 @@ async function pull(run: Run): Promise<Step> {
 		const page = await run.client.changes(account.seq);
 		if (page.epoch !== account.epoch) {
 			await run.store.sync.restart(page.epoch);
-			continue;
+			// A page read from `seq` 0 is already the new epoch's first.
+			if (account.seq !== 0) continue;
 		}
 		const { incoming, unreadable } = await openAll(run, page.records);
 		await run.store.sync.receive({ incoming, unreadable, seq: page.next }, reconcile);
