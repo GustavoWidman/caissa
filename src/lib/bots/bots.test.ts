@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadOpeningBook } from '#lib/chess/openings.ts';
 import { fromPgn } from '#lib/chess/pgn.ts';
 import {
@@ -18,7 +18,7 @@ import { createNodeMaia } from '#lib/maia/node.ts';
 import { mulberry32 } from '#lib/random.ts';
 import { pointsFor } from '#lib/review/points.ts';
 import { BOTS, botById, chooseMove, type Bot } from './index.ts';
-import { STYLES } from './styles.ts';
+import { STYLES, styleOf } from './styles.ts';
 
 const fen = (text: string) => parseFenText(text)!;
 const uci = (text: string) => text as Uci;
@@ -86,6 +86,32 @@ describe('chooseMove', () => {
 				expect(move.delayMs).toBeGreaterThan(0);
 				expect(move.delayMs).toBeLessThanOrEqual(5000);
 			}
+		}
+	});
+
+	it('plays from the engine when Maia fails', { timeout: 20_000 }, async () => {
+		const bot = botById('bram')!;
+		expect(styleOf(bot.id).maia).not.toBeNull();
+		const broken: Maia = {
+			predict: () => Promise.reject(new Error('maia failed: its worker did not start')),
+			dispose: () => undefined
+		};
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		try {
+			const position = POSITIONS[2]!;
+			const move = await chooseMove({
+				bot,
+				fen: position,
+				history: [],
+				engine,
+				maia: broken,
+				random: mulberry32(1),
+				clockMs: null
+			});
+			expect(legalMoves(position)).toContain(move.uci);
+			expect(logged).toHaveBeenCalledOnce();
+		} finally {
+			logged.mockRestore();
 		}
 	});
 
