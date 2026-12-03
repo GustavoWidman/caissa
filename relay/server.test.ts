@@ -1,13 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import {
-	CLOSE,
-	PROTOCOL,
-	clientOfAddress,
-	roomOf,
-	startRelay,
-	type Relay,
-	type RelayOptions
-} from './server.ts';
+import { CLOSE, PROTOCOL, roomOf } from './protocol.ts';
+import { clientOfAddress, startRelay, type Relay, type RelayOptions } from './server.ts';
 
 const ORIGIN = 'https://caissa.test';
 /** The rooms below go by a label; each label's token names its room. */

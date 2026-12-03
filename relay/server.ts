@@ -1,5 +1,5 @@
 import type { Server, ServerWebSocket } from 'bun';
-import { createHash } from 'node:crypto';
+import { CLOSE, PROTOCOL, roomOf } from './protocol.ts';
 
 /**
  * The relay pairs two browsers by room and forwards their binary frames to each other
@@ -34,21 +34,6 @@ import { createHash } from 'node:crypto';
  * whatever address the proxy writes into `clientIpHeader`, which is to be trusted only because
  * the relay listens where nothing but that proxy can reach it.
  */
-
-export const CLOSE = {
-	/** The room already holds two sockets, both live. */
-	roomFull: 4409,
-	/** The relay holds as many rooms as it may, or the client has opened as many as it may. */
-	busy: 4503,
-	/** Far more messages than the rate limit allows, for long: a flood, not a burst. */
-	rateLimited: 4429,
-	/** Nothing received from the socket for `idleSocketMs`, or for `staleSocketMs` when a newcomer wants its place. */
-	idle: 4408,
-	/** No frame forwarded in the room for `idleRoomMs`, or no other socket for `loneRoomMs`. */
-	expired: 4410,
-	/** The relay is shutting down. */
-	goingAway: 1001
-} as const;
 
 export interface RelayOptions {
 	readonly port: number;
@@ -105,14 +90,6 @@ export const DEFAULTS = {
 
 const ROOM = /^\/relay\/([A-Za-z0-9_-]{8,64})$/;
 const TOKEN = /^t\.([A-Za-z0-9_-]{16,64})$/;
-
-/** The subprotocol the relay speaks, which it echoes to a socket it admits. */
-export const PROTOCOL = 'caissa.v1';
-
-/** The room a token admits to: the first 16 bytes of the SHA-256 of its text, URL-safe base64. */
-export function roomOf(token: string): string {
-	return createHash('sha256').update(token).digest().subarray(0, 16).toString('base64url');
-}
 
 /** The admission token among a request's subprotocols, if it asks for the relay's own as well. */
 function tokenOf(request: Request): string | null {
