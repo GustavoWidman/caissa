@@ -101,6 +101,16 @@
 		overflow: visible;
 	}
 
+	/*
+	 * The panel is a flex item of the open sheet, so it shrinks to the sheet's height and its body
+	 * scrolls. A percentage of the sheet's height would not hold it: on a phone that height is the
+	 * content's own.
+	 */
+	.sheet[open] {
+		display: flex;
+		flex-direction: column;
+	}
+
 	.sheet::backdrop {
 		background: var(--scrim);
 		animation: fade var(--dur) var(--ease);
@@ -109,6 +119,7 @@
 	.panel {
 		display: flex;
 		flex-direction: column;
+		min-height: 0;
 		max-height: min(0.88 * var(--app-height), 100%);
 		background: var(--surface);
 		border-radius: var(--radius-lg) var(--radius-lg) 0 0;
