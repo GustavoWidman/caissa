@@ -7,11 +7,13 @@
 		title: string;
 		/** Where Back goes when the app opened on this screen, with no page of its own to return to. */
 		parent: string;
+		/** A line under the title, such as the opening on the board. */
+		subtitle?: Snippet;
 		/** At the trailing end, such as a button. */
 		actions?: Snippet;
 	}
 
-	let { title, parent, actions }: Props = $props();
+	let { title, parent, subtitle, actions }: Props = $props();
 
 	/** Whether the page before this one is a page of the app, so Back can return to it. */
 	let returnable = false;
@@ -29,7 +31,10 @@
 	<button type="button" class="back" aria-label="Back" onclick={back}>
 		<Icon name="prev" size={26} />
 	</button>
-	<h1 class="title">{title}</h1>
+	<div class="heading">
+		<h1 class="title">{title}</h1>
+		{@render subtitle?.()}
+	</div>
 	<div class="actions">{@render actions?.()}</div>
 </header>
 
@@ -62,13 +67,26 @@
 		color: var(--text);
 	}
 
-	.title {
+	.heading {
+		display: grid;
+		justify-items: center;
 		min-width: 0;
+		/* Clear of the back button and a trailing button of the same width. */
+		max-width: calc(100vw - 2 * 2.75rem - 2 * var(--space-2));
+	}
+
+	.title {
+		max-width: 100%;
 		overflow: hidden;
 		font-size: var(--text-lg);
 		font-weight: 650;
+		line-height: 1.2;
 		white-space: nowrap;
 		text-overflow: ellipsis;
+	}
+
+	.heading > :global(:not(.title)) {
+		max-width: 100%;
 	}
 
 	.actions {
