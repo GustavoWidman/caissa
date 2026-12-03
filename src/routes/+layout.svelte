@@ -26,6 +26,7 @@
 	import { library } from './library.svelte.ts';
 	import { showing } from './p/showing.svelte.ts';
 	import { rematchOf } from './play/rematch.ts';
+	import { getStore } from './store.ts';
 
 	let { children } = $props();
 
@@ -217,6 +218,21 @@
 	});
 
 	onMount(() => update.watch());
+
+	// Sync loads after the first screen, which it never holds up.
+	onMount(() => {
+		let stop: (() => void) | undefined;
+		let gone = false;
+		void Promise.all([getStore(), import('#lib/sync/schedule.ts')]).then(
+			([store, { startSync }]) => {
+				if (store && !gone) stop = startSync(store);
+			}
+		);
+		return () => {
+			gone = true;
+			stop?.();
+		};
+	});
 
 	onMount(unlockAudioOnGesture);
 	// WebKit on iOS applies :active on touch only while a touchstart listener exists.

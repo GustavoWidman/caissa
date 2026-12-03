@@ -63,7 +63,7 @@ self.addEventListener('fetch', (event) => {
 	const { request } = event;
 	if (dev || request.method !== 'GET') return;
 	const url = new URL(request.url);
-	if (url.origin !== self.location.origin) return;
+	if (url.origin !== self.location.origin || url.pathname.startsWith('/sync/')) return;
 	event.respondWith(serve(request.mode === 'navigate' ? SHELL : url.pathname, request));
 });
 
