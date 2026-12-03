@@ -595,7 +595,7 @@
 
 <div class="stage">
 	{#if desktop.current}
-		<div class="game desktop">
+		<div class="game desktop board-stage">
 			<div class="board-col">
 				{@render bar(other(orientation), 'top')}
 				{@render boardRow()}
@@ -874,26 +874,6 @@
 		grid-column: 1 / -1;
 	}
 
-	.desktop {
-		--pad: var(--space-5);
-		/* Room over the top bar for what the opponent says. */
-		--say: var(--space-6);
-		--side: clamp(16rem, 30cqw, 23rem);
-		--gap: var(--space-3);
-		--gutter: calc(var(--pad) + 20px + var(--space-2));
-		--size: min(
-			100cqw - var(--side) - var(--gap) - 2 * var(--gutter),
-			var(--app-height) - 2 * var(--pad) - var(--say) - 2 * var(--bar) - 2 * var(--space-2)
-		);
-		display: grid;
-		grid-template-columns: var(--size) var(--side);
-		justify-content: center;
-		align-items: start;
-		gap: var(--gap);
-		padding: calc(var(--pad) + var(--say)) var(--gutter) var(--pad);
-		min-height: var(--app-height);
-	}
-
 	.desktop .board-row {
 		position: relative;
 	}
@@ -901,39 +881,6 @@
 	.desktop .eval {
 		position: absolute;
 		inset: 0 calc(100% + var(--space-2)) 0 auto;
-	}
-
-	.board-col {
-		display: grid;
-		grid-template-rows: var(--bar) var(--size) var(--bar);
-		gap: var(--space-2);
-	}
-
-	.side {
-		display: flex;
-		flex-direction: column;
-		height: calc(var(--size) + 2 * var(--bar) + 2 * var(--space-2));
-		overflow: hidden;
-	}
-
-	@media (max-aspect-ratio: 5/6) {
-		.desktop {
-			--side-height: 18rem;
-			--size: min(
-				100cqw - 2 * var(--gutter),
-				var(--app-height) - 2 * var(--pad) - var(--say) - 2 * var(--bar) - 2 * var(--space-2) -
-					var(--gap) - var(--side-height)
-			);
-			grid-template-columns: var(--size);
-		}
-
-		.side {
-			height: max(
-				var(--side-height),
-				var(--app-height) - 2 * var(--pad) - var(--say) - var(--size) - 2 * var(--bar) - 2 *
-					var(--space-2) - var(--gap)
-			);
-		}
 	}
 
 	.moves {
