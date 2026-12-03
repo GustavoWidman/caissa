@@ -19,7 +19,7 @@ export const COACH_HOLD_MS = 1500;
 /** The bot's reply waits for a flourish only while its clock keeps at least this much. */
 export const FLOURISH_RESERVE_MS = 10_000;
 /** Room for the board to start a flourish a little after the session reckons it does. */
-const FLOURISH_SLACK_MS = 50;
+const FLOURISH_SLACK_MS = 150;
 /** A bot takes a draw only after this many plies, in a position within this many centipawns. */
 export const DRAW_MIN_PLIES = 40;
 export const DRAW_LEVEL_CP = 50;

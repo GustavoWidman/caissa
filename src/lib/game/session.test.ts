@@ -846,7 +846,7 @@ describe('a flourish on your brilliant move', () => {
 		expect(session.judgements.get(0)?.class).toBe('brilliant');
 		await vi.advanceTimersByTimeAsync(ENDS - 100);
 		expect(session.record.moves).toEqual([SAC]);
-		await vi.advanceTimersByTimeAsync(200);
+		await vi.advanceTimersByTimeAsync(400);
 		expect(session.record.moves).toEqual([SAC, 'f8g8']);
 	});
 
@@ -905,11 +905,12 @@ describe('a flourish on your brilliant move', () => {
 		expect(session.record.moves).toHaveLength(3);
 		await vi.advanceTimersByTimeAsync(TIMING.durationMs - 100);
 		expect(session.record.moves).toHaveLength(3);
-		await vi.advanceTimersByTimeAsync(200);
+		await vi.advanceTimersByTimeAsync(400);
 		expect(session.record.moves).toHaveLength(4);
 		// The bot thinks and waits out the flourish on its clock; the coach's wait is free.
 		const spent = 60_000 - session.record.clocks[3]!;
 		expect(spent).toBeGreaterThanOrEqual(TIMING.durationMs);
 		expect(spent).toBeLessThan(judged - moved + TIMING.durationMs);
+		expect(spent).toBeLessThan(TIMING.durationMs + 500);
 	});
 });
