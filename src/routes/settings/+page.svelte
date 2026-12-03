@@ -15,6 +15,7 @@
 	import type { AssistKey, BoardThemeId, PieceSetId, Settings, Store } from '#lib/store/index.ts';
 	import { ASSIST_KEYS } from '#lib/store/index.ts';
 	import { DEFAULT_SETTINGS, settings } from '#lib/store/settings.svelte.ts';
+	import { VERSION, update } from '#lib/shell/update.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import EvalBar from '#lib/ui/EvalBar.svelte';
@@ -477,6 +478,17 @@
 			<section aria-labelledby="about">
 				<h2 id="about">About</h2>
 				<div class="group">
+					<div class="row">
+						<span class="text">
+							<span>Version</span>
+							<span class="description tabular">
+								caissa {VERSION}{#if update.ready}, {update.version ?? 'a newer one'} ready{/if}
+							</span>
+						</span>
+						{#if update.ready}
+							<Button size="sm" variant="primary" onclick={() => update.reload()}>Reload</Button>
+						{/if}
+					</div>
 					<div class="row">
 						<span class="text">
 							<span>Source code</span>

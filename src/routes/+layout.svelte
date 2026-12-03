@@ -14,6 +14,8 @@
 	import ShortcutsSheet from '#lib/keys/ShortcutsSheet.svelte';
 	import Sidebar, { type NavItem, type OpenGame } from '#lib/shell/Sidebar.svelte';
 	import { ratingTrend, rematches, unfinished } from '#lib/shell/summary.ts';
+	import UpdateBar from '#lib/shell/UpdateBar.svelte';
+	import { update } from '#lib/shell/update.svelte.ts';
 	import { unlockAudioOnGesture } from '#lib/sound/index.ts';
 	import { writeLocal } from '#lib/local.ts';
 	import { playerRating } from '#lib/store/rating.ts';
@@ -203,6 +205,8 @@
 		void navigator.serviceWorker?.ready.then(() => (offline = true));
 	});
 
+	onMount(() => update.watch());
+
 	onMount(unlockAudioOnGesture);
 	// WebKit on iOS applies :active on touch only while a touchstart listener exists.
 	onMount(() => on(document, 'touchstart', () => undefined, { passive: true }));
@@ -256,6 +260,9 @@
 		{/each}
 	</nav>
 </div>
+
+<!-- A pushed screen on a phone keeps its foot for its own controls. -->
+{#if !(pushed && phone.current)}<UpdateBar />{/if}
 
 <ShortcutsSheet />
 
