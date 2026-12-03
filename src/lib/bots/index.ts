@@ -44,6 +44,8 @@ export interface ChooseMoveArgs {
 	readonly maia?: Maia;
 	/** Every position from the game's start, `fen` last. Maia reads the last eight. */
 	readonly positions?: readonly Fen[];
+	/** Told when Maia fails to predict and the bot falls back on the engine's lines. */
+	readonly onMaiaError?: (error: unknown) => void;
 	readonly signal?: AbortSignal;
 }
 

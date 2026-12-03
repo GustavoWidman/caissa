@@ -80,6 +80,7 @@ export async function chooseWithStyle(args: ChooseMoveArgs, style: Style): Promi
 			// A Maia that failed to load leaves the bot the engine's lines.
 			if (args.signal?.aborted) throw error;
 			console.error(error);
+			args.onMaiaError?.(error);
 		}
 	}
 

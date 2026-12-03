@@ -155,6 +155,8 @@ export class GameSession {
 	hintPending = $state(false);
 	speech = $state<string | null>(null);
 	notice = $state<string | null>(null);
+	/** The bot plays with Maia, which failed to load, so it plays from the engine instead. */
+	maiaDown = $state(false);
 	/** Moves queued for the human's next turns while the bot is to move. */
 	premoves = $state.raw<Premoves>([]);
 
@@ -461,8 +463,10 @@ export class GameSession {
 					positions: this.fens,
 					maia: await this.#maia?.catch((error) => {
 						console.error(error);
+						this.maiaDown = true;
 						return undefined;
 					}),
+					onMaiaError: () => (this.maiaDown = true),
 					engine: await this.#botEngine,
 					random: this.#deps.random,
 					clockMs: this.clockMs(this.botColor!),
