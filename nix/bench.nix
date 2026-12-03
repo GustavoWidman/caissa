@@ -48,7 +48,7 @@ stdenvNoCC.mkDerivation {
       (group_by(.run) | map(INDEX(.relay))) as $runs
       | ({Bun: $bun, caissa: $caissa} | to_entries[] | .value as $relay
         | "\(.key): " + ([$runs | line("p50"; .[$relay].p50Ms), line("p99"; .[$relay].p99Ms),
-            line("mean"; .[$relay].meanMs), "rooms RSS \(map(.[$relay].roomsRssMb) | median) MB"]
+            line("mean"; .[$relay].meanMs), "rooms RSS \(map(.[$relay].roomsRssMb) | median * 10 | round / 10) MB"]
           | join(", "))),
         ("caissa less Bun: " + ([$runs | line("p50"; .[$caissa].p50Ms - .[$bun].p50Ms),
           line("p99"; .[$caissa].p99Ms - .[$bun].p99Ms), line("mean"; .[$caissa].meanMs - .[$bun].meanMs)]
