@@ -501,6 +501,15 @@ function storeOver(first: Db): Store {
 					await db.put('account', account, ACCOUNT_KEY);
 				}
 			},
+			async signOut() {
+				const tx = db.transaction(['account', 'setAside', 'conflicts'], 'readwrite');
+				await Promise.all([
+					tx.objectStore('account').clear(),
+					tx.objectStore('setAside').clear(),
+					tx.objectStore('conflicts').clear(),
+					tx.done
+				]);
+			},
 			async pending() {
 				const states = await db.getAll('sync');
 				return states
@@ -595,6 +604,20 @@ function storeOver(first: Db): Store {
 		watch(listener) {
 			listeners.add(listener);
 			return () => listeners.delete(listener);
+		},
+		async clear() {
+			const tx = db.transaction([...db.objectStoreNames], 'readwrite');
+			const [games, puzzles] = await Promise.all([
+				tx.objectStore('games').getAllKeys(),
+				tx.objectStore('puzzles').getAllKeys()
+			]);
+			await Promise.all([...tx.objectStoreNames].map((name) => tx.objectStore(name).clear()));
+			await tx.done;
+			announce([
+				...games.map((id) => gameKey(id as GameId)),
+				...puzzles.map((id) => puzzleKey(id as PuzzleId)),
+				SETTINGS_RECORD
+			]);
 		},
 		async exportAll() {
 			const file: ExportFile = {

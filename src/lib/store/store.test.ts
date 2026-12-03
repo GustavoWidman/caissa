@@ -469,6 +469,21 @@ describe('change tracking', () => {
 		expect(await later.sync.setAside.list()).toEqual([]);
 	});
 
+	it('signs out, forgetting the account’s own records and keeping the device’s', async () => {
+		const { store } = await device();
+		await store.games.put(game({ id: 'g' }));
+		await store.sync.account.put({ key: 'k', epoch: null, seq: 0 });
+		await store.sync.setAside.put({ name: 'n1', rev: 2, blob: new Uint8Array([1]) });
+		const kept = game({ id: 'g' });
+		await store.sync.conflicts.put({ id: 'g' as GameId, local: kept, remote: kept, rev: 1 });
+
+		await store.sync.signOut();
+		expect(await store.sync.account.get()).toBeUndefined();
+		expect(await store.sync.setAside.list()).toEqual([]);
+		expect(await store.sync.conflicts.list()).toEqual([]);
+		expect((await store.games.list()).map((g) => g.id)).toEqual(['g']);
+	});
+
 	it('announces each write in this tab and to the others', async () => {
 		const a = await device();
 		const b = await launch();
@@ -741,5 +756,35 @@ describe('puzzles', () => {
 		const error = await store.importAll(JSON.stringify(file)).catch((e: unknown) => e);
 		expect(error).toBeInstanceOf(ImportError);
 		expect((error as InstanceType<typeof ImportError>).path).toBe('puzzles[0].puzzle.moves[1]');
+	});
+});
+
+describe('clearing the device', () => {
+	it('deletes everything and leaves nothing to sync, then starts afresh', async () => {
+		const { store } = await device();
+		await store.games.put(game({ id: 'g' }));
+		await store.puzzles.put(played(puzzleAt('p', 1500), true, 2_000));
+		await store.settings.put({ board: 'blue' });
+		await store.rooms.put({
+			room: 'r',
+			key: 'k'.repeat(43),
+			role: 'host',
+			terms: null,
+			kept: null,
+			updatedAt: 1
+		});
+		await store.sync.account.put({ key: 'k', epoch: null, seq: 0 });
+		const heard: string[][] = [];
+		store.watch((keys) => heard.push([...keys]));
+
+		await store.clear();
+		expect(heard).toEqual([['game:g', 'puzzle:p', 'settings:settings']]);
+		expect(await store.games.list()).toEqual([]);
+		expect(await store.puzzles.list()).toEqual([]);
+		expect(await store.rooms.list()).toEqual([]);
+		expect(await store.sync.account.get()).toBeUndefined();
+		expect(await store.sync.pending()).toEqual([]);
+		expect((await store.settings.get()).board).toBe(DEFAULT_SETTINGS.board);
+		expect(await snapshot(store)).toMatchObject({ games: [], puzzles: [] });
 	});
 });

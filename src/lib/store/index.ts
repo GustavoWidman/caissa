@@ -349,6 +349,11 @@ export interface Store {
 			get(): Promise<SyncAccount | undefined>;
 			put(account: SyncAccount): Promise<void>;
 		};
+		/**
+		 * Forgets the account, with the records set aside and the conflicts, which belong to it.
+		 * The games, puzzles and settings stay on this device.
+		 */
+		signOut(): Promise<void>;
 		/** Every record written on this device since it was last pushed. */
 		pending(): Promise<RecordSync[]>;
 		/** The pending records with their values. */
@@ -391,6 +396,11 @@ export interface Store {
 	 * another made it. Returns the function that stops it.
 	 */
 	watch(listener: (keys: readonly RecordKey[]) => void): () => void;
+	/**
+	 * Deletes everything this device holds, the account included, and leaves no deletion to
+	 * sync. Announces every game, puzzle and setting it removes.
+	 */
+	clear(): Promise<void>;
 	/** Everything but the analysis cache and the rooms, as JSON a later import or sync can read back. */
 	exportAll(): Promise<string>;
 	/** Merges an export into this device's data, newest `updatedAt` winning per record. */
