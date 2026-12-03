@@ -12,6 +12,8 @@ export type AccountView =
 			/** Space the account takes on the server, once a sync has said. */
 			readonly storage: { readonly text: string; readonly used: number } | null;
 			readonly setAside: string | null;
+			/** How many games went two ways, when any did. */
+			readonly conflicts: string | null;
 			/** What the player has to act on before sync goes on. */
 			readonly notice: 'restore' | 'full' | null;
 			/** Whether creating the account again takes an invite. */
@@ -54,6 +56,9 @@ export function accountView({ mode, account, syncing, problem, now }: AccountInp
 		},
 		setAside: account.setAside
 			? `${counted(account.setAside, 'change')} from a newer version of caissa`
+			: null,
+		conflicts: account.conflicts.length
+			? `${counted(account.conflicts.length, 'game')} ${account.conflicts.length === 1 ? 'differs' : 'differ'} between devices`
 			: null,
 		notice: problem === 'unauthorized' ? 'restore' : problem === 'account_full' ? 'full' : null,
 		invite: mode === 'invite',

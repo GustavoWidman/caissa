@@ -166,6 +166,15 @@
 				{:else if view.notice === 'full'}
 					<p class="row notice description">Delete games you no longer need to make room.</p>
 				{/if}
+				{#if view.conflicts}
+					<a class="row nav notice" href={resolve('/account/conflicts')}>
+						<span class="text">
+							<span>{view.conflicts}</span>
+							<span class="description">Choose which version to keep.</span>
+						</span>
+						<Icon name="chevron" />
+					</a>
+				{/if}
 				{#if view.storage}
 					<div class="row">
 						<span class="text">
