@@ -167,6 +167,9 @@ test('a device linked through the screens shows the account’s games, and erasi
 
 	const laptop = await device(browser);
 	await join(laptop, link);
+	// The sidebar counts the game the sync wrote, with no navigation to read the games again.
+	if (test.info().project.name === 'desktop')
+		await expect(laptop.getByRole('link', { name: /^Games\s*1$/ }).first()).toBeVisible();
 	await laptop.goto('/games');
 	await expect(played(laptop)).toBeAttached();
 
