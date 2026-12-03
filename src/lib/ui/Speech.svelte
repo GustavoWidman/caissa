@@ -7,8 +7,8 @@
 		line: string | null;
 		/** How long a line stays up, in milliseconds. */
 		duration?: number;
-		/** Whether the bubble sits above its anchor or below it. */
-		placement?: 'above' | 'below';
+		/** Whether the bubble sits above its anchor or below it, or in the flow of the page. */
+		placement?: 'above' | 'below' | 'inline';
 	}
 
 	let { line, duration = 4000, placement = 'above' }: Props = $props();
@@ -53,6 +53,16 @@
 		bottom: calc(100% - 2px);
 	}
 
+	/* In the flow, over the speaker's face: the room it takes goes once the line fades. */
+	.inline {
+		position: static;
+		max-width: 100%;
+	}
+
+	.inline .bubble {
+		margin-top: var(--space-1);
+	}
+
 	.below {
 		top: calc(100% - 2px);
 	}
@@ -89,7 +99,8 @@
 		rotate: 45deg;
 	}
 
-	.above .bubble::after {
+	.above .bubble::after,
+	.inline .bubble::after {
 		bottom: -6px;
 		border-top: 0;
 		border-left: 0;
