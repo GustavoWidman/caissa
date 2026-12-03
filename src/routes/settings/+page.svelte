@@ -24,7 +24,9 @@
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import Toggle from '#lib/ui/Toggle.svelte';
 	import { annotationShape } from '#lib/ui/classes.ts';
+	import { session } from '#lib/sync/session.svelte.ts';
 	import { getStore } from '../store.ts';
+	import Account from './Account.svelte';
 
 	const s = $derived(settings.current);
 	const set = (patch: Partial<Omit<Settings, 'updatedAt'>>) => settings.update(patch);
@@ -124,6 +126,9 @@
 	let storeChecked = $state(false);
 	let status = $state('');
 	let confirmErase = $state(false);
+	/** Where erasing reaches, asked of a device that syncs. */
+	let eraseReach = $state<'device' | 'everywhere'>('device');
+	const linked = $derived(session.account.kind === 'linked');
 	let fileInput: HTMLInputElement;
 
 	onMount(async () => {
@@ -172,6 +177,14 @@
 		fileInput.value = '';
 	}
 
+	async function erase() {
+		if (linked && eraseReach === 'device') {
+			await session.eraseDevice();
+			resetPreview();
+			status = 'This device is erased and signed out.';
+		} else await eraseAll();
+	}
+
 	async function eraseAll() {
 		if (!store) return;
 		const [games, puzzles] = await Promise.all([store.games.list(), store.puzzles.list()]);
@@ -183,6 +196,7 @@
 		settings.update({ ...defaults, face: randomOwnFace() });
 		resetPreview();
 		status = 'All data erased.';
+		void session.syncNow();
 	}
 </script>
 
@@ -461,13 +475,17 @@
 				</div>
 			</section>
 
+			<Account />
+
 			<section aria-labelledby="data">
 				<h2 id="data">Data</h2>
 				<div class="group">
 					<div class="row">
 						<span class="text">
 							<span>Games and settings</span>
-							<span class="description">Kept on this device only.</span>
+							<span class="description">
+								{linked ? 'Synced with your other devices.' : 'Kept on this device only.'}
+							</span>
 						</span>
 						<div class="buttons">
 							<Button size="sm" onclick={exportData} disabled={!store}>Export</Button>
@@ -505,7 +523,10 @@
 						<Button
 							size="sm"
 							variant="danger"
-							onclick={() => (confirmErase = true)}
+							onclick={() => {
+								eraseReach = 'device';
+								confirmErase = true;
+							}}
 							disabled={!store}
 						>
 							Erase
@@ -576,9 +597,28 @@
 	title="Erase all data?"
 	confirmLabel="Erase"
 	danger
-	onconfirm={eraseAll}
+	onconfirm={erase}
 >
-	Every game, puzzle and setting on this device is deleted. Export first to keep a copy.
+	{#if linked}
+		<div class="reach" role="radiogroup" aria-label="Erase from">
+			<label class="choice">
+				<input type="radio" name="reach" value="device" bind:group={eraseReach} />
+				<span class="text">
+					<span class="label">This device only</span>
+					<span class="description">Signs it out. Your other devices keep everything.</span>
+				</span>
+			</label>
+			<label class="choice">
+				<input type="radio" name="reach" value="everywhere" bind:group={eraseReach} />
+				<span class="text">
+					<span class="label">Every device</span>
+					<span class="description">Deletes your games and puzzles from the account too.</span>
+				</span>
+			</label>
+		</div>
+	{:else}
+		Every game, puzzle and setting on this device is deleted. Export first to keep a copy.
+	{/if}
 </Dialog>
 
 <style>
@@ -888,6 +928,38 @@
 	.text-input:focus {
 		outline: 2px solid var(--focus);
 		outline-offset: 0;
+	}
+
+	.reach {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		margin-top: var(--space-2);
+	}
+
+	.choice {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--space-3);
+		padding: var(--space-3);
+		border-radius: var(--radius-md);
+		background: var(--surface-2);
+		cursor: pointer;
+	}
+
+	.choice:has(input:checked) {
+		box-shadow: inset 0 0 0 2px var(--text);
+	}
+
+	.choice input {
+		flex: none;
+		margin: 3px 0 0;
+		accent-color: var(--danger);
+	}
+
+	.choice .label {
+		color: var(--text);
+		font-weight: 600;
 	}
 
 	.note {
