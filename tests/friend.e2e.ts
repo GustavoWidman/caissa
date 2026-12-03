@@ -148,12 +148,18 @@ async function seated(browser: Browser): Promise<[Page, Page]> {
 	return [ana, bo];
 }
 
-test("on a phone the friend's bar follows the move strip", async ({ browser, isMobile }) => {
+test("on a phone the friend's bar sits under the title, the moves under the board", async ({
+	browser,
+	isMobile
+}) => {
 	test.skip(!isMobile, 'the strip and the bars stack on a phone');
 	const [ana] = await seated(browser);
+	const navbar = (await ana.locator('.navbar').boundingBox())!;
+	const top = (await ana.locator('.phone .bar.top').boundingBox())!;
+	const bottom = (await ana.locator('.phone .bar.bottom').boundingBox())!;
 	const strip = (await ana.locator('.phone .strip').boundingBox())!;
-	const bar = (await ana.locator('.phone .bar.top').boundingBox())!;
-	expect(bar.y).toBeCloseTo(strip.y + strip.height, 0);
+	expect(top.y).toBeCloseTo(navbar.y + navbar.height, 0);
+	expect(strip.y).toBeCloseTo(bottom.y + bottom.height, 0);
 });
 
 test("a friend's rematch offer is accepted from the one rematch button", async ({ browser }) => {
