@@ -12,6 +12,7 @@ import type {
 	GameId,
 	GameRecord,
 	OwnFace,
+	PuzzleRecord,
 	RoomRecord,
 	Settings,
 	Store
@@ -25,7 +26,7 @@ import {
 } from './parse.ts';
 
 const DB_NAME = 'caissa';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const SETTINGS_KEY = 'settings';
 
 /** The face every player had until each drew their own. One still stored was never picked. */
@@ -36,6 +37,7 @@ interface Schema extends DBSchema {
 	settings: { key: string; value: Settings };
 	analyses: { key: string; value: GameAnalysis };
 	rooms: { key: string; value: RoomRecord };
+	puzzles: { key: string; value: PuzzleRecord; indexes: { createdAt: number } };
 }
 
 type Db = IDBPDatabase<Schema>;
@@ -49,6 +51,8 @@ function upgrade(db: Db, oldVersion: number, tx: Upgrade) {
 	}
 	if (oldVersion < 2) db.createObjectStore('rooms', { keyPath: 'room' });
 	if (oldVersion >= 1 && oldVersion < 3) void drawUnpickedFace(tx);
+	if (oldVersion < 4)
+		db.createObjectStore('puzzles', { keyPath: 'puzzle.id' }).createIndex('createdAt', 'createdAt');
 }
 
 /** Gives a player who kept the face everyone used to start with one drawn for them. */
@@ -95,7 +99,8 @@ export function newGameId(): GameId {
 }
 
 function storeOver(db: Db): Store {
-	const live = (game: GameRecord | undefined) => (game?.deleted ? undefined : game);
+	const live = <T extends { deleted: boolean }>(record: T | undefined) =>
+		record?.deleted ? undefined : record;
 
 	async function remove(id: GameId) {
 		const tx = db.transaction(['games', 'analyses'], 'readwrite');
@@ -165,19 +170,41 @@ function storeOver(db: Db): Store {
 				await db.delete('rooms', room);
 			}
 		},
+		puzzles: {
+			async get(id) {
+				return live(await db.get('puzzles', id));
+			},
+			async list() {
+				const records = await db.getAllFromIndex('puzzles', 'createdAt');
+				return records.filter((r) => !r.deleted).reverse();
+			},
+			async put(record) {
+				await db.put('puzzles', record);
+			},
+			async remove(id) {
+				const tx = db.transaction('puzzles', 'readwrite');
+				const record = await tx.store.get(id);
+				if (record && !record.deleted) {
+					const updatedAt = Math.max(Date.now(), record.updatedAt + 1);
+					await tx.store.put({ ...record, deleted: true, updatedAt });
+				}
+				await tx.done;
+			}
+		},
 		async exportAll() {
 			const file: ExportFile = {
 				format: EXPORT_FORMAT,
 				version: EXPORT_VERSION,
 				exportedAt: Date.now(),
 				games: await db.getAll('games'),
-				settings: (await db.get('settings', SETTINGS_KEY)) ?? DEFAULT_SETTINGS
+				settings: (await db.get('settings', SETTINGS_KEY)) ?? DEFAULT_SETTINGS,
+				puzzles: await db.getAll('puzzles')
 			};
 			return JSON.stringify(file);
 		},
 		async importAll(json) {
 			const file = parseExport(json);
-			const tx = db.transaction(['games', 'settings'], 'readwrite');
+			const tx = db.transaction(['games', 'settings', 'puzzles'], 'readwrite');
 			const games = tx.objectStore('games');
 			let written = 0;
 			for (const game of file.games) {
@@ -187,13 +214,22 @@ function storeOver(db: Db): Store {
 					written++;
 				}
 			}
+			const puzzles = tx.objectStore('puzzles');
+			let solved = 0;
+			for (const record of file.puzzles) {
+				const mine = await puzzles.get(record.puzzle.id);
+				if (!mine || record.updatedAt > mine.updatedAt) {
+					await puzzles.put(record);
+					solved++;
+				}
+			}
 			const settings = tx.objectStore('settings');
 			const mine = await settings.get(SETTINGS_KEY);
 			if (file.settings.updatedAt > (mine?.updatedAt ?? DEFAULT_SETTINGS.updatedAt)) {
 				await settings.put(file.settings, SETTINGS_KEY);
 			}
 			await tx.done;
-			return { games: written };
+			return { games: written, puzzles: solved };
 		}
 	};
 }

@@ -5,9 +5,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { PIECE_SETS } from '#lib/board/themes.ts';
 import type { Uci } from '#lib/chess/types.ts';
 import { OWN_FACES } from '#lib/faces/pick.ts';
+import { played, puzzleAt } from '#lib/puzzles/fixtures.ts';
+import type { PuzzleId } from '#lib/puzzles/index.ts';
 import { DEFAULT_SETTINGS } from './defaults.ts';
 import { game } from './fixtures.ts';
-import type { GameId, OwnFace, PieceSetId, RoomRecord, Store } from './index.ts';
+import type { GameId, OwnFace, PieceSetId, PuzzleRecord, RoomRecord, Store } from './index.ts';
 import { ImportError, parseExport } from './parse.ts';
 
 async function launch() {
@@ -95,7 +97,7 @@ describe('export and import', () => {
 		const file = await a.store.exportAll();
 
 		const b = await device();
-		expect(await b.store.importAll(file)).toEqual({ games: 2 });
+		expect(await b.store.importAll(file)).toEqual({ games: 2, puzzles: 0 });
 		expect(await snapshot(b.store)).toEqual(await snapshot(a.store));
 		expect((await b.store.settings.get()).playerName).toBe('Ana');
 	});
@@ -106,8 +108,8 @@ describe('export and import', () => {
 		const file = await store.exportAll();
 		const before = await snapshot(store);
 
-		expect(await store.importAll(file)).toEqual({ games: 0 });
-		expect(await store.importAll(file)).toEqual({ games: 0 });
+		expect(await store.importAll(file)).toEqual({ games: 0, puzzles: 0 });
+		expect(await store.importAll(file)).toEqual({ games: 0, puzzles: 0 });
 		expect(await snapshot(store)).toEqual(before);
 	});
 
@@ -414,5 +416,89 @@ describe('rooms', () => {
 		expect(await store.games.get('kept' as GameId)).toEqual(game({ id: 'kept' }));
 		await store.rooms.put(room('new-room', 1));
 		expect(await store.rooms.get('new-room')).toEqual(room('new-room', 1));
+	});
+});
+
+describe('puzzles', () => {
+	const record = (id: string, at: number, extra: Partial<PuzzleRecord> = {}) =>
+		played(puzzleAt(id, 1500, ['fork']), true, at, extra);
+
+	/** A device whose store version 3 wrote, before puzzles, with a game and settings. */
+	async function beforePuzzles() {
+		globalThis.indexedDB = new IDBFactory();
+		const db = await openDB('caissa', 3, {
+			upgrade(db) {
+				db.createObjectStore('games', { keyPath: 'id' }).createIndex('createdAt', 'createdAt');
+				db.createObjectStore('settings');
+				db.createObjectStore('analyses', { keyPath: 'gameId' });
+				db.createObjectStore('rooms', { keyPath: 'room' });
+			}
+		});
+		await db.put('games', game({ id: 'kept' }));
+		await db.put('settings', { ...DEFAULT_SETTINGS, playerName: 'Ana', updatedAt: 4 }, 'settings');
+		db.close();
+		return launch();
+	}
+
+	it('adds the puzzles to a database from before them, keeping its games and settings', async () => {
+		const { store } = await beforePuzzles();
+		expect(await store.games.get('kept' as GameId)).toEqual(game({ id: 'kept' }));
+		expect((await store.settings.get()).playerName).toBe('Ana');
+		expect(await store.puzzles.list()).toEqual([]);
+		await store.puzzles.put(record('a', 1));
+		expect(await store.puzzles.get('a' as PuzzleId)).toEqual(record('a', 1));
+		const db = await openDB('caissa');
+		expect(db.version).toBe(4);
+		expect([...db.objectStoreNames]).toContain('puzzles');
+		db.close();
+	});
+
+	it('keeps one record per puzzle, newest dealt first', async () => {
+		const { store } = await device();
+		await store.puzzles.put(record('old', 1));
+		await store.puzzles.put(record('new', 3));
+		await store.puzzles.put(record('mid', 2, { result: null, done: false }));
+		await store.puzzles.put(record('mid', 2, { updatedAt: 5 }));
+		expect((await store.puzzles.list()).map((r) => r.puzzle.id)).toEqual(['new', 'mid', 'old']);
+		expect((await store.puzzles.get('mid' as PuzzleId))?.done).toBe(true);
+	});
+
+	it('hides an erased puzzle but keeps its tombstone in the export', async () => {
+		const { store } = await device();
+		await store.puzzles.put(record('a', 1));
+		await store.puzzles.remove('a' as PuzzleId);
+		expect(await store.puzzles.get('a' as PuzzleId)).toBeUndefined();
+		expect(await store.puzzles.list()).toEqual([]);
+		const [tombstone] = (await snapshot(store)).puzzles;
+		expect(tombstone).toMatchObject({ deleted: true, puzzle: { id: 'a' } });
+		expect(tombstone.updatedAt).toBeGreaterThan(1);
+	});
+
+	it('round-trips through an export, newest copy winning', async () => {
+		const a = await device();
+		await a.store.puzzles.put(record('a', 1));
+		await a.store.puzzles.put(record('b', 2, { result: { win: false, at: 2 }, theme: 'fork' }));
+		const b = await device();
+		await b.store.puzzles.put(record('a', 1, { updatedAt: 9, result: { win: false, at: 9 } }));
+		expect(await b.store.importAll(await a.store.exportAll())).toEqual({ games: 0, puzzles: 1 });
+		expect(await b.store.puzzles.get('a' as PuzzleId)).toMatchObject({ updatedAt: 9 });
+		expect(await b.store.puzzles.get('b' as PuzzleId)).toEqual(
+			record('b', 2, { result: { win: false, at: 2 }, theme: 'fork' })
+		);
+	});
+
+	it('reads an export written before puzzles', () => {
+		const file = { format: 'caissa', version: 1, exportedAt: 1, games: [], settings: {} };
+		expect(parseExport(JSON.stringify(file)).puzzles).toEqual([]);
+	});
+
+	it('refuses a puzzle whose moves are not moves', async () => {
+		const { store, ImportError } = await device();
+		const file = JSON.parse(await store.exportAll());
+		const bad = record('bad', 1);
+		file.puzzles = [{ ...bad, puzzle: { ...bad.puzzle, moves: ['g8h8', 'mate'] } }];
+		const error = await store.importAll(JSON.stringify(file)).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(ImportError);
+		expect((error as InstanceType<typeof ImportError>).path).toBe('puzzles[0].puzzle.moves[1]');
 	});
 });

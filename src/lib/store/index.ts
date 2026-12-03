@@ -2,6 +2,7 @@ import type { BotId } from '#lib/bots/roster.ts';
 import type { ByColor, Evaluation, Fen, GameResult, Uci } from '#lib/chess/types.ts';
 import type { FacePiece, FaceProp } from '#lib/faces/render.ts';
 import type { Kept, Role, Terms } from '#lib/online/index.ts';
+import type { Puzzle, PuzzleId } from '#lib/puzzles/index.ts';
 
 export type GameId = string & { readonly __brand: 'GameId' };
 
@@ -118,6 +119,28 @@ export interface RoomRecord {
 	readonly updatedAt: number;
 }
 
+/** A puzzle dealt to the player, kept from the moment it shows so that a reload resumes it. */
+export interface PuzzleRecord {
+	/** A copy of the puzzle, so the record stands without the shard it came from. */
+	readonly puzzle: Puzzle;
+	/** When it was dealt. */
+	readonly createdAt: number;
+	readonly updatedAt: number;
+	/** Erased: a tombstone, kept like a deleted game's so a merge does not bring it back. */
+	readonly deleted: boolean;
+	/** The theme being trained when it was dealt, or null for a mix. */
+	readonly theme: string | null;
+	/** How many of the puzzle's moves are on the board, the opponent's first included. */
+	readonly progress: number;
+	/**
+	 * What the puzzle does to the puzzle rating, settled once: a loss at the first wrong move,
+	 * hint or look at the solution, a win when it is solved without any. Null until then.
+	 */
+	readonly result: { readonly win: boolean; readonly at: number } | null;
+	/** Whether the puzzle is over: solved, its solution shown, or left for the next one. */
+	readonly done: boolean;
+}
+
 export interface Store {
 	readonly games: {
 		get(id: GameId): Promise<GameRecord | undefined>;
@@ -147,10 +170,22 @@ export interface Store {
 		put(room: RoomRecord): Promise<void>;
 		remove(room: string): Promise<void>;
 	};
-	/** Everything but the analysis cache, as JSON a later import or sync can read back. */
+	/**
+	 * Every puzzle dealt on this device, one record per puzzle. The puzzle rating is a replay
+	 * over them, so a merge, newest `updatedAt` winning per puzzle, is all a sync needs.
+	 */
+	readonly puzzles: {
+		get(id: PuzzleId): Promise<PuzzleRecord | undefined>;
+		/** Newest first, tombstones excluded. */
+		list(): Promise<PuzzleRecord[]>;
+		put(record: PuzzleRecord): Promise<void>;
+		/** Leaves a tombstone. */
+		remove(id: PuzzleId): Promise<void>;
+	};
+	/** Everything but the analysis cache and the rooms, as JSON a later import or sync can read back. */
 	exportAll(): Promise<string>;
 	/** Merges an export into this device's data, newest `updatedAt` winning per record. */
-	importAll(json: string): Promise<{ readonly games: number }>;
+	importAll(json: string): Promise<{ readonly games: number; readonly puzzles: number }>;
 }
 
 export { newGameId, openStore } from './db.ts';
