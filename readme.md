@@ -2,7 +2,8 @@
 
 a chess site that lives on your device, the coach included.
 
-caissa plays bots, reviews games and runs an analysis board, all inside the browser. stockfish
+caissa plays bots, reviews games, deals puzzles and runs an analysis board, all inside the
+browser. stockfish
 19 runs as webassembly in web workers, every game is kept in the browser's indexeddb, and a
 service worker keeps the whole thing working with no network at all. the build is a folder of
 static files. the one server is a small relay, needed only to play a friend on another device.
@@ -139,21 +140,50 @@ note on each move. retry puts you back before any of your mistakes and judges yo
 attempt. the analysis board takes a pgn or a fen, keeps variations as a tree, and runs up to
 three engine lines on whatever position you select.
 
+## puzzles
+
+51,186 puzzles from the [lichess puzzle database](https://database.lichess.org/#puzzles), which
+lichess gives away under cc0. `bun scripts/puzzles.ts` downloads the 300 mb database once into
+`~/.cache/caissa` and picks from its 6.2 million puzzles the ones whose rating has settled and
+that people liked. three tiers say how sure that is, the loosest a glicko deviation of 100 or
+less, a popularity of 80 or more out of 100 and 100 plays, and each band takes from the
+strictest tier first. each 100-point band from 400 to 2900 holds 2,000 puzzles, drawn by a hash
+of their ids so the mix of themes stays the database's, after every theme gets up to 40 of its
+own, so underpromotion still turns up near any rating. the last band, 2900 to 3000, has the
+1,186 that qualify. every band is a shard of about 90 kb gzipped, 2.4 mb in all, and you
+download the one or two near your rating, not the lot.
+
+the opponent's move sets the puzzle up, and then it's yours. the solution's move is right, and
+so is any mate, as on lichess, since nothing answers a mate. a wrong move, a hint or a look at the
+solution fails the puzzle for the rating, and you can still retry it and play it to the end. a
+hint shows the piece to move, then the move. the analysis board opens on the puzzle once its
+result is in, since the engine gives the answer away. you can train one of lichess's themes, or
+a healthy mix, as lichess calls it.
+
+your puzzle rating is separate from your game rating and works the same way: a glicko-2 replay
+from 1500 over your results, each puzzle a game against its own rating and deviation. the next
+puzzle comes from within 25 points of it, a window that widens until an unplayed puzzle of your
+theme fits.
+
 ## your data
 
-everything lives in one indexeddb database called `caissa`: games, settings and cached
-analyses. every game carries a random id and an `updatedAt` stamp, and deleting a game leaves
-a tombstone instead of removing the record. that is what a sync between devices needs to merge
-two copies record by record, newest wins, and it is also what settings → export and import do
-today with a json file.
+everything lives in one indexeddb database called `caissa`: games, settings, the puzzles you've
+played and cached analyses. every game carries a random id and an `updatedAt` stamp, and deleting
+a game leaves a tombstone instead of removing the record. that is what a sync between devices
+needs to merge two copies record by record, newest wins, and it is also what settings → export
+and import do today with a json file. a puzzle's record is keyed by its lichess id, carries the
+puzzle, how far into it you are and its result, and merges the same way. the one you're in the
+middle of is still there after a reload.
 
-your rating is never stored. it is a glicko-2 replay over your rated games, starting at 1500,
-recomputed whenever a page needs it, so there is nothing to merge.
+your ratings are never stored. each is a glicko-2 replay, over your rated games or your puzzle
+results, starting at 1500, recomputed whenever a page needs it, so there is nothing to merge.
 
 ## offline
 
 the service worker precaches the build, the engine and the piece sets when you first open the
-site. after that every page loads from the cache, online or not. a new version installs in the
+site. after that every page loads from the cache, online or not. maia and the puzzle shards are
+too big to fetch for everyone, so each comes the first time you need it and stays in a cache that
+outlives new versions. a new version installs in the
 background and takes over the next time you open caissa, never in the middle of a game.
 
 ## playing a friend
@@ -318,7 +348,8 @@ and 16 sockets go a lot less far.
   whole source, the model included, is public. settings links to it and to every license.
 - **the bots' ratings come from engine games, not people.** expect them to be off by a class or
   so against humans.
-- **the first visit needs a network.** everything after that doesn't.
+- **the first visit needs a network.** everything after that doesn't, except the puzzles near
+  a rating you haven't had yet, which download the first time you get there.
 - **two strict nats stay on the relay.** without a turn server, a game between two phones on
   carrier nat never goes direct. the relay forwards a few hundred bytes a move, so it hardly
   matters.
@@ -355,6 +386,7 @@ and 16 sockets go a lot less far.
 ├── scripts/
 │   ├── vendor.ts        # copies the engine out of node_modules before every build
 │   ├── openings.ts      # builds the opening book from lichess's cc0 dataset
+│   ├── puzzles.ts       # picks the puzzle set from lichess's cc0 puzzle database
 │   ├── pieces.ts        # fetches piece sets
 │   ├── calibrate.ts     # bot matches and the rating fit
 │   ├── personalities-check.ts # how each bot's personality shows in its moves
@@ -374,13 +406,15 @@ and 16 sockets go a lot less far.
 │   │   ├── online/      # links, encryption, the relay and direct paths, the lobby, the match
 │   │   ├── analysis/    # the review runner, the move tree, the eval graph
 │   │   ├── store/       # indexeddb, import and export, the derived rating
+│   │   ├── puzzles/     # the puzzle set's catalog, the trainer, its judge, picker and rating
 │   │   ├── board/       # the chessground board, themes, pieces, marks
 │   │   ├── sound/       # synthesized move sounds
 │   │   └── ui/          # the component kit
-│   ├── routes/          # home, play, friend rooms, review, analysis, games, settings
+│   ├── routes/          # home, play, friend rooms, puzzles, review, analysis, games, settings
 │   └── service-worker/  # precache and offline navigation
 ├── static/pieces/       # the piece sets and their licenses
 ├── static/maia/         # the maia 3 model and its license
+├── static/lichess-puzzles/ # the puzzle shards and their license
 └── tests/               # end-to-end tests on a phone and a desktop
 ```
 
