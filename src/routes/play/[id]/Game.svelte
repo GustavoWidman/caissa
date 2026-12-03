@@ -356,9 +356,15 @@
 		>
 			{#snippet badge()}
 				{#if p.isBot && session.maiaDown}
-					<button type="button" class="engine-chip" onclick={() => (maiaInfo = true)}>
+					<button type="button" class="bar-chip warning" onclick={() => (maiaInfo = true)}>
 						<Icon name="alert" size={14} />
 						Stockfish
+					</button>
+				{/if}
+				{#if color === session.humanColor && session.premoves.length}
+					<button type="button" class="bar-chip" onclick={() => session.cancelPremoves()}>
+						<Icon name="close" size={14} />
+						Cancel premoves
 					</button>
 				{/if}
 			{/snippet}
@@ -1103,20 +1109,28 @@
 		background: var(--surface-2);
 	}
 
-	.engine-chip {
+	/* A small button beside a player's name, big enough for a thumb. */
+	.bar-chip {
 		--icon-stroke: 2.25;
 		align-self: center;
 		display: inline-flex;
 		align-items: center;
 		gap: 3px;
-		padding: 1px var(--space-2) 1px var(--space-1);
+		min-height: 1.75rem;
+		padding: 0 var(--space-2) 0 var(--space-1);
 		border: 0;
 		border-radius: var(--radius-sm);
-		background: color-mix(in srgb, var(--warning) 16%, transparent);
-		color: var(--warning);
+		background: var(--surface-3);
+		color: var(--text);
 		font-size: var(--text-xs);
 		font-weight: 700;
+		white-space: nowrap;
 		cursor: pointer;
+	}
+
+	.bar-chip.warning {
+		background: color-mix(in srgb, var(--warning) 16%, transparent);
+		color: var(--warning);
 	}
 
 	.phone .coach-area {
