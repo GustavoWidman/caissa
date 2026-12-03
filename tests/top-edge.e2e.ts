@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 /**
- * iOS 26 blurs the top of a home screen app unless WebKit finds a container at the top edge
- * (LocalFrameView::fixedContainerEdges). From the element 4px below the middle of the edge it
+ * iOS blurs the top of a home screen app unless the status bar is opaque and WebKit finds a
+ * container at the top edge (LocalFrameView::fixedContainerEdges). From the element 4px below the middle of the edge it
  * walks up to the first fixed or sticky box at least 90% of the viewport wide and at most 5%
  * taller than it, takes the first plain background colour on a box over 10px along the way,
  * and treats the edge as glass if any box on the way has a backdrop filter.
@@ -35,12 +35,12 @@ test.describe('the top edge on a phone', () => {
 	test.use({ serviceWorkers: 'block' });
 
 	test.beforeEach(async ({ page, context }) => {
-		// iPhone insets, and the standalone rules switched on as in an installed app.
+		// iPhone insets under an opaque status bar, and the standalone rules switched on as in an
+		// installed app.
 		await context.addInitScript(() => {
 			document.addEventListener('DOMContentLoaded', () => {
 				const style = document.createElement('style');
-				style.textContent =
-					':root { --safe-top: 62px !important; --safe-bottom: 34px !important; }';
+				style.textContent = ':root { --safe-top: 0px !important; --safe-bottom: 34px !important; }';
 				document.head.append(style);
 			});
 		});
@@ -52,6 +52,12 @@ test.describe('the top edge on a phone', () => {
 		await page.goto('/settings');
 		await page.locator('input[type=file]').setInputFiles('tests/fixtures/review-game.json');
 		await expect(page.getByText('Imported 1 game.')).toBeVisible();
+	});
+
+	test('keeps the status bar opaque', async ({ page }) => {
+		await expect(
+			page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')
+		).toHaveAttribute('content', 'default');
 	});
 
 	for (const path of [

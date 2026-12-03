@@ -210,9 +210,10 @@
 
 <div class="shell" class:pushed>
 	<!--
-		iOS 26 blurs the top of a home screen app's screen, under the status bar and about 40pt
-		below it, unless a fixed box with a plain background spans the top edge. It then tints
-		the status bar with that colour instead. A pushed screen's nav bar does the same on a phone.
+		iOS blurs the top of a home screen app's screen, under the status bar and about 40pt below
+		it, unless a fixed box with a plain background spans the top edge. It then tints the
+		opaque status bar with that colour instead. A pushed screen's nav bar does the same on a
+		phone.
 	-->
 	<div class="status-band" aria-hidden="true"></div>
 
