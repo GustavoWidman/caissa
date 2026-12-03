@@ -42,7 +42,7 @@ use axum::extract::{ConnectInfo, FromRequestParts, Request, State as Shared};
 use axum::http::{HeaderMap, HeaderName, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use futures_util::{SinkExt, StreamExt};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio_util::task::TaskTracker;
 
 use crate::address::client_of_address;
@@ -229,12 +229,15 @@ enum Out {
 struct Outbox {
     tx: mpsc::UnboundedSender<Out>,
     queued: Arc<AtomicUsize>,
+    /// Dropped with the socket's [`Peer`], which tells its session the relay is done with it.
+    _departed: oneshot::Sender<()>,
 }
 
-/// The socket writer's end of its [`Outbox`].
+/// The socket's session's end of its [`Outbox`].
 struct Inbox {
     rx: mpsc::UnboundedReceiver<Out>,
     queued: Arc<AtomicUsize>,
+    departed: oneshot::Receiver<()>,
 }
 
 impl Outbox {
@@ -383,6 +386,7 @@ impl Relay {
         let id = s.next_id;
         s.next_id += 1;
         let (tx, rx) = mpsc::unbounded_channel();
+        let (departing, departed) = oneshot::channel();
         let queued = Arc::new(AtomicUsize::new(0));
         let now = Instant::now();
         let peer = Peer {
@@ -397,6 +401,7 @@ impl Relay {
             outbox: Outbox {
                 tx,
                 queued: queued.clone(),
+                _departed: departing,
             },
         };
         s.peers.insert(id, peer);
@@ -405,7 +410,11 @@ impl Relay {
                 relay: self.clone(),
                 id,
             },
-            Inbox { rx, queued },
+            Inbox {
+                rx,
+                queued,
+                departed,
+            },
         ))
     }
 
@@ -659,26 +668,43 @@ pub async fn handle(
 /// What a socket reads at a time; a larger frame grows its buffer to fit.
 const READ_BUFFER_BYTES: usize = 4 * 1024;
 
-/// How long a socket the relay closed has to answer before it is cut.
+/// How long a socket the relay closed has to take what was queued for it, the close frame
+/// last, and answer, before it is cut. A socket that stopped reading would otherwise hold its
+/// connection for as long as its client keeps it open.
 const LINGER: Duration = Duration::from_secs(5);
 
+/// Runs one socket from its upgrade until it closes.
 async fn session(seat: Seat, socket: WebSocket, inbox: Inbox) {
     let relay = &seat.relay;
     relay.open(seat.id);
+    let Inbox {
+        rx,
+        queued,
+        departed,
+    } = inbox;
     let (sink, stream) = socket.split();
-    let writing = write(sink, inbox);
+    let writing = write(sink, rx, queued);
     let reading = read(relay, seat.id, stream);
     tokio::pin!(writing, reading);
     tokio::select! {
         broken = &mut reading => {
-            if let Some(code) = broken {
-                let reason = if code == Close::TooBig { "message too big" } else { "protocol error" };
-                relay.lock().close(seat.id, code, reason, Instant::now());
-                let _ = tokio::time::timeout(LINGER, writing).await;
-            }
+            let Some(code) = broken else {
+                return;
+            };
+            let reason = if code == Close::TooBig { "message too big" } else { "protocol error" };
+            relay.lock().close(seat.id, code, reason, Instant::now());
+            let _ = tokio::time::timeout(LINGER, writing).await;
         }
+        // Ends early only when a write fails, and then the connection is gone.
         () = &mut writing => {
             let _ = tokio::time::timeout(LINGER, reading).await;
+        }
+        _ = departed => {
+            let goodbye = async {
+                writing.await;
+                reading.await;
+            };
+            let _ = tokio::time::timeout(LINGER, goodbye).await;
         }
     }
 }
@@ -709,7 +735,8 @@ async fn read(
 /// Writes what is queued for a socket until the relay closes it or lets it go.
 async fn write(
     mut sink: futures_util::stream::SplitSink<WebSocket, Message>,
-    Inbox { mut rx, queued }: Inbox,
+    mut rx: mpsc::UnboundedReceiver<Out>,
+    queued: Arc<AtomicUsize>,
 ) {
     while let Some(out) = rx.recv().await {
         match out {
