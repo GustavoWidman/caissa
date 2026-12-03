@@ -148,6 +148,8 @@
 	});
 
 	const endedBefore = untrack(() => session.phase.kind === 'over');
+	/** On a phone against a bot, Caissa and the bot speak in the room above the board. */
+	const talkAbove = $derived(!desktop.current && session.vsBot);
 
 	function player(color: Color) {
 		const p = record[color];
@@ -361,13 +363,15 @@
 				{/if}
 			{/snippet}
 		</PlayerBar>
-		{#if p.isBot}
-			<!-- The result card says the bot's last line, so the bubble stays quiet once it opens. -->
-			<div class="speech-anchor">
-				<Speech line={over && !endedBefore ? null : session.speech} />
-			</div>
+		{#if p.isBot && !(talkAbove && edge === 'top')}
+			<div class="speech-anchor">{@render speech('above')}</div>
 		{/if}
 	</div>
+{/snippet}
+
+<!-- The result card says the bot's last line, so the bubble stays quiet once it opens. -->
+{#snippet speech(placement: 'above' | 'inline')}
+	<Speech line={over && !endedBefore ? null : session.speech} {placement} />
 {/snippet}
 
 {#snippet board()}
@@ -485,7 +489,7 @@
 	{@render coachActions('sm')}
 {/snippet}
 
-{#snippet coach(withActions: boolean)}
+{#snippet coach(withActions: boolean, variant: 'card' | 'speech' = 'card')}
 	{#if phase.kind === 'coach'}
 		<CoachBubble
 			tone={phase.note.tone}
@@ -493,12 +497,14 @@
 			body={phase.note.body}
 			moveClass={phase.moveClass}
 			actions={withActions ? bubbleActions : undefined}
+			{variant}
 		/>
 	{:else if session.hint && session.hint.fen === session.liveFen}
 		<CoachBubble
 			tone="neutral"
 			headline={session.hint.note.headline}
 			body={session.hint.note.body}
+			{variant}
 		/>
 	{:else if session.notice}
 		<CoachBubble
@@ -506,6 +512,7 @@
 			face={session.bot ? botFace(session.bot.id, session.bot.rating) : undefined}
 			tone="neutral"
 			headline={session.notice}
+			{variant}
 		/>
 	{:else if session.coachNote}
 		<CoachBubble
@@ -513,6 +520,7 @@
 			headline={session.coachNote.note.headline}
 			body={session.coachNote.note.body}
 			moveClass={session.coachNote.moveClass}
+			{variant}
 		/>
 	{/if}
 {/snippet}
@@ -589,22 +597,27 @@
 			</aside>
 		</div>
 	{:else}
-		<div
-			class="game phone"
-			class:with-eval={session.active.evalBar}
-			class:coached={session.active.coach || session.active.hints || online}
-		>
+		<div class="game phone" class:with-eval={session.active.evalBar}>
 			<div class="strip">
 				<OpeningName fens={shownLine} />
 				<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
 			</div>
-			{#if session.vsBot}<div class="gap"></div>{/if}
+			{#if talkAbove}
+				<div class="talk">
+					<div class="talk-stack">
+						{@render coach(false, 'speech')}
+						{#if player(other(orientation)).isBot}{@render speech('inline')}{/if}
+					</div>
+				</div>
+			{/if}
 			<div class="board-block">
 				{@render bar(other(orientation), 'top')}
 				{@render boardRow()}
 				{@render bar(orientation, 'bottom')}
 			</div>
-			<div class="coach-area">{@render prompts()}{@render coach(false)}</div>
+			{#if !talkAbove}
+				<div class="coach-area">{@render prompts()}{@render coach(false)}</div>
+			{/if}
 			{#if over}
 				<div class="phone-end">
 					<p class="result-line"><strong>{resultTitle}</strong> {TERMINATION[over.termination]}</p>
@@ -921,11 +934,10 @@
 		--eval-row: 0px;
 		--strip: 4.25rem;
 		--controls: 3.75rem;
-		--coach: 0px;
 		--size: min(
 			100cqw,
 			var(--app-height) - var(--status-bar) - var(--navbar-height) - var(--safe-bottom) -
-				var(--strip) - 2 * var(--bar) - var(--eval-row) - var(--controls) - var(--coach)
+				var(--strip) - 2 * var(--bar) - var(--eval-row) - var(--controls)
 		);
 		display: flex;
 		flex-direction: column;
@@ -937,22 +949,36 @@
 		--eval-row: calc(18px + var(--space-2));
 	}
 
-	/* Room for a coach note under the board, kept free so a note never moves the board. */
-	.phone.coached {
-		--coach: 8rem;
-	}
-
 	.phone > .strip {
+		position: relative;
+		z-index: 1;
 		border-top: 0;
 	}
 
 	/*
-	 * Against a bot, the gap above the board, where the bot's words appear over its bar, and the
-	 * coach area below share the height left over. Against a person nothing appears above, so
-	 * the board follows the move strip and the coach area, where offers show, takes it all.
+	 * The board spans the screen, and the height it leaves goes above it against a bot and below
+	 * it against a person. Above, the bot's words appear over its bar and Caissa speaks from the
+	 * right, her bubble standing on the bot's bar and growing over the move strip rather than
+	 * scrolling, so a note never moves the board. Below, a person's offers show.
 	 */
-	.gap {
+	.talk {
+		position: relative;
 		flex: 1 1 0;
+	}
+
+	/* Caissa's note, then the bot's line right over its bar, the two standing on the bar. */
+	.talk-stack {
+		position: absolute;
+		inset: auto var(--space-3) 0;
+		z-index: 2;
+		display: flex;
+		flex-direction: column;
+		pointer-events: none;
+	}
+
+	.talk-stack > :global(.coach) {
+		margin: 0 0 var(--space-1) var(--space-5);
+		pointer-events: auto;
 	}
 
 	.board-block {
@@ -961,11 +987,8 @@
 	}
 
 	.phone > .coach-area {
-		flex: 1 0 0;
-	}
-
-	.coached > .coach-area {
-		min-height: var(--coach);
+		flex: 1 1 0;
+		min-height: 0;
 		overflow-y: auto;
 	}
 
