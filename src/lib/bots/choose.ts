@@ -280,12 +280,6 @@ function leanOdds(fen: Fen, f: MoveFeatures, style: Style, best: number, trapGai
 /** How many of Maia's likeliest moves a bot weighs, and the least probability it keeps. */
 const MAIA_CANDIDATES = 12;
 const MAIA_FLOOR = 0.002;
-/**
- * The share of its leanings a bot applies to Maia's probabilities. Maia's log-probabilities
- * spread over a few units, so the leanings, tuned as log-odds among engine lines within a
- * temperature of each other, would otherwise swamp the human choice.
- */
-const MAIA_LEAN = 1;
 /** How many of Maia's likeliest moves the engine rates, so the bot knows where it stands. */
 const MAIA_RATED = 6;
 /** The log-odds a sacrifice lean of 1 adds on Maia's probabilities. */
@@ -327,7 +321,7 @@ async function maiaMove(
 			leanOdds(fen, f, style, best, traps.get(uci) ?? 0) +
 			(f.sacrifice ? SACRIFICE_ODDS * style.lean.sacrifice : 0);
 		const engine = guided ? human.guide * value! : 0;
-		return [{ uci, utility: (Math.log(p) + MAIA_LEAN * lean) / human.temperature + engine }];
+		return [{ uci, utility: (Math.log(p) + lean) / human.temperature + engine }];
 	});
 	const uci = sample(options, 1, args.random());
 	const candidates = kept.map(([uci, p]) => ({ uci, value: Math.log(p), mates: false }));
