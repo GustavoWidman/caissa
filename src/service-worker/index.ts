@@ -2,11 +2,12 @@
  * Keeps caissa working offline on any static host.
  *
  * Each build precaches itself, static files included (the engine and the piece sets), under
- * its own cache, and every navigation gets the cached app shell. Maia, the model the human-like
- * bots play with, is the exception: the model, the worker that runs it and onnxruntime's
- * WebAssembly, about 13 MB compressed that only a game against one of them needs. They are
- * fetched on first use into a cache of their own that outlives builds; a new build drops from it
- * whatever it no longer ships.
+ * its own cache, and every navigation gets the cached app shell. Two sets of files are the
+ * exception. Maia, the model the human-like bots play with: the model, the worker that runs it
+ * and onnxruntime's WebAssembly, about 13 MB compressed that only a game against one of them
+ * needs. And the puzzle shards, 2.4 MB of which a player near one rating needs one or two. They
+ * are fetched on first use into a cache of their own that outlives builds; a new build drops
+ * from it whatever it no longer ships, as a shard whose contents, and so name, changed.
  *
  * A new build installs in the background and waits: it takes over at the next launch, once no
  * window runs the old build, or sooner when a page posts `skip-waiting`. Taking over at once
@@ -20,8 +21,8 @@ import { self } from '$app/service-worker';
 const PREFIX = 'caissa-';
 const CACHE = `${PREFIX}${version}`;
 const SHELL = '/';
-/** Maia's model, and the web worker the build emits for it with the runtime's files. */
-const LAZY = ['/maia/', '/_app/immutable/workers/'];
+/** Maia's model, the web worker the build emits for it with the runtime's files, and the puzzles. */
+const LAZY = ['/maia/', '/_app/immutable/workers/', '/lichess-puzzles/'];
 const LAZY_CACHE = `${PREFIX}lazy`;
 const lazy = (path: string) => LAZY.some((prefix) => path.startsWith(prefix));
 const FILES = [...immutable.map((f) => `/${f.path}`), ...assets.map((f) => `/${f.path}`)];

@@ -250,6 +250,7 @@
                         { path = "/_app/*"; }
                         { path = "/engine/*"; }
                         { path = "/pieces/*"; }
+                        { path = "/lichess-puzzles/*"; }
                         {
                           file = {
                             root = "${site}";
