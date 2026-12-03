@@ -6,11 +6,12 @@
  * bots play with, is the exception: the model, the worker that runs it and onnxruntime's
  * WebAssembly, about 13 MB compressed that only a game against one of them needs. They are
  * fetched on first use into a cache of their own that outlives builds; a new build drops from it
- * whatever it no longer ships. A new build installs in the
- * background and waits: it takes over at the next launch, once no window runs the old build,
- * or sooner when a page posts `skip-waiting`. Taking over at once would pull the old build's
- * cache from under an open tab, whose next lazily loaded chunk would then fail, possibly in
- * the middle of a game.
+ * whatever it no longer ships.
+ *
+ * A new build installs in the background and waits: it takes over at the next launch, once no
+ * window runs the old build, or sooner when a page posts `skip-waiting`. Taking over at once
+ * would pull the old build's cache from under an open tab, whose next lazily loaded chunk would
+ * then fail, possibly in the middle of a game.
  */
 import { dev, version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
