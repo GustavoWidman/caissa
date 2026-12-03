@@ -143,8 +143,11 @@
 	async function importData(file: File | undefined) {
 		if (!store || !file) return;
 		try {
-			const { games } = await store.importAll(await file.text());
-			status = games === 1 ? 'Imported 1 game.' : `Imported ${games} games.`;
+			const { games, puzzles } = await store.importAll(await file.text());
+			const counted = (n: number, noun: string) => (n === 1 ? `1 ${noun}` : `${n} ${noun}s`);
+			status = puzzles
+				? `Imported ${counted(games, 'game')} and ${counted(puzzles, 'puzzle')}.`
+				: `Imported ${counted(games, 'game')}.`;
 		} catch {
 			status = 'That file is not a caissa export.';
 		}
@@ -153,8 +156,11 @@
 
 	async function eraseAll() {
 		if (!store) return;
-		const games = await store.games.list();
-		await Promise.all(games.map((g) => store?.games.remove(g.id)));
+		const [games, puzzles] = await Promise.all([store.games.list(), store.puzzles.list()]);
+		await Promise.all([
+			...games.map((g) => store?.games.remove(g.id)),
+			...puzzles.map((p) => store?.puzzles.remove(p.puzzle.id))
+		]);
 		const { updatedAt: _, ...defaults } = DEFAULT_SETTINGS;
 		settings.update({ ...defaults, face: randomOwnFace() });
 		resetPreview();
@@ -508,6 +514,15 @@
 					</div>
 					<div class="row">
 						<span class="text">
+							<span>Lichess puzzles</span>
+							<span class="description">
+								The puzzles, from the Lichess puzzle database, in the public domain under CC0.
+							</span>
+						</span>
+						<a class="link" href="/lichess-puzzles/LICENSE.md">License</a>
+					</div>
+					<div class="row">
+						<span class="text">
 							<span>Stockfish and piece sets</span>
 							<span class="description">Stockfish is GPL-3.0; the piece sets carry their own.</span>
 						</span>
@@ -526,7 +541,7 @@
 	danger
 	onconfirm={eraseAll}
 >
-	Every game and setting on this device is deleted. Export first to keep a copy.
+	Every game, puzzle and setting on this device is deleted. Export first to keep a copy.
 </Dialog>
 
 <style>
