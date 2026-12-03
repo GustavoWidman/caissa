@@ -17,11 +17,13 @@ import {
 	type PuzzleRecord,
 	type RecordSync,
 	type Settings,
+	type SettingsRecord,
+	type SettingsTimes,
 	type StoredGame,
 	type StoredPuzzle,
 	type TimeControl
 } from './index.ts';
-import { parseRecordKey, tombstone } from './records.ts';
+import { SETTINGS_PATHS, parseRecordKey, syncedOf, tombstone } from './records.ts';
 
 /**
  * The export file. `version` changes whenever a field changes meaning, so an older app
@@ -353,6 +355,19 @@ export function parseSettings(value: unknown, path: string): Settings {
 				sound.volume === undefined ? d.sound.volume : number(sound.volume, `${path}.sound.volume`)
 		},
 		assists: field('assists', (x, p) => assists(x, p, d.assists), d.assists)
+	};
+}
+
+/** The settings as they sync. A field of the times this version does not know is dropped. */
+export function parseSettingsRecord(value: unknown, path: string): SettingsRecord {
+	const v = object(value, path);
+	const raw = object(v.times, `${path}.times`);
+	const times: Record<string, number> = {};
+	for (const field of SETTINGS_PATHS)
+		if (raw[field] !== undefined) times[field] = number(raw[field], `${path}.times.${field}`);
+	return {
+		settings: syncedOf(parseSettings(v.settings, `${path}.settings`)),
+		times: times as SettingsTimes
 	};
 }
 
