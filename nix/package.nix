@@ -141,6 +141,16 @@
       packages = {
         inherit caissa caissa-relay caissa-server;
         default = caissa;
+      }
+      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+        # A benchmark rather than a check: it prints its measures and passes whatever they are.
+        relay-bench = pkgs.callPackage ./bench.nix {
+          inherit caissa-relay caissa-server;
+          relay = lib.fileset.toSource {
+            root = ../relay;
+            fileset = ../relay;
+          };
+        };
       };
 
       checks = {
