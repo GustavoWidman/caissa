@@ -73,7 +73,15 @@ export async function chooseWithStyle(args: ChooseMoveArgs, style: Style): Promi
 		if (book.length) return { uci: await bookMove(args, style, book), delayMs: think('book') };
 	}
 
-	if (style.maia && args.maia) return maiaMove(args, style, style.maia, args.maia, think);
+	if (style.maia && args.maia) {
+		try {
+			return await maiaMove(args, style, style.maia, args.maia, think);
+		} catch (error) {
+			// A Maia that failed to load leaves the bot the engine's lines.
+			if (args.signal?.aborted) throw error;
+			console.error(error);
+		}
+	}
 
 	if (style.search.kind === 'full') {
 		const ms = clockMs === null ? 1000 : clamp(clockMs / 50, 100, 1000);
