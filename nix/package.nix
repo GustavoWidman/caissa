@@ -2,6 +2,7 @@
   self,
   bun2nix,
   crane,
+  upstreamer,
   ...
 }:
 {
@@ -201,7 +202,7 @@
       }
       // caissa-server.passthru.checks
       // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-        server-vm = pkgs.testers.runNixOSTest (import ./test.nix { inherit self; });
+        server-vm = pkgs.testers.runNixOSTest (import ./test.nix { inherit self upstreamer; });
       };
     };
 }

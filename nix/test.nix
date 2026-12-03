@@ -1,11 +1,19 @@
-{ self }:
+{ self, upstreamer }:
 {
   name = "caissa-server";
 
   nodes.machine =
     { pkgs, ... }:
     {
-      imports = [ self.nixosModules.default ];
+      imports = [
+        self.nixosModules.default
+        upstreamer.nixosModules.default
+      ];
+      services.caissa = {
+        enable = true;
+        virtualHost = "caissa.test";
+      };
+      services.upstreamer.virtualHosts."caissa.test".tls.enable = false;
       services.caissa.server = {
         enable = true;
         port = 8790;
@@ -26,6 +34,13 @@
   testScript = ''
     machine.wait_for_unit("caissa-server.service")
     machine.wait_for_open_port(8790)
+
+    # the site's pages may use the camera, and no other origin's may
+    machine.wait_for_unit("upstreamer.service")
+    machine.wait_for_open_port(80)
+    headers = machine.succeed("curl -sfI -H 'Host: caissa.test' http://127.0.0.1/").lower()
+    policy = next(line for line in headers.splitlines() if line.startswith("permissions-policy:"))
+    assert "camera=(self)" in policy, policy
 
     health = machine.succeed("curl -sf http://127.0.0.1:8790/relay/health")
     assert '"status":"ok"' in health, health
