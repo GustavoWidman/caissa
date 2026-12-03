@@ -219,3 +219,31 @@ test('deals puzzles offline from the shards fetched before', async ({ page, cont
 	const next = await dealt(page);
 	expect(next.id).not.toBe(first.id);
 });
+
+test.describe('on a desktop', () => {
+	test.skip(({ isMobile }) => isMobile, 'a phone spans the board across the screen anyway');
+
+	for (const viewport of [
+		{ width: 1440, height: 900 },
+		{ width: 1024, height: 1366 }
+	])
+		test(`the board keeps its size and place from a game, at ${viewport.width}×${viewport.height}`, async ({
+			page
+		}) => {
+			await page.setViewportSize(viewport);
+			await page.goto('/play');
+			await page.getByRole('radio', { name: /^Pip\b/ }).click();
+			const choose = page.getByRole('button', { name: 'Choose' });
+			if (await choose.isVisible()) await choose.click();
+			await page.getByRole('button', { name: 'Play Pip' }).click();
+			await expect(page.locator('cg-board')).toBeVisible();
+			const game = (await page.locator('cg-board').boundingBox())!;
+
+			await page.goto('/puzzles');
+			await dealt(page);
+			const puzzle = (await page.locator('cg-board').boundingBox())!;
+			for (const key of ['x', 'y', 'width', 'height'] as const)
+				expect(puzzle[key], key).toBeCloseTo(game[key], 0);
+			await expect(page.getByText('Puzzle', { exact: true })).toBeVisible();
+		});
+});
