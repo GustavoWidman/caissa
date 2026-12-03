@@ -3,14 +3,19 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import pkg from './package.json' with { type: 'json' };
 
-/** The relay for games against a friend, which pages reach at `/relay/*` on their own host. */
-const relay = {
-	'/relay': { target: `http://127.0.0.1:${process.env.RELAY_PORT ?? 8790}`, ws: true }
+/**
+ * The server, which pages reach on their own host: the relay for games against a friend at
+ * `/relay/*`, and sync at `/sync/v1/*`.
+ */
+const target = `http://127.0.0.1:${process.env.RELAY_PORT ?? 8790}`;
+const server = {
+	'/relay': { target, ws: true },
+	'/sync/v1': { target }
 };
 
 export default defineConfig({
-	server: { proxy: relay },
-	preview: { proxy: relay },
+	server: { proxy: server },
+	preview: { proxy: server },
 	define: { __CAISSA_VERSION__: JSON.stringify(pkg.version) },
 	plugins: [
 		sveltekit({
