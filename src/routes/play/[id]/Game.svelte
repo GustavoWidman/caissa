@@ -489,9 +489,9 @@
 	{/if}
 {/snippet}
 
-{#snippet coachActions(size: 'sm' | 'md')}
+{#snippet coachActions(size: 'sm' | 'lg')}
+	<Button {size} icon="next" onclick={() => session.continue()}>Continue</Button>
 	<Button variant="primary" {size} icon="undo" onclick={() => session.retry()}>Try again</Button>
-	<Button {size} onclick={() => session.continue()}>Continue</Button>
 {/snippet}
 
 {#snippet bubbleActions()}
@@ -534,26 +534,31 @@
 	{/if}
 {/snippet}
 
-{#snippet endActions()}
+{#snippet endActions(size: 'md' | 'lg')}
 	{#if over && over.termination !== 'aborted'}
-		<Button variant="primary" href={resolve('/review/[id]', { id: record.id })} icon="analysis">
+		<Button
+			variant="primary"
+			{size}
+			href={resolve('/review/[id]', { id: record.id })}
+			icon="analysis"
+		>
 			Game review
 		</Button>
 	{/if}
-	<Button onclick={rematch} icon="flip" disabled={online?.offers.rematch === 'me'}>
+	<Button {size} onclick={rematch} icon="flip" disabled={online?.offers.rematch === 'me'}>
 		{rematchLabel}
 	</Button>
-	<Button variant="ghost" onclick={() => goto(resolve('/play'))} icon="pawn">
+	<Button {size} onclick={() => goto(resolve('/play'))} icon="pawn">
 		{session.bot ? 'New bot' : 'New game'}
 	</Button>
 {/snippet}
 
-{#snippet gameActions()}
-	<Button variant="ghost" size="sm" icon="handshake" onclick={offerDraw}>Offer draw</Button>
+{#snippet gameActions(size: 'md' | 'lg')}
+	<Button {size} icon="handshake" onclick={offerDraw}>Offer draw</Button>
 	{#if session.canAbort}
-		<Button size="sm" icon="close" onclick={abort}>Abort</Button>
+		<Button {size} icon="close" onclick={abort}>Abort</Button>
 	{:else}
-		<Button size="sm" icon="flag" onclick={resign}>Resign</Button>
+		<Button {size} icon="flag" onclick={resign}>Resign</Button>
 	{/if}
 {/snippet}
 
@@ -610,7 +615,7 @@
 						<strong>{resultTitle}</strong>
 						{TERMINATION[over.termination]}
 					</div>
-					<div class="end-actions">{@render endActions()}</div>
+					<div class="end-actions">{@render endActions('md')}</div>
 				{:else}
 					<div class="tools">
 						{#each tools as tool (tool.icon)}
@@ -626,7 +631,7 @@
 							</button>
 						{/each}
 					</div>
-					<div class="game-actions">{@render gameActions()}</div>
+					<div class="game-actions">{@render gameActions('md')}</div>
 				{/if}
 			</aside>
 		</div>
@@ -652,10 +657,10 @@
 			{#if over}
 				<div class="phone-end">
 					<p class="result-line"><strong>{resultTitle}</strong> {TERMINATION[over.termination]}</p>
-					<div class="end-actions">{@render endActions()}</div>
+					<div class="end-actions">{@render endActions('lg')}</div>
 				</div>
 			{:else if phase.kind === 'coach'}
-				<div class="decision">{@render coachActions('md')}</div>
+				<div class="decision">{@render coachActions('lg')}</div>
 			{:else}
 				<nav class="toolbar" aria-label="Game controls">
 					{#each tools as tool (tool.icon)}
@@ -666,12 +671,12 @@
 							disabled={tool.disabled}
 							onclick={tool.onclick}
 						>
-							<Icon name={tool.icon} size={22} />
+							<Icon name={tool.icon} size={24} />
 							<span>{tool.label}</span>
 						</button>
 					{/each}
 					<button type="button" class="tool" onclick={() => (menuOpen = true)}>
-						<Icon name="more" size={22} />
+						<Icon name="more" size={24} />
 						<span>More</span>
 					</button>
 				</nav>
@@ -706,7 +711,7 @@
 </Sheet>
 
 <Sheet bind:open={menuOpen} title="Game">
-	<div class="menu">{@render gameActions()}</div>
+	<div class="menu">{@render gameActions('lg')}</div>
 </Sheet>
 
 <Dialog
@@ -803,19 +808,20 @@
 	}
 
 	.tool {
+		--icon-stroke: 2.1;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 2px;
+		gap: 3px;
 		min-width: 0;
 		padding: var(--space-1) 0;
 		border: 0;
-		border-radius: var(--radius-sm);
+		border-radius: var(--radius-lg);
 		background: none;
 		color: var(--text-muted);
-		font-size: var(--text-xs);
-		font-weight: 650;
+		font-size: var(--text-sm);
+		font-weight: 700;
 		cursor: pointer;
 		transition:
 			background-color var(--dur-fast),
@@ -955,12 +961,19 @@
 	}
 
 	.side .tool {
-		min-height: 3.25rem;
+		min-height: 3.5rem;
+		background: var(--surface-2);
+	}
+
+	@media (hover: hover) {
+		.side .tool:hover:not(:disabled) {
+			background: var(--surface-3);
+		}
 	}
 
 	.game-actions {
-		display: flex;
-		justify-content: center;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
 		gap: var(--space-2);
 		padding: 0 var(--space-2) var(--space-2);
 	}
@@ -977,7 +990,7 @@
 	.phone {
 		--eval-row: 0px;
 		--strip: 3rem;
-		--controls: 3.75rem;
+		--controls: 4.25rem;
 		--size: min(
 			100cqw,
 			var(--app-height) - var(--status-bar) - var(--navbar-height) - var(--safe-bottom) -
@@ -1129,7 +1142,7 @@
 	}
 
 	.toolbar .tool {
-		min-height: 3rem;
+		min-height: 3.25rem;
 	}
 
 	.phone-end {
@@ -1140,9 +1153,8 @@
 	}
 
 	.menu {
-		display: flex;
-		flex-direction: column;
-		align-items: stretch;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
 		gap: var(--space-2);
 		padding-bottom: var(--space-3);
 	}
