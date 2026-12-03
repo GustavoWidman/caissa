@@ -21,6 +21,11 @@
 		moveClass?: MoveClass | null;
 		/** Buttons under the text, such as "Show me" or "Try again". */
 		actions?: Snippet;
+		/**
+		 * A card with the speaker's name over the note, or a speech bubble from the speaker's face,
+		 * for a phone, where the note sits over the board.
+		 */
+		variant?: 'card' | 'speech';
 	}
 
 	let {
@@ -31,39 +36,96 @@
 		headline,
 		body,
 		moveClass,
-		actions
+		actions,
+		variant = 'card'
 	}: Props = $props();
 
 	const accent = $derived(moveClass ? MOVE_CLASSES[moveClass].color : undefined);
 	const shownMood = $derived(mood ?? (tone === 'praise' ? 'pleased' : 'neutral'));
 </script>
 
-<div class="coach {tone}" style:--accent={accent} aria-live="polite">
-	<div class="who">
-		<Face spec={face} mood={shownMood} size={32} />
-		<span class="name">{name}</span>
-		{#if moveClass}
-			<span class="class">
-				<ClassBadge {moveClass} size={18} />
-				<span aria-hidden="true">{MOVE_CLASSES[moveClass].label}</span>
-			</span>
-		{/if}
-	</div>
-	<p class="headline">{headline}</p>
+{#snippet note()}
+	<p class="headline">
+		{#if variant === 'speech' && moveClass}<ClassBadge {moveClass} size={16} />{/if}
+		<span>{headline}</span>
+	</p>
 	{#if body}<p class="body">{body}</p>{/if}
 	{#if actions}<div class="actions">{@render actions()}</div>{/if}
-</div>
+{/snippet}
+
+{#if variant === 'speech'}
+	<div class="coach spoken {tone}" style:--accent={accent} aria-live="polite">
+		<div class="bubble">{@render note()}</div>
+		<Face spec={face} mood={shownMood} size={40} />
+	</div>
+{:else}
+	<div class="coach card {tone}" style:--accent={accent} aria-live="polite">
+		<div class="who">
+			<Face spec={face} mood={shownMood} size={32} />
+			<span class="name">{name}</span>
+			{#if moveClass}
+				<span class="class">
+					<ClassBadge {moveClass} size={18} />
+					<span aria-hidden="true">{MOVE_CLASSES[moveClass].label}</span>
+				</span>
+			{/if}
+		</div>
+		{@render note()}
+	</div>
+{/if}
 
 <style>
 	.coach {
 		--accent: var(--text);
+		animation: enter var(--dur) var(--ease);
+	}
+
+	.card {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-1);
 		padding: var(--space-3);
 		border-radius: var(--radius-lg);
 		background: var(--surface-2);
-		animation: enter var(--dur) var(--ease);
+	}
+
+	.spoken {
+		display: flex;
+		align-items: flex-end;
+		justify-content: flex-end;
+		gap: var(--space-3);
+	}
+
+	.bubble {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+		padding: var(--space-2) var(--space-3);
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+		box-shadow: var(--shadow-2);
+	}
+
+	/* The tail points at the speaker's face. */
+	.bubble::after {
+		content: '';
+		position: absolute;
+		right: -6px;
+		bottom: 0.875rem;
+		width: 0.625rem;
+		height: 0.625rem;
+		background: var(--surface);
+		border: 1px solid var(--border-strong);
+		border-bottom: 0;
+		border-left: 0;
+		rotate: 45deg;
+	}
+
+	.spoken :global(.face) {
+		flex: none;
 	}
 
 	.praise {
@@ -104,6 +166,17 @@
 		font-weight: 600;
 		line-height: 1.35;
 		color: color-mix(in srgb, var(--accent) 55%, var(--text));
+	}
+
+	.spoken .headline {
+		display: flex;
+		align-items: flex-start;
+		gap: 6px;
+		font-size: var(--text-sm);
+	}
+
+	.spoken .headline :global(.badge) {
+		margin-top: 1px;
 	}
 
 	.body {
