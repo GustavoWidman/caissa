@@ -11,8 +11,55 @@
     let
       cfg = config.services.caissa;
       site = cfg.package;
+
+      # Each limit `caissa serve` takes, by the name of its flag in camel case.
+      limits = {
+        maxRooms = "Rooms open at once.";
+        maxFrameBytes = "The largest frame a client may send.";
+        maxSocketsPerClient = "Sockets one client may hold at once.";
+        maxRoomsPerClient = "Rooms one client may open at once.";
+        ratePerSecond = "Messages a socket may send per second on average; the rest are dropped.";
+        rateBurst = "Messages a socket may send in one burst.";
+        floodMessages = ''
+          Dropped messages a socket may run up, less the rate for each second, before it is
+          closed as a flood.
+        '';
+        pingMs = "Milliseconds between pings.";
+        idleSocketMs = "Milliseconds a socket may stay silent before it is closed.";
+        staleSocketMs = ''
+          Milliseconds a socket may stay silent before a newcomer may take its place in a full
+          room; never less than two pings.
+        '';
+        idleRoomMs = "Milliseconds a room may forward nothing before it expires.";
+        loneRoomMs = "Milliseconds a room may hold one socket before it expires.";
+        backpressureBytes = ''
+          Bytes queued for a socket that reads too slowly past which frames for it are dropped.
+        '';
+      };
+      kebab =
+        name:
+        lib.concatMapStrings (c: if lib.toLower c != c then "-${lib.toLower c}" else c) (
+          lib.stringToCharacters name
+        );
     in
     {
+      imports =
+        map
+          (
+            name:
+            lib.mkRenamedOptionModule [ "services" "caissa" "relay" name ] [ "services" "caissa" "server" name ]
+          )
+          [
+            "enable"
+            "port"
+            "allowedOrigins"
+          ]
+        ++ [
+          (lib.mkRemovedOptionModule [ "services" "caissa" "relay" "package" ] ''
+            The relay is `caissa serve`; set services.caissa.server.package to a caissa build.
+          '')
+        ];
+
       options.services.caissa = {
         enable = lib.mkEnableOption "caissa, the chess site, served as static files";
 
@@ -37,38 +84,67 @@
           '';
         };
 
-        relay = {
+        server = {
           enable = lib.mkEnableOption ''
-            the relay that pairs two players' browsers for games over the network. With
-            `services.caissa.enable`, the site's virtual host proxies `/relay/*` to it, which
-            needs upstreamer with WebSocket upgrade support
+            caissa's server, which runs the relay that pairs two players' browsers for games
+            over the network. With `services.caissa.enable`, the site's virtual host proxies
+            `/relay/*` to it, which needs upstreamer with WebSocket upgrade support
           '';
 
           package = lib.mkOption {
             type = lib.types.package;
-            default = self.packages.${pkgs.stdenv.hostPlatform.system}.caissa-relay;
-            defaultText = lib.literalExpression "caissa.packages.\${system}.caissa-relay";
-            description = "The relay: bun and the relay's sources, behind a `caissa-relay` wrapper.";
+            default = self.packages.${pkgs.stdenv.hostPlatform.system}.caissa-server;
+            defaultText = lib.literalExpression "caissa.packages.\${system}.caissa-server";
+            description = "The `caissa` binary, which the service runs as `caissa serve`.";
           };
 
           port = lib.mkOption {
             type = lib.types.port;
             default = 8790;
             description = ''
-              The port the relay listens on, on 127.0.0.1 only. Browsers reach it through the
+              The port the server listens on, on 127.0.0.1 only. Browsers reach it through the
               virtual host at `/relay/<room>`.
+            '';
+          };
 
-              The relay caps the sockets and rooms each client holds, an IPv6 client counted by
-              its /56.
-              It reads the client's address from the `X-Real-IP` header that the virtual host's
-              proxy step writes from upstreamer's `{remote_host}`, overwriting any the client
-              sent, and trusts it only because nothing but that proxy can reach a port on
-              127.0.0.1. `{remote_host}` is the visitor only when upstreamer is reached directly
-              or trusts the proxy in front of it. Behind Cloudflare, set
-              `services.upstreamer.trustedProxies = { from = [ "cloudflare" ]; header =
-              "CF-Connecting-IP"; }` on the host, which covers every virtual host there.
-              Otherwise every visitor arrives from a handful of edge addresses, and the cap
-              counts them all as a few clients.
+          clientIpHeader = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = "X-Real-IP";
+            description = ''
+              The request header the server takes a client's address from, or null for the
+              socket's peer address. The relay caps the sockets and rooms each client holds, an
+              IPv6 client counted by its /56.
+
+              The default is the header the virtual host's proxy step writes from upstreamer's
+              `{remote_host}`, overwriting any the client sent. The server trusts it only
+              because nothing but that proxy can reach a port on 127.0.0.1. `{remote_host}` is
+              the visitor only when upstreamer is reached directly or trusts the proxy in front
+              of it. Behind Cloudflare, set `services.upstreamer.trustedProxies = { from = [
+              "cloudflare" ]; header = "CF-Connecting-IP"; }` on the host, which covers every
+              virtual host there. Otherwise every visitor arrives from a handful of edge
+              addresses, and the cap counts them all as a few clients.
+            '';
+          };
+
+          limits = lib.mkOption {
+            type = lib.types.submodule {
+              options = lib.mapAttrs (
+                name: description:
+                lib.mkOption {
+                  type = lib.types.nullOr lib.types.ints.unsigned;
+                  default = null;
+                  description = "${description} Null keeps `caissa serve`'s default, which `--help` shows.";
+                }
+              ) limits;
+            };
+            default = { };
+            example = {
+              maxRooms = 5000;
+              pingMs = 20000;
+            };
+            description = ''
+              The relay's limits. Each one is the `caissa serve` flag of its name in kebab case,
+              such as `--max-rooms`.
             '';
           };
 
@@ -88,16 +164,16 @@
       };
 
       config = lib.mkMerge [
-        (lib.mkIf cfg.relay.enable {
+        (lib.mkIf cfg.server.enable {
           assertions = [
             {
-              assertion = cfg.relay.allowedOrigins != [ ];
-              message = "services.caissa.relay.allowedOrigins needs at least one origin.";
+              assertion = cfg.server.allowedOrigins != [ ];
+              message = "services.caissa.server.allowedOrigins needs at least one origin.";
             }
           ];
 
-          systemd.services.caissa-relay = {
-            description = "caissa relay";
+          systemd.services.caissa-server = {
+            description = "caissa server";
             wantedBy = [ "multi-user.target" ];
             wants = [ "network-online.target" ];
             after = [ "network-online.target" ];
@@ -105,27 +181,34 @@
             serviceConfig = {
               ExecStart = lib.escapeShellArgs (
                 [
-                  (lib.getExe cfg.relay.package)
+                  (lib.getExe cfg.server.package)
+                  "serve"
                   "--host"
                   "127.0.0.1"
                   "--port"
-                  (toString cfg.relay.port)
-                  # Only the virtual host's proxy reaches the relay on 127.0.0.1, and it writes
-                  # this header itself, so the relay may take it as the client's address.
+                  (toString cfg.server.port)
+                ]
+                ++ lib.optionals (cfg.server.clientIpHeader != null) [
                   "--client-ip-header"
-                  "X-Real-IP"
+                  cfg.server.clientIpHeader
                 ]
                 ++ lib.concatMap (origin: [
                   "--origin"
                   origin
-                ]) cfg.relay.allowedOrigins
+                ]) cfg.server.allowedOrigins
+                ++ lib.concatLists (
+                  lib.mapAttrsToList (name: value: [
+                    "--${kebab name}"
+                    (toString value)
+                  ]) (lib.filterAttrs (_: value: value != null) cfg.server.limits)
+                )
               );
               Restart = "on-failure";
               RestartSec = "5s";
 
               # Each socket's queue is capped at 128 KB, and 3000 full rooms hold 6000 sockets:
-              # 768 MB of queues at most, plus an 8 KB incoming frame per socket and the runtime
-              # itself, which leaves a gigabyte too tight.
+              # 768 MB of queues at most, plus an 8 KB incoming frame per socket, which leaves a
+              # gigabyte too tight.
               MemoryMax = "1536M";
               TasksMax = 256;
               LimitNOFILE = 8192;
@@ -133,15 +216,14 @@
               DynamicUser = true;
               UMask = "0077";
 
-              # The relay listens on 127.0.0.1 and talks to nothing else.
+              # The server listens on 127.0.0.1 and talks to nothing else.
               IPAddressDeny = "any";
               IPAddressAllow = "localhost";
 
               CapabilityBoundingSet = "";
               DevicePolicy = "closed";
               LockPersonality = true;
-              # bun's JavaScript engine compiles to machine code, which needs writable and
-              # executable memory, so MemoryDenyWriteExecute stays off.
+              MemoryDenyWriteExecute = true;
               NoNewPrivileges = true;
               PrivateDevices = true;
               PrivateTmp = true;
@@ -199,12 +281,12 @@
                 };
 
                 routes =
-                  lib.optional cfg.relay.enable {
+                  lib.optional cfg.server.enable {
                     # Before every file route: the relay's sockets and its health check.
                     name = "relay";
                     when.path = "/relay/*";
                     proxy = {
-                      to = "http://127.0.0.1:${toString cfg.relay.port}";
+                      to = "http://127.0.0.1:${toString cfg.server.port}";
                       # Replaces whatever the client sent: the relay caps sockets per client.
                       # {remote_host} is the visitor once upstreamer trusts the proxy in front.
                       headers.X-Real-IP = "{remote_host}";
