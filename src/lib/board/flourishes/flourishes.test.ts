@@ -98,14 +98,18 @@ describe('FlourishCue', () => {
 		expect(cue.next(brilliant, true, true)).toBeNull();
 	});
 
-	it('stops for a badge without a flourish, and on a flip', () => {
+	it('stops for a badge without a flourish', () => {
 		expect(new FlourishCue('white').next(brilliant, false, true)).toEqual(stop);
+	});
+
+	it('stops a flourish in flight on a flip, and starts one still waiting', () => {
+		const black = { ...brilliant, orientation: 'black' } as const;
 		const flipping = new FlourishCue('white');
 		flipping.next(brilliant, true, true);
-		expect(flipping.next({ ...brilliant, orientation: 'black' }, true, true)).toEqual(stop);
+		expect(flipping.next(black, true, true)).toEqual(stop);
+		expect(flipping.next(black, true, true)).toBeNull();
 		const waiting = new FlourishCue('white');
 		waiting.next(brilliant, true, false);
-		expect(waiting.next({ ...brilliant, orientation: 'black' }, true, true)).toEqual(stop);
-		expect(waiting.next({ ...brilliant, orientation: 'black' }, true, true)).toBeNull();
+		expect(waiting.next(black, true, true)).toEqual(start);
 	});
 });
