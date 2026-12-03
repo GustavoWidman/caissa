@@ -55,6 +55,8 @@ async function activate() {
 
 self.addEventListener('message', (event) => {
 	if (event.data === 'skip-waiting') void self.skipWaiting();
+	// A page asks a build waiting to take over which version it is, to offer it by name.
+	if (event.data === 'version') event.source?.postMessage({ version: __CAISSA_VERSION__ });
 });
 
 self.addEventListener('fetch', (event) => {
