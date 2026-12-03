@@ -6,18 +6,18 @@ last pull request deletes this file.
 
 ## Landing order and dependencies
 
-| PR  | Repository | Change                                                                | Waits for | Review before merge |
-| --- | ---------- | --------------------------------------------------------------------- | --------- | ------------------- |
-| S1  | caissa     | The relay test suite runs against any relay command                   |           |                     |
-| S2  | caissa     | `caissa-server`: the relay in Rust, with its nix package and module   | S1        |                     |
-| S3  | nix        | oracle-1 runs `caissa-server` for the relay                           | S2        |                     |
-| S4  | caissa     | Delete the Bun relay                                                  | S3        |                     |
-| S5  | caissa     | Sync routes, accounts, invites and passkey storage in `caissa-server` | S2        |                     |
-| S6  | caissa     | Store: change tracking, settings split, merge rules, conflicts store  |           |                     |
-| S7  | caissa     | Sync engine: keys, client, loop and triggers                          | S5, S6    |                     |
-| S8  | caissa     | Account screens: turn on, link, scan, passkeys, sign out              | S7        | Yes                 |
-| S9  | caissa     | Conflict screen                                                       | S8        | Yes                 |
-| S10 | nix        | oracle-1 turns sync on in `invite` mode                               | S5, S9    |                     |
+| PR  | Repository | Change                                                               | Waits for | Review before merge |
+| --- | ---------- | -------------------------------------------------------------------- | --------- | ------------------- |
+| S1  | caissa     | The relay test suite runs against any relay command                  |           |                     |
+| S2  | caissa     | `caissa`: the relay in Rust, with its nix package and module         | S1        |                     |
+| S3  | nix        | oracle-1 runs `caissa` for the relay                                 | S2        |                     |
+| S4  | caissa     | Delete the Bun relay                                                 | S3        |                     |
+| S5  | caissa     | Sync routes, accounts, invites and passkey storage in `caissa`       | S2        |                     |
+| S6  | caissa     | Store: change tracking, settings split, merge rules, conflicts store |           |                     |
+| S7  | caissa     | Sync engine: keys, client, loop and triggers                         | S5, S6    |                     |
+| S8  | caissa     | Account screens: turn on, link, scan, passkeys, sign out             | S7        | Yes                 |
+| S9  | caissa     | Conflict screen                                                      | S8        | Yes                 |
+| S10 | nix        | oracle-1 turns sync on in `invite` mode                              | S5, S9    |                     |
 
 S1 and S6 branch from `main` and can run at the same time. S5 can run beside S3 and S4. Each
 pull request touches only the files its section names.
@@ -35,31 +35,31 @@ pull request touches only the files its section names.
 - [ ] Live: n/a, nothing deployed changes.
 - [ ] Perf: n/a, test code only. Carries `no-release`.
 
-## S2: `caissa-server` runs the relay
+## S2: `caissa` runs the relay
 
 - [ ] Waits for S1.
 - [ ] Edits a new `server/` crate, `flake.nix`, `nix/package.nix`, `nix/module.nix`,
       `nix/test.nix` and `package.json` (version).
-- [ ] Builds one change. `caissa-server serve` speaks the relay protocol of `relay/server.ts`:
+- [ ] Builds one change. The crate builds one binary, `caissa`. `caissa serve` speaks the relay protocol of `relay/server.ts`:
       subprotocols, admission tokens, pings, limits, client addresses by `--client-ip-header`
       and IPv6 /56. It takes every flag `relay/main.ts` takes, plus the limits the suite sets.
       Crane builds it. The module gains `services.caissa.server` and renames
       `services.caissa.relay` options onto it with `mkRenamedOptionModule`.
 - [ ] Result: one Rust binary that a NixOS host can run in place of the Bun relay.
-- [ ] Unit: `CAISSA_RELAY_CMD="target/release/caissa-server serve" bun test relay` passes every
+- [ ] Unit: `CAISSA_RELAY_CMD="target/release/caissa serve" bun test relay` passes every
       test the Bun relay passes. `src/lib/online/relay.integration.test.ts` passes against it.
-- [ ] Live: the VM test runs `nix/relay-check.ts` against `caissa-server`, then again after a
+- [ ] Live: the VM test runs `nix/relay-check.ts` against `caissa`, then again after a
       restart.
 - [ ] Perf: measure on `main` first, then on this branch, both in the VM test. The metric is the
       p50 time a 1 KB frame takes between two sockets over 1,000 frames, and the service's
       `MemoryCurrent` with 200 open rooms. It fails at a p50 slower than Bun's or more memory
       than Bun's.
 
-## S3: oracle-1 runs `caissa-server` for the relay
+## S3: oracle-1 runs `caissa` for the relay
 
 - [ ] Waits for S2 and its release.
 - [ ] Edits `flake.lock` and the caissa host module in `GustavoWidman/nix`.
-- [ ] Builds one change. oracle-1 swaps the Bun relay for `caissa-server` with the same origins
+- [ ] Builds one change. oracle-1 swaps the Bun relay for `caissa` with the same origins
       and limits.
 - [ ] Result: friend games run through the Rust relay.
 - [ ] Unit: `nix flake check` passes.
@@ -74,20 +74,20 @@ pull request touches only the files its section names.
 - [ ] Waits for S3 deployed for a week of friend games with no relay errors in the journal.
 - [ ] Edits `relay/`, `nix/package.nix`, `package.json` scripts and the readme.
 - [ ] Builds one change. The relay's TypeScript and its `caissa-relay` package go. The suite
-      runs only against `caissa-server`.
+      runs only against `caissa`.
 - [ ] Result: one server.
-- [ ] Unit: the suite passes against `caissa-server`. `bun run check` passes.
-- [ ] Live: n/a, oracle-1 already runs `caissa-server`.
+- [ ] Unit: the suite passes against `caissa`. `bun run check` passes.
+- [ ] Live: n/a, oracle-1 already runs `caissa`.
 - [ ] Perf: n/a, nothing that runs changes.
 
-## S5: sync in `caissa-server`
+## S5: sync in `caissa`
 
 - [ ] Waits for S2.
 - [ ] Edits `server/` and the nix module and VM test.
 - [ ] Builds one change. The `/sync/v1` routes of the design, the SQLite schema with
       migrations, `--signup off|invite|open`, the `invite create|list|revoke` subcommands, and
       the limits. The module adds `services.caissa.server.sync.signup`, a state directory, and
-      a static `caissa` user so `sudo -u caissa caissa-server invite create` works.
+      a static `caissa` user so `sudo -u caissa caissa invite create` works.
 - [ ] Result: a server that stores and returns encrypted records, and creates accounts only as
       its mode allows.
 - [ ] Unit: Rust tests for compare-and-set (two writers on one rev, one wins), paging by `seq`,
@@ -121,7 +121,7 @@ pull request touches only the files its section names.
 
 - [ ] Waits for S5 and S6.
 - [ ] Edits a new `src/lib/sync/` (keys, client, engine), `src/routes/+layout.svelte` for the
-      triggers, and a Playwright config that starts `caissa-server`.
+      triggers, and a Playwright config that starts `caissa`.
 - [ ] Builds one change. Key derivation and record encryption with WebCrypto, beside the friend
       game crypto in `src/lib/online/crypto.ts`. A client for `/sync/v1`, and the loop of the
       design's "A sync" section under a Web Lock. No screens. A test hook turns sync on with a
@@ -130,7 +130,7 @@ pull request touches only the files its section names.
 - [ ] Unit: the engine against an in-memory server. The tests cover a crash after every step
       followed by a rerun, an edit during a push, a lost push response, and a record with a
       newer schema.
-- [ ] Live: Playwright runs two browser contexts with one key against a local `caissa-server`.
+- [ ] Live: Playwright runs two browser contexts with one key against a local `caissa`.
       Each plays a game while the other is offline. Both come back online and show both games.
 - [ ] Perf: the app's launch to first board, on `main` and on this branch, with sync on and
       2,000 games to pull. It fails when launch is more than 5% slower or the pull takes over
