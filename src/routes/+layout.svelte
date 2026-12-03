@@ -47,8 +47,12 @@
 	/** Screens pushed over a tab, which take the whole phone screen under a nav bar of their own. */
 	const PUSHED: readonly string[] = ['/play/[id]', '/review/[id]', '/p/[room]'];
 
+	/** Screens that keep a phone's foot for their own controls, where the update bar stays away. */
+	const OWN_FOOT: readonly string[] = [...PUSHED, '/analysis', '/puzzles'];
+
 	const home = resolve('/');
 	const pushed = $derived(PUSHED.includes(page.route.id ?? ''));
+	const ownFoot = $derived(OWN_FOOT.includes(page.route.id ?? ''));
 	const phone = new MediaQuery('(max-width: 759px)');
 	const depth = (route: string | null | undefined) => (PUSHED.includes(route ?? '') ? 1 : 0);
 	const isCurrent = (routes: readonly string[]) => {
@@ -268,8 +272,7 @@
 	</nav>
 </div>
 
-<!-- A pushed screen on a phone keeps its foot for its own controls. -->
-{#if !(pushed && phone.current)}<UpdateBar />{/if}
+{#if !(phone.current && ownFoot)}<UpdateBar />{/if}
 
 <ShortcutsSheet />
 
