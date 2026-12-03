@@ -37,6 +37,9 @@
 	/** The faces: an ivory piece with ink features, the same in both themes. */
 	--ivory: #f5f2ea;
 	--ink: #2b2926;
+	/** A QR code: dark modules on a light ground in both themes, as cameras read them best. */
+	--qr-light: #f5f2ea;
+	--qr-dark: #1b1a18;
 
 	--mark-check: radial-gradient(
 		circle,

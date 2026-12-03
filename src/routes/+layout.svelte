@@ -50,8 +50,7 @@
 		'/play/[id]',
 		'/review/[id]',
 		'/p/[room]',
-		'/account/devices',
-		'/account/join',
+		'/account/code',
 		'/account/link'
 	];
 

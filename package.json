@@ -41,6 +41,7 @@
 		"chessops": "^0.15.2",
 		"idb": "^8.0.4",
 		"onnxruntime-web": "1.23.2",
+		"qr": "0.7.2",
 		"stockfish": "19.0.1"
 	}
 }
