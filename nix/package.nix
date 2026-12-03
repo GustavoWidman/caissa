@@ -166,6 +166,28 @@
           installPhase = "touch $out";
           dontFixup = true;
         };
+
+        # The relay's tests hold any relay program; this runs them against the caissa binary.
+        relay-suite = pkgs.stdenvNoCC.mkDerivation {
+          pname = "relay-suite";
+          inherit version;
+          src = lib.fileset.toSource {
+            inherit root;
+            fileset = ../relay;
+          };
+          nativeBuildInputs = [ pkgs.bun ];
+          __darwinAllowLocalNetworking = true;
+
+          buildPhase = ''
+            runHook preBuild
+            export HOME=$TMPDIR
+            CAISSA_RELAY_CMD="${lib.getExe caissa-server} serve" bun test ./relay
+            runHook postBuild
+          '';
+
+          installPhase = "touch $out";
+          dontFixup = true;
+        };
       }
       // caissa-server.passthru.checks
       // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
