@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import type { GameRecord } from '#lib/store/index.ts';
 	import Avatar from './Avatar.svelte';
-	import Button from './Button.svelte';
+	import Icon from './Icon.svelte';
 	import Result from './Result.svelte';
 	import { summarize } from './games.ts';
 
@@ -19,39 +19,51 @@
 	const row = $derived(summarize(game));
 </script>
 
+<!-- The whole row opens the game: its link's box stretches over the row. -->
 <article class="game">
-	<Avatar name={row.opponent.name} face={row.face} size={32} />
+	<Avatar name={row.opponent.name} face={row.face} size={36} />
 	<div class="who">
-		<span class="line">
-			<span class="name">
-				{row.opponent.name}
-				{#if row.rating !== undefined}<span class="rating tabular">{row.rating}</span>{/if}
-			</span>
-			<span class="date">{row.date}</span>
+		<span class="name">
+			{row.opponent.name}
+			{#if row.rating !== undefined}<span class="rating tabular">{row.rating}</span>{/if}
 		</span>
-		<span class="line meta">
+		<span class="meta">
 			<Result outcome={row.outcome} />
+			<span aria-hidden="true">·</span>
 			<span class="tabular">{row.moves} {row.moves === 1 ? 'move' : 'moves'}</span>
+			<span aria-hidden="true">·</span>
+			<span class="date">{row.date}</span>
 			{#if accuracy !== undefined}
 				<span class="accuracy tabular" title="Your accuracy">{accuracy.toFixed(1)}</span>
 			{/if}
 		</span>
 	</div>
-	{#if row.outcome === 'unfinished'}
-		<Button size="sm" href={row.href}>Continue</Button>
-	{:else}
-		<Button size="sm" variant="ghost" href={row.href}>Review</Button>
-	{/if}
-	{#if extra}{@render extra()}{/if}
+	{#if extra}<div class="extra">{@render extra()}</div>{/if}
+	<a class="open" class:resume={row.outcome === 'unfinished'} href={row.href}>
+		<span class="label">{row.outcome === 'unfinished' ? 'Continue' : 'Review'}</span>
+		<Icon name="chevron" size={16} />
+	</a>
 </article>
 
 <style>
 	.game {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
 		min-height: 3.5rem;
-		padding: var(--space-2) var(--space-4);
+		padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+		transition: background-color var(--dur-fast) var(--ease);
+	}
+
+	@media (hover: hover) {
+		.game:hover {
+			background: var(--surface-2);
+		}
+	}
+
+	.game:active {
+		background: var(--surface-2);
 	}
 
 	.who {
@@ -62,19 +74,11 @@
 		gap: 2px;
 	}
 
-	.line {
-		display: flex;
-		align-items: baseline;
-		gap: var(--space-2);
-		min-width: 0;
-		white-space: nowrap;
-	}
-
 	.name {
-		flex: 1;
 		min-width: 0;
-		font-weight: 600;
 		overflow: hidden;
+		font-weight: 600;
+		white-space: nowrap;
 		text-overflow: ellipsis;
 	}
 
@@ -84,22 +88,24 @@
 		font-weight: 400;
 	}
 
-	.date,
 	.meta {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		min-width: 0;
 		color: var(--text-faint);
 		font-size: var(--text-sm);
-	}
-
-	.date {
-		flex: none;
-	}
-
-	.meta {
-		align-items: center;
+		white-space: nowrap;
 	}
 
 	.meta :global(.result) {
 		color: var(--text-muted);
+	}
+
+	.date {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.accuracy {
@@ -108,10 +114,53 @@
 		font-weight: 600;
 	}
 
+	/* Over the row's stretched link, so they stay buttons of their own. */
+	.extra {
+		position: relative;
+		z-index: 1;
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+	}
+
+	.open {
+		--icon-stroke: 2.25;
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+		color: var(--text-muted);
+		font-size: var(--text-sm);
+		font-weight: 600;
+		text-decoration: none;
+	}
+
+	.open::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+	}
+
+	.open.resume {
+		color: light-dark(var(--primary-edge), var(--primary));
+	}
+
+	/* A phone keeps the line for the game: the chevron says the row opens it, the label is read. */
+	@media (max-width: 480px) {
+		.label {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+	}
+
 	@media (max-width: 400px) {
 		.game {
 			gap: var(--space-2);
-			padding-inline: var(--space-3);
+			padding-inline: var(--space-3) var(--space-2);
 		}
 	}
 </style>
