@@ -1,7 +1,7 @@
 import { isLetter, matches, parseCombo, type Combo, type KeyPress } from './combo.ts';
 
 /** Where a shortcut applies. `over` is the game screen once the game has ended. */
-export type Screen = 'game' | 'over' | 'review' | 'analysis';
+export type Screen = 'game' | 'over' | 'review' | 'analysis' | 'puzzle';
 
 export type ShortcutId =
 	| 'help'
@@ -24,7 +24,8 @@ export type ShortcutId =
 	| 'review'
 	| 'rematch'
 	| 'newGame'
-	| 'nextMoment';
+	| 'nextMoment'
+	| 'nextPuzzle';
 
 export interface Shortcut {
 	readonly id: ShortcutId;
@@ -55,9 +56,10 @@ export const SHORTCUTS: readonly Shortcut[] = [
 	shortcut('forward', 'ArrowRight', 'Next move', BOARD, { repeats: true, touch: true }),
 	shortcut('start', 'Home ArrowUp', 'First move', BOARD, { touch: true }),
 	shortcut('end', 'End ArrowDown', 'Last move', BOARD, { touch: true }),
-	shortcut('flip', 'F', 'Flip board', BOARD, { touch: true }),
+	shortcut('flip', 'F', 'Flip board', [...BOARD, 'puzzle'], { touch: true }),
 	shortcut('nextMoment', 'Space N', 'Next mistake', ['review']),
-	shortcut('hint', 'H', 'Hint', ['game']),
+	shortcut('hint', 'H', 'Hint', ['game', 'puzzle']),
+	shortcut('nextPuzzle', 'N', 'Next puzzle', ['puzzle']),
 	shortcut('takeback', 'Mod+Z', 'Take back', ['game']),
 	shortcut('cancel', 'Escape', 'Cancel premoves', ['game'], { touch: true }),
 	shortcut('aids', 'A', 'Aids', ['game']),

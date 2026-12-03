@@ -16,6 +16,13 @@ export function lineOf(puzzle: Puzzle, progress: number, extra: Uci | null = nul
 	return fens;
 }
 
+/** `uci` as the solutions write it, castling as the king's two-square move, if it is legal. */
+export function standardUci(fen: Fen, uci: Uci): Uci | undefined {
+	const pos = positionOf(fen);
+	const move = moveOf(pos, uci);
+	return move && uciOf(pos, move);
+}
+
 /**
  * - `right`: the solution's move, with more of the solution to come.
  * - `solved`: the solution's last move, or any move that mates.
