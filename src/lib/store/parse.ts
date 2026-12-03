@@ -15,25 +15,30 @@ import {
 	type PieceSetId,
 	type Player,
 	type PuzzleRecord,
+	type RecordSync,
 	type Settings,
+	type StoredGame,
+	type StoredPuzzle,
 	type TimeControl
 } from './index.ts';
+import { parseRecordKey, tombstone } from './records.ts';
 
 /**
  * The export file. `version` changes whenever a field changes meaning, so an older app
- * refuses a file it would misread instead of guessing.
+ * refuses a file it would misread instead of guessing. Version 2 writes a deleted record as
+ * its id, `deleted` and `updatedAt` alone.
  */
 export const EXPORT_FORMAT = 'caissa';
-export const EXPORT_VERSION = 1;
+export const EXPORT_VERSION = 2;
 
 export interface ExportFile {
 	readonly format: typeof EXPORT_FORMAT;
 	readonly version: number;
 	readonly exportedAt: number;
-	readonly games: readonly GameRecord[];
+	readonly games: readonly StoredGame[];
 	readonly settings: Settings;
 	/** Absent from a file written before puzzles. */
-	readonly puzzles: readonly PuzzleRecord[];
+	readonly puzzles: readonly StoredPuzzle[];
 }
 
 /** An import that was refused. `path` names the first field that failed, such as `games[3].moves[12]`. */
@@ -197,17 +202,33 @@ function result(value: unknown, path: string): GameResult | null {
 	return { winner, termination: oneOf(v.termination, `${path}.termination`, TERMINATIONS) };
 }
 
+function id(value: unknown, path: string): string {
+	const text = string(value, path);
+	if (text === '') throw new ImportError(path, 'expected a non-empty id');
+	return text;
+}
+
+function live(value: unknown, path: string): false {
+	if (value !== false) throw new ImportError(path, 'expected false');
+	return false;
+}
+
+/** A game, or what is left of a deleted one. A file of version 1 kept the whole game. */
+export function parseStoredGame(value: unknown, path: string): StoredGame {
+	const v = object(value, path);
+	if (v.deleted !== true) return parseGame(v, path);
+	return tombstone(id(v.id, `${path}.id`) as GameId, number(v.updatedAt, `${path}.updatedAt`));
+}
+
 export function parseGame(value: unknown, path: string): GameRecord {
 	const v = object(value, path);
-	const id = string(v.id, `${path}.id`);
-	if (id === '') throw new ImportError(`${path}.id`, 'expected a non-empty id');
 	const startFen = parseFenText(string(v.startFen, `${path}.startFen`));
 	if (!startFen) throw new ImportError(`${path}.startFen`, 'expected a legal position');
 	return {
-		id: id as GameId,
+		id: id(v.id, `${path}.id`) as GameId,
 		createdAt: number(v.createdAt, `${path}.createdAt`),
 		updatedAt: number(v.updatedAt, `${path}.updatedAt`),
-		deleted: boolean(v.deleted, `${path}.deleted`),
+		deleted: live(v.deleted, `${path}.deleted`),
 		white: player(v.white, `${path}.white`),
 		black: player(v.black, `${path}.black`),
 		startFen,
@@ -239,20 +260,26 @@ function moves(value: unknown, path: string) {
 
 function puzzle(value: unknown, path: string): Puzzle {
 	const v = object(value, path);
-	const id = string(v.id, `${path}.id`);
-	if (id === '') throw new ImportError(`${path}.id`, 'expected a non-empty id');
 	const fen = parseFenText(string(v.fen, `${path}.fen`));
 	if (!fen) throw new ImportError(`${path}.fen`, 'expected a legal position');
 	const line = moves(v.moves, `${path}.moves`);
 	if (line.length < 2) throw new ImportError(`${path}.moves`, 'expected two moves or more');
 	return {
-		id: id as PuzzleId,
+		id: id(v.id, `${path}.id`) as PuzzleId,
 		fen,
 		moves: line,
 		rating: number(v.rating, `${path}.rating`),
 		deviation: number(v.deviation, `${path}.deviation`),
 		themes: array(v.themes, `${path}.themes`).map((t, i) => string(t, `${path}.themes[${i}]`))
 	};
+}
+
+/** A puzzle record, or what is left of an erased one. A file of version 1 kept the whole record. */
+export function parseStoredPuzzle(value: unknown, path: string): StoredPuzzle {
+	const v = object(value, path);
+	if (v.deleted !== true) return parsePuzzleRecord(v, path);
+	const named = v.id === undefined ? object(v.puzzle, `${path}.puzzle`).id : v.id;
+	return tombstone(id(named, `${path}.id`) as PuzzleId, number(v.updatedAt, `${path}.updatedAt`));
 }
 
 export function parsePuzzleRecord(value: unknown, path: string): PuzzleRecord {
@@ -274,7 +301,7 @@ export function parsePuzzleRecord(value: unknown, path: string): PuzzleRecord {
 		puzzle: p,
 		createdAt: number(v.createdAt, `${path}.createdAt`),
 		updatedAt: number(v.updatedAt, `${path}.updatedAt`),
-		deleted: boolean(v.deleted, `${path}.deleted`),
+		deleted: live(v.deleted, `${path}.deleted`),
 		theme: v.theme === null ? null : string(v.theme, `${path}.theme`),
 		progress,
 		result,
@@ -346,11 +373,23 @@ export function parseExport(json: string): ExportFile {
 		format: EXPORT_FORMAT,
 		version,
 		exportedAt: number(v.exportedAt, 'exportedAt'),
-		games: array(v.games, 'games').map((g, i) => parseGame(g, `games[${i}]`)),
+		games: array(v.games, 'games').map((g, i) => parseStoredGame(g, `games[${i}]`)),
 		settings: parseSettings(v.settings, 'settings'),
 		puzzles:
 			v.puzzles === undefined
 				? []
-				: array(v.puzzles, 'puzzles').map((p, i) => parsePuzzleRecord(p, `puzzles[${i}]`))
+				: array(v.puzzles, 'puzzles').map((p, i) => parseStoredPuzzle(p, `puzzles[${i}]`))
+	};
+}
+
+export function parseRecordSync(value: unknown, path: string): RecordSync {
+	const v = object(value, path);
+	const key = parseRecordKey(v.key);
+	if (!key) throw new ImportError(`${path}.key`, 'expected a record key');
+	return {
+		key,
+		rev: v.rev === null ? null : count(v.rev, `${path}.rev`),
+		change: count(v.change, `${path}.change`),
+		pushed: count(v.pushed, `${path}.pushed`)
 	};
 }

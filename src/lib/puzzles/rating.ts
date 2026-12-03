@@ -25,7 +25,7 @@ export interface PuzzleRating {
 export function puzzleRating(records: readonly PuzzleRecord[]): PuzzleRating {
 	let glicko = START;
 	const history: PuzzlePoint[] = [];
-	const rated = records.filter((r) => r.result && !r.deleted);
+	const rated = records.filter((r) => r.result);
 	rated.sort((a, b) => a.result!.at - b.result!.at);
 	for (const { puzzle, result } of rated) {
 		const { win, at } = result!;

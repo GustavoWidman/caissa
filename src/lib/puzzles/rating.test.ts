@@ -41,11 +41,10 @@ describe('puzzleRating', () => {
 		expect(Math.abs(ratingChange(rating, 'p0' as PuzzleId)!)).toBeGreaterThan(100);
 	});
 
-	it('replays results in the order they were settled, and skips erased ones', () => {
+	it('replays results in the order they were settled', () => {
 		const first = played(puzzleAt('a', 1500), true, 5, { createdAt: 9 });
 		const second = played(puzzleAt('b', 1500), false, 7, { createdAt: 1 });
-		const erased = played(puzzleAt('c', 2500), true, 6, { deleted: true });
-		const rating = puzzleRating([second, erased, first]);
+		const rating = puzzleRating([second, first]);
 		expect(rating.history.map((p) => p.id)).toEqual(['a', 'b']);
 		expect(rating).toEqual(puzzleRating([first, second]));
 	});

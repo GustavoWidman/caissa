@@ -38,7 +38,7 @@ export interface GameRecord {
 	readonly id: GameId;
 	readonly createdAt: number;
 	readonly updatedAt: number;
-	readonly deleted: boolean;
+	readonly deleted: false;
 	readonly white: Player;
 	readonly black: Player;
 	readonly startFen: Fen;
@@ -73,8 +73,8 @@ export interface OwnFace {
 	readonly prop: FaceProp | null;
 }
 
-export interface Settings {
-	readonly updatedAt: number;
+/** The settings every device of the player shares. */
+export interface SyncedSettings {
 	readonly playerName: string;
 	readonly face: OwnFace;
 	readonly theme: 'system' | 'dark' | 'light';
@@ -87,14 +87,42 @@ export interface Settings {
 	/** The board plays a short flourish when a move's badge shows it brilliant. */
 	readonly celebrateBrilliant: boolean;
 	readonly premoves: boolean;
-	readonly drawKey: DrawKeyId;
 	readonly autoQueen: boolean;
 	readonly confirmResign: boolean;
 	/** Typing a move on the keyboard plays it. */
 	readonly typeMoves: boolean;
-	readonly sound: { readonly enabled: boolean; readonly volume: number };
 	/** The assists a new game starts with. */
 	readonly assists: Assists;
+}
+
+/** The settings that stay on one device, which has its own speakers and keyboard. */
+export interface DeviceSettings {
+	readonly drawKey: DrawKeyId;
+	readonly sound: { readonly enabled: boolean; readonly volume: number };
+}
+
+export interface Settings extends SyncedSettings, DeviceSettings {
+	readonly updatedAt: number;
+}
+
+/** A change to the settings. `assists` names only the assists that change. */
+export type SettingsPatch = Partial<Omit<Settings, 'updatedAt' | 'assists'>> & {
+	readonly assists?: Partial<Assists>;
+};
+
+/**
+ * A field of the synced settings, as a merge counts them: each top-level field, and each
+ * assist on its own.
+ */
+export type SettingsPath = Exclude<keyof SyncedSettings, 'assists'> | `assists.${AssistKey}`;
+
+/** When each settings field last changed. A field missing from it never changed. */
+export type SettingsTimes = Readonly<Partial<Record<SettingsPath, number>>>;
+
+/** The settings as they sync: the shared fields, and when each last changed. */
+export interface SettingsRecord {
+	readonly settings: SyncedSettings;
+	readonly times: SettingsTimes;
 }
 
 /** A cached engine pass over one game. Derived data: a sync can skip it. */
@@ -126,8 +154,7 @@ export interface PuzzleRecord {
 	/** When it was dealt. */
 	readonly createdAt: number;
 	readonly updatedAt: number;
-	/** Erased: a tombstone, kept like a deleted game's so a merge does not bring it back. */
-	readonly deleted: boolean;
+	readonly deleted: false;
 	/** The theme being trained when it was dealt, or null for a mix. */
 	readonly theme: string | null;
 	/** How many of the puzzle's moves are on the board, the opponent's first included. */
@@ -139,6 +166,62 @@ export interface PuzzleRecord {
 	readonly result: { readonly win: boolean; readonly at: number } | null;
 	/** Whether the puzzle is over: solved, its solution shown, or left for the next one. */
 	readonly done: boolean;
+}
+
+/** What is left of a deleted record, so that a merge does not bring the record back. */
+export interface Tombstone<Id extends string> {
+	readonly id: Id;
+	readonly deleted: true;
+	readonly updatedAt: number;
+}
+
+export type StoredGame = GameRecord | Tombstone<GameId>;
+export type StoredPuzzle = PuzzleRecord | Tombstone<PuzzleId>;
+
+/** The kinds of record that sync. */
+export type SyncKind = 'game' | 'puzzle' | 'settings';
+
+export type RecordRef =
+	| { readonly kind: 'game'; readonly id: GameId }
+	| { readonly kind: 'puzzle'; readonly id: PuzzleId }
+	| { readonly kind: 'settings' };
+
+/** A record's name across kinds, `<kind>:<id>`. The settings are `settings:settings`. */
+export type RecordKey = string & { readonly __brand: 'RecordKey' };
+
+/** What sync knows of one record. It is pending while `change` exceeds `pushed`. */
+export interface RecordSync {
+	readonly key: RecordKey;
+	/** The account's version of the record, or null until the account holds it. */
+	readonly rev: number | null;
+	/** Counts the writes to the record on this device. */
+	readonly change: number;
+	/** The `change` last pushed to the account. */
+	readonly pushed: number;
+}
+
+export interface SettingsSync {
+	/** The settings as the account last held them: the base of a merge. Null before a sync. */
+	readonly synced: SettingsRecord | null;
+	/** When each synced field last changed on this device. */
+	readonly times: SettingsTimes;
+}
+
+/** A record this device cannot read yet: it failed to decrypt, or a newer version wrote it. */
+export interface SetAside {
+	/** The record's name on the server. */
+	readonly name: string;
+	readonly rev: number;
+	readonly blob: Uint8Array;
+}
+
+/** A game two devices went on with in ways that do not join. The player keeps one side. */
+export interface GameConflict {
+	readonly id: GameId;
+	readonly local: GameRecord;
+	readonly remote: GameRecord;
+	/** The account's `rev` of `remote`. */
+	readonly rev: number;
 }
 
 export interface Store {
@@ -156,7 +239,8 @@ export interface Store {
 	};
 	readonly settings: {
 		get(): Promise<Settings>;
-		put(settings: Settings): Promise<void>;
+		/** Applies the patch to the stored settings, field by field, and returns the result. */
+		put(patch: SettingsPatch): Promise<Settings>;
 	};
 	readonly analyses: {
 		get(id: GameId): Promise<GameAnalysis | undefined>;
@@ -172,7 +256,7 @@ export interface Store {
 	};
 	/**
 	 * Every puzzle dealt on this device, one record per puzzle. The puzzle rating is a replay
-	 * over them, so a merge, newest `updatedAt` winning per puzzle, is all a sync needs.
+	 * over them.
 	 */
 	readonly puzzles: {
 		get(id: PuzzleId): Promise<PuzzleRecord | undefined>;
@@ -182,6 +266,27 @@ export interface Store {
 		/** Leaves a tombstone. */
 		remove(id: PuzzleId): Promise<void>;
 	};
+	/** What sync keeps beside the records. */
+	readonly sync: {
+		/** Every record written on this device since it was last pushed. */
+		pending(): Promise<RecordSync[]>;
+		settings(): Promise<SettingsSync>;
+		readonly conflicts: {
+			list(): Promise<GameConflict[]>;
+			put(conflict: GameConflict): Promise<void>;
+			remove(id: GameId): Promise<void>;
+		};
+		readonly setAside: {
+			list(): Promise<SetAside[]>;
+			put(record: SetAside): Promise<void>;
+			remove(name: string): Promise<void>;
+		};
+	};
+	/**
+	 * Calls `listener` with the keys of the records each write changes, whether this tab or
+	 * another made it. Returns the function that stops it.
+	 */
+	watch(listener: (keys: readonly RecordKey[]) => void): () => void;
 	/** Everything but the analysis cache and the rooms, as JSON a later import or sync can read back. */
 	exportAll(): Promise<string>;
 	/** Merges an export into this device's data, newest `updatedAt` winning per record. */
