@@ -13,6 +13,7 @@ import {
 } from '#lib/chess/position.ts';
 import type { Evaluation, Fen, Score, Uci } from '#lib/chess/types.ts';
 import type { Engine } from '#lib/engine/index.ts';
+import type { Maia } from '#lib/maia/index.ts';
 import { mulberry32 } from '#lib/random.ts';
 import type { SoundKind } from '#lib/sound/index.ts';
 import { DEFAULT_ASSISTS } from '#lib/store/defaults.ts';
@@ -253,6 +254,59 @@ describe('GameSession against a bot', () => {
 		session.resign();
 		expect(session.record.result).toEqual({ winner: 'black', termination: 'resignation' });
 		expect(session.speech).toBe('Wait, I won? Can we play again?');
+	});
+});
+
+describe('a bot that plays with Maia', () => {
+	const bram = { kind: 'bot', botId: 'bram' as BotId, name: 'Bram', rating: 1000 } as const;
+	/** Every legal move, equally likely. */
+	const even: Maia = {
+		predict: async (fens) => {
+			const moves = legalMoves(fens.at(-1)!);
+			return { moves: moves.map((uci) => [uci, 1 / moves.length] as const) };
+		},
+		dispose: () => undefined
+	};
+	const broken: Maia = {
+		predict: () => Promise.reject(new Error('maia failed: its worker did not start')),
+		dispose: () => undefined
+	};
+
+	/** A game past the book against Bram, with `startMaia` for Maia. */
+	function against(startMaia: SessionDeps['startMaia']) {
+		const h = harness();
+		return open(record({ black: bram, startFen: ENDGAME }), {
+			...h,
+			deps: { ...h.deps, startMaia }
+		});
+	}
+
+	afterEach(() => vi.restoreAllMocks());
+
+	it('says nothing while Maia plays', async () => {
+		const session = against(async () => even);
+		session.move('e2e4' as Uci);
+		await botMoves();
+		expect(session.record.moves).toHaveLength(2);
+		expect(session.maiaDown).toBe(false);
+	});
+
+	it('says so when Maia fails and the engine plays instead', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const session = against(async () => broken);
+		session.move('e2e4' as Uci);
+		await botMoves();
+		expect(session.record.moves).toHaveLength(2);
+		expect(session.maiaDown).toBe(true);
+	});
+
+	it('says so when Maia never starts', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const session = against(() => Promise.reject(new Error('the chunk did not load')));
+		session.move('e2e4' as Uci);
+		await botMoves();
+		expect(session.record.moves).toHaveLength(2);
+		expect(session.maiaDown).toBe(true);
 	});
 });
 
