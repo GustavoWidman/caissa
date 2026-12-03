@@ -1,3 +1,4 @@
+import { START, deviationOf, rate, ratingOf } from './glicko.ts';
 import { ASSIST_KEYS, type GameId, type GameRecord } from './index.ts';
 
 export interface RatingPoint {
@@ -17,12 +18,7 @@ export interface PlayerRating {
 	readonly history: readonly RatingPoint[];
 }
 
-export const START_RATING = 1500;
-export const START_DEVIATION = 350;
-const START_VOLATILITY = 0.06;
-const TAU = 0.5;
-const SCALE = 173.7178;
-const EPSILON = 1e-6;
+export { START_DEVIATION, START_RATING } from './glicko.ts';
 
 function rated(game: GameRecord): { botRating: number; score: number } | undefined {
 	const { white, black, result } = game;
@@ -37,69 +33,26 @@ function rated(game: GameRecord): { botRating: number; score: number } | undefin
 }
 
 export function playerRating(games: readonly GameRecord[]): PlayerRating {
-	let mu = 0;
-	let phi = START_DEVIATION / SCALE;
-	let sigma = START_VOLATILITY;
+	let glicko = START;
 	const history: RatingPoint[] = [];
 
 	for (const game of [...games].sort((a, b) => a.createdAt - b.createdAt)) {
 		const outcome = rated(game);
 		if (!outcome) continue;
-		const muOpp = (outcome.botRating - START_RATING) / SCALE;
-		// The opponent's deviation is zero, so its g(φ) is 1.
-		const expected = 1 / (1 + Math.exp(-(mu - muOpp)));
-		const v = 1 / (expected * (1 - expected));
-		const delta = v * (outcome.score - expected);
-		sigma = nextVolatility(delta, phi, v, sigma);
-		const phiStar = Math.sqrt(phi * phi + sigma * sigma);
-		phi = 1 / Math.sqrt(1 / (phiStar * phiStar) + 1 / v);
-		mu += phi * phi * (outcome.score - expected);
+		// A bot's rating is fixed, so its deviation is zero.
+		glicko = rate(glicko, outcome.botRating, 0, outcome.score);
 		history.push({
 			gameId: game.id,
 			at: game.createdAt,
-			rating: START_RATING + SCALE * mu,
-			deviation: SCALE * phi
+			rating: ratingOf(glicko),
+			deviation: deviationOf(glicko)
 		});
 	}
 
 	return {
-		rating: START_RATING + SCALE * mu,
-		deviation: SCALE * phi,
+		rating: ratingOf(glicko),
+		deviation: deviationOf(glicko),
 		games: history.length,
 		history
 	};
-}
-
-/** Step 5 of Glickman's Glicko-2 paper: the Illinois algorithm on f(x) = 0. */
-function nextVolatility(delta: number, phi: number, v: number, sigma: number): number {
-	const a = Math.log(sigma * sigma);
-	const f = (x: number) => {
-		const ex = Math.exp(x);
-		const d = phi * phi + v + ex;
-		return (ex * (delta * delta - phi * phi - v - ex)) / (2 * d * d) - (x - a) / (TAU * TAU);
-	};
-	let A = a;
-	let B: number;
-	if (delta * delta > phi * phi + v) {
-		B = Math.log(delta * delta - phi * phi - v);
-	} else {
-		let k = 1;
-		while (f(a - k * TAU) < 0) k++;
-		B = a - k * TAU;
-	}
-	let fA = f(A);
-	let fB = f(B);
-	while (Math.abs(B - A) > EPSILON) {
-		const C = A + ((A - B) * fA) / (fB - fA);
-		const fC = f(C);
-		if (fC * fB <= 0) {
-			A = B;
-			fA = fB;
-		} else {
-			fA /= 2;
-		}
-		B = C;
-		fB = fC;
-	}
-	return Math.exp(A / 2);
 }
