@@ -10,6 +10,8 @@
  *   or the rounds run out. A rejected write merges with the account's version and goes again.
  */
 import type {
+	ConflictSide,
+	GameId,
 	Incoming,
 	Outgoing,
 	SetAside,
@@ -26,6 +28,7 @@ import {
 	type Write
 } from './client.ts';
 import { deriveKeys, nameOf, type RecordName, type SyncKeys } from './keys.ts';
+import { joinHelp } from './merge.ts';
 import { reconcile } from './reconcile.ts';
 import { SCHEMA, open, seal } from './seal.ts';
 
@@ -80,6 +83,18 @@ export async function join(options: EngineOptions, key: string): Promise<void> {
 async function use(store: Store, key: string) {
 	const account = await store.sync.account.get();
 	if (account?.key !== key) await store.sync.account.put({ key, epoch: null, seq: 0 });
+}
+
+/**
+ * Keeps one version of a conflicting game, with the record of help joined from both, for the
+ * next sync to push over the account's version. Resolves to false when the game has no conflict.
+ */
+export function keep(store: Store, id: GameId, side: ConflictSide): Promise<boolean> {
+	return store.sync.conflicts.resolve(id, ({ local, remote }) => ({
+		...(side === 'local' ? local : remote),
+		...joinHelp(local, remote),
+		updatedAt: Math.max(local.updatedAt, remote.updatedAt)
+	}));
 }
 
 /** Runs one sync to its end. Resolves to `off` when sync is not on; throws a `SyncError`. */
