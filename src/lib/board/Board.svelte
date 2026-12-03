@@ -68,9 +68,11 @@
 		showDests?: boolean;
 		/**
 		 * Asked when a pawn reaches the last rank. Null cancels the move. Defaults to a picker
-		 * over the board. Skipped for a queen when the auto-queen setting is on.
+		 * over the board. Skipped for a queen when `autoQueen` is on.
 		 */
 		choosePromotion?: (to: SquareName, color: Color) => Promise<Role | null>;
+		/** Defaults to the auto-queen setting. */
+		autoQueen?: boolean;
 		/** Taps draw instead of moving: one square then another for an arrow, the same square twice for a circle. */
 		drawMode?: boolean;
 		onmove?: (uci: Uci) => void;
@@ -93,6 +95,7 @@
 		coordinates: coordinatesProp,
 		showDests: showDestsProp,
 		choosePromotion,
+		autoQueen: autoQueenProp,
 		drawMode = false,
 		onmove
 	}: Props = $props();
@@ -171,7 +174,7 @@
 	}
 
 	function pickPromotion(to: SquareName, color: Color): Promise<Role | null> {
-		if (settings.current.autoQueen) return Promise.resolve('queen');
+		if (autoQueenProp ?? settings.current.autoQueen) return Promise.resolve('queen');
 		if (choosePromotion) return choosePromotion(to, color);
 		return new Promise((done) => (promotion = { to, color, done }));
 	}
