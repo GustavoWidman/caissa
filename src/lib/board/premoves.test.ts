@@ -18,6 +18,14 @@ function queue(start: Fen, moves: readonly string[]): Premoves {
 	return q;
 }
 
+const ucis = (q: Premoves) => q.map((premove) => premove.uci);
+
+/** A turn's move and the moves left queued. */
+function turn(now: Fen, q: Premoves) {
+	const out = takeTurn(now, q);
+	return out && { uci: out.uci, rest: ucis(out.rest) };
+}
+
 const destsOf = (start: Fen, q: Premoves, square: string) =>
 	new Set(premoveDests(start, 'white', q).get(square as never));
 
@@ -40,7 +48,7 @@ describe('virtualPlacement', () => {
 	it('promotes a pawn premoved to the last rank to a queen', () => {
 		const start = fen('4k3/1P6/8/8/8/8/8/4K3 b - - 0 1');
 		const q = queue(start, ['b7b8']);
-		expect(q).toEqual(['b7b8q']);
+		expect(ucis(q)).toEqual(['b7b8q']);
 		expect(virtualPlacement(start, 'white', q)).toBe('1Q2k3/8/8/8/8/8/8/4K3');
 	});
 });
@@ -71,7 +79,7 @@ describe('premoveDests', () => {
 		expect(d1.has('e1')).toBe(false);
 		expect(destsOf(AFTER_E4, [], 'e2')).toEqual(new Set());
 		expect(destsOf(AFTER_E4, [], 'e1')).toEqual(new Set(['d1', 'd2', 'e2', 'f1', 'f2']));
-		expect(enqueue(AFTER_E4, 'white', [], 'd1d2')).toEqual(['d1d2']);
+		expect(ucis(enqueue(AFTER_E4, 'white', [], 'd1d2'))).toEqual(['d1d2']);
 	});
 });
 
@@ -88,47 +96,74 @@ describe('takeTurn', () => {
 	it('plays the first premove and keeps the rest for the next turn', () => {
 		const q = queue(AFTER_E4, ['d2d4', 'g1f3']);
 		const now = play(AFTER_E4, 'e7e5' as Uci);
-		const turn = takeTurn(now, q);
-		expect(turn).toEqual({ uci: 'd2d4', rest: ['g1f3'] });
-		const after = play(now, turn!.uci);
-		expect(virtualPlacement(after, 'white', turn!.rest)).toBe(
+		const next = takeTurn(now, q);
+		expect(next && { uci: next.uci, rest: ucis(next.rest) }).toEqual({
+			uci: 'd2d4',
+			rest: ['g1f3']
+		});
+		const after = play(now, next!.uci);
+		expect(virtualPlacement(after, 'white', next!.rest)).toBe(
 			'rnbqkbnr/pppp1ppp/8/4p3/3PP3/5N2/PPP2PPP/RNBQKB1R'
 		);
 	});
 
 	it('plays a pawn capture once a piece arrives on its square', () => {
 		const q = queue(AFTER_E4, ['e4d5']);
-		expect(takeTurn(play(AFTER_E4, 'd7d5' as Uci), q)).toEqual({ uci: 'e4d5', rest: [] });
+		expect(turn(play(AFTER_E4, 'd7d5' as Uci), q)).toEqual({ uci: 'e4d5', rest: [] });
 	});
 
 	it('drops the whole queue when the first premove is illegal now', () => {
 		const q = queue(AFTER_E4, ['e4e5', 'g1f3']);
-		expect(takeTurn(play(AFTER_E4, 'e7e5' as Uci), q)).toBeNull();
+		expect(turn(play(AFTER_E4, 'e7e5' as Uci), q)).toBeNull();
 	});
 
 	it('cuts the rest at the first premove the new position rules out', () => {
 		const start = fen('4k3/8/8/8/8/1n6/8/R3K1N1 b - - 0 1');
 		const q = queue(start, ['g1f3', 'a1a8', 'f3g5']);
 		const now = play(start, 'b3a1' as Uci);
-		expect(takeTurn(now, q)).toEqual({ uci: 'g1f3', rest: [] });
+		expect(turn(now, q)).toEqual({ uci: 'g1f3', rest: [] });
 	});
 
 	it('recaptures with a pawn on a piece the opponent takes', () => {
 		const start = fen('4k3/8/4p3/3N4/2P5/8/8/4K3 b - - 0 1');
 		const q = queue(start, ['c4d5']);
 		expect(virtualPlacement(start, 'white', q)).toBe('4k3/8/4p3/3P4/8/8/8/4K3');
-		expect(takeTurn(play(start, 'e6d5' as Uci), q)).toEqual({ uci: 'c4d5', rest: [] });
+		expect(turn(play(start, 'e6d5' as Uci), q)).toEqual({ uci: 'c4d5', rest: [] });
 	});
 
 	it('recaptures along a line the taking piece clears', () => {
 		const start = fen('4k3/8/8/4N3/8/2q5/8/B6K b - - 0 1');
 		const q = queue(start, ['a1e5']);
-		expect(takeTurn(play(start, 'c3e5' as Uci), q)).toEqual({ uci: 'a1e5', rest: [] });
+		expect(turn(play(start, 'c3e5' as Uci), q)).toEqual({ uci: 'a1e5', rest: [] });
+	});
+
+	it('drops a capture whose piece has moved off its square', () => {
+		const start = fen('4k3/8/8/1p1R4/8/8/8/4K3 b - - 0 1');
+		const q = queue(start, ['d5b5']);
+		expect(q).toEqual([{ uci: 'd5b5', captures: true }]);
+		expect(turn(play(start, 'b5b4' as Uci), q)).toBeNull();
+		expect(turn(play(start, 'e8f7' as Uci), q)).toEqual({ uci: 'd5b5', rest: [] });
+	});
+
+	it('plays a quiet premove as a capture when a piece arrives on its square', () => {
+		const start = fen('4k3/1p6/8/3R4/8/8/8/4K3 b - - 0 1');
+		const q = queue(start, ['d5b5']);
+		expect(q).toEqual([{ uci: 'd5b5', captures: false }]);
+		expect(turn(play(start, 'b7b5' as Uci), q)).toEqual({ uci: 'd5b5', rest: [] });
+	});
+
+	it('keeps a later capture to its square over the turns before it', () => {
+		const start = fen('4k3/8/8/1p6/8/8/8/R3K3 b - - 0 1');
+		const q = queue(start, ['a1a5', 'a5b5']);
+		const first = takeTurn(play(start, 'e8d8' as Uci), q)!;
+		expect(first.rest).toEqual([{ uci: 'a5b5', captures: true }]);
+		const now = play(play(start, 'e8d8' as Uci), first.uci);
+		expect(turn(play(now, 'b5b4' as Uci), first.rest)).toBeNull();
 	});
 
 	it('drops a recapture when the opponent leaves the piece alone', () => {
 		const start = fen('4k3/8/4p3/3N4/2P5/8/8/4K3 b - - 0 1');
 		const q = queue(start, ['c4d5']);
-		expect(takeTurn(play(start, 'e8d7' as Uci), q)).toBeNull();
+		expect(turn(play(start, 'e8d7' as Uci), q)).toBeNull();
 	});
 });
