@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 interface RecordSync {
@@ -35,20 +34,43 @@ async function pushed(page: Page, key: string) {
 		.toBe(true);
 }
 
-/** A device of the player's: a fresh browser context with this project's device, linked. */
-async function device(browser: Browser, key: string): Promise<Page> {
+/** A device of the player's: a fresh browser context with this project's device. */
+async function device(browser: Browser): Promise<Page> {
 	const { defaultBrowserType: _, ...use } = test.info().project.use as Record<string, unknown>;
 	const page = await (await browser.newContext(use)).newPage();
 	await page.goto('/');
-	await page.waitForFunction(() => 'caissaSync' in window);
-	await page.evaluate(
-		(key) =>
-			(window as unknown as { caissaSync: { link(key: string): Promise<void> } }).caissaSync.link(
-				key
-			),
-		key
-	);
 	return page;
+}
+
+const syncStatus = (page: Page) =>
+	page.getByRole('region', { name: 'Account' }).getByRole('status');
+
+/** Turns sync on in Settings, and resolves to the link Link a device shows. */
+async function turnOn(page: Page): Promise<string> {
+	await page.goto('/settings');
+	await page.getByRole('button', { name: 'Turn on' }).click();
+	await expect(syncStatus(page)).toHaveText(/^Synced /);
+	await page.getByRole('link', { name: 'Link a device' }).click();
+	const key = (await page.getByTestId('sync-key').textContent())!.trim();
+	return `${new URL(page.url()).origin}/account/link#${key}`;
+}
+
+/** Pastes another device's link into Link this device. */
+async function join(page: Page, link: string) {
+	await page.goto('/settings');
+	await page.getByRole('link', { name: /^Link this device/ }).click();
+	await page.getByLabel('Link or key').fill(link);
+	await page.getByRole('button', { name: 'Link', exact: true }).click();
+	await expect(page).toHaveURL(/\/settings$/);
+	await expect(syncStatus(page)).toHaveText(/^Synced /);
+}
+
+/** Two devices of one account. */
+async function pair(browser: Browser): Promise<[Page, Page]> {
+	const phone = await device(browser);
+	const laptop = await device(browser);
+	await join(laptop, await turnOn(phone));
+	return [phone, laptop];
 }
 
 async function drag(page: Page, uci: string) {
@@ -86,15 +108,11 @@ async function playOne(page: Page): Promise<string> {
 	return new URL(page.url()).pathname.split('/').pop()!;
 }
 
-const newKey = () => randomBytes(32).toString('base64url');
-
 test('two devices with one key each play a game while the other is offline, and both end with both', async ({
 	browser
 }) => {
 	test.setTimeout(120_000);
-	const key = newKey();
-	const phone = await device(browser, key);
-	const laptop = await device(browser, key);
+	const [phone, laptop] = await pair(browser);
 
 	await laptop.context().setOffline(true);
 	const first = await playOne(phone);
@@ -118,9 +136,7 @@ test('two devices with one key each play a game while the other is offline, and 
 
 test('a setting changed on one device reaches the other', async ({ browser }) => {
 	test.setTimeout(90_000);
-	const key = newKey();
-	const phone = await device(browser, key);
-	const laptop = await device(browser, key);
+	const [phone, laptop] = await pair(browser);
 	await laptop.goto('/settings');
 	await expect(laptop.getByRole('radio', { name: 'Green' })).toHaveAttribute(
 		'aria-checked',
@@ -137,4 +153,50 @@ test('a setting changed on one device reaches the other', async ({ browser }) =>
 		'aria-checked',
 		'true'
 	);
+});
+
+test('a device linked through the screens shows the account’s games, and erasing it alone leaves them on the account', async ({
+	browser
+}) => {
+	test.setTimeout(120_000);
+	const phone = await device(browser);
+	const game = await playOne(phone);
+	const link = await turnOn(phone);
+	await pushed(phone, `game:${game}`);
+	const played = (page: Page) => page.locator(`a[href$="/play/${game}"]`).first();
+
+	const laptop = await device(browser);
+	await join(laptop, link);
+	await laptop.goto('/games');
+	await expect(played(laptop)).toBeAttached();
+
+	await laptop.goto('/settings');
+	await laptop.getByRole('button', { name: 'Erase', exact: true }).click();
+	const dialog = laptop.getByRole('dialog', { name: 'Erase all data?' });
+	await expect(dialog.getByRole('radio', { name: /^This device only/ })).toBeChecked();
+	await dialog.getByRole('button', { name: 'Erase' }).click();
+	await expect(laptop.getByText('This device is erased and signed out.')).toBeVisible();
+	await expect(laptop.getByRole('button', { name: 'Turn on' })).toBeVisible();
+	await laptop.goto('/games');
+	await expect(laptop.getByText(/^No games yet/)).toBeVisible();
+
+	// The account still holds the game: the phone keeps it, and a new device gets it.
+	await phone.goto('/settings');
+	await phone.getByRole('button', { name: 'Sync now' }).click();
+	await expect(syncStatus(phone)).toHaveText(/^Synced /);
+	await phone.goto('/games');
+	await expect(played(phone)).toBeAttached();
+	const tablet = await device(browser);
+	await join(tablet, link);
+	await tablet.goto('/games');
+	await expect(played(tablet)).toBeAttached();
+});
+
+test('a server without sync shows no account', async ({ page }) => {
+	await page.route('**/sync/v1', (route) => route.fulfill({ status: 404, body: 'not found' }));
+	const asked = page.waitForResponse('**/sync/v1');
+	await page.goto('/settings');
+	await asked;
+	await expect(page.getByRole('heading', { name: 'Data' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Account' })).toHaveCount(0);
 });

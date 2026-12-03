@@ -2,9 +2,9 @@
  * Times the app's launch on the analysis board to that board, and the first sync of an account of 2,000 games,
  * in desktop Chromium. It seeds the account on a running `caissa serve --signup open`, then
  * launches each build in a fresh browser context in turn, the builds alternating run by run.
- * A build with `window.caissaSync` links the context to the account before the timed launch,
- * with its first pull held back, so the launch is the one that pulls the games. Serve each
- * build with `vite preview` proxied to the server, then:
+ * A build with the account screens links the context to the account before the timed launch,
+ * through the account's link, with its first pull held back, so the launch is the one that
+ * pulls the games. Serve each build with `vite preview` proxied to the server, then:
  *
  *   bun tests/sync-launch.bench.ts --server http://127.0.0.1:8790 [--runs 5] <url> ...
  */
@@ -100,18 +100,26 @@ for (let run = 0; run < runs; run++)
 		const first = await context.newPage();
 		await first.goto(url);
 		await first.evaluate(() => navigator.serviceWorker?.ready);
-		const syncs = await first.evaluate(() => 'caissaSync' in window);
-		if (syncs) {
-			await context.route('**/sync/v1/changes**', (route) => route.abort());
-			await first.evaluate(
-				(key) =>
-					(
-						window as unknown as { caissaSync: { link(key: string): Promise<void> } }
-					).caissaSync.link(key),
-				key
+		// A build with the account screens links from the account's link. Only the request that
+		// checks the key goes through; every page of changes waits for the timed launch.
+		await context.route('**/sync/v1/changes**', (route) =>
+			new URL(route.request().url()).searchParams.get('since') === String(Number.MAX_SAFE_INTEGER)
+				? route.continue()
+				: route.abort()
+		);
+		await first.goto(new URL(`/account/link#${key}`, url).href);
+		const syncs = await first
+			.getByRole('heading', { name: 'Link this device?' })
+			.waitFor({ timeout: 5_000 })
+			.then(
+				() => true,
+				() => false
 			);
-			await context.unroute('**/sync/v1/changes**');
+		if (syncs) {
+			await first.getByRole('button', { name: 'Link', exact: true }).click();
+			await first.waitForURL('**/settings');
 		}
+		await context.unroute('**/sync/v1/changes**');
 		await first.close();
 
 		const page = await context.newPage();
