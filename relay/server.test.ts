@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
+import { startRelay, type RelayFlags, type RunningRelay as Relay } from './harness.ts';
 import { CLOSE, PROTOCOL, roomOf } from './protocol.ts';
-import { clientOfAddress, startRelay, type Relay, type RelayOptions } from './server.ts';
+import { clientOfAddress } from './server.ts';
 
 const ORIGIN = 'https://caissa.test';
 /** The rooms below go by a label; each label's token names its room. */
@@ -17,8 +18,8 @@ afterEach(async () => {
 	sockets = [];
 });
 
-function relay(options: Partial<RelayOptions> = {}): Relay {
-	const r = startRelay({ port: 0, allowedOrigins: [ORIGIN], ...options });
+async function relay(flags: Partial<RelayFlags> = {}): Promise<Relay> {
+	const r = await startRelay({ origins: [ORIGIN], stats: true, ...flags });
 	relays.push(r);
 	return r;
 }
@@ -108,15 +109,16 @@ const controlOf = (t: string) => (f: unknown) =>
 
 describe('relay', () => {
 	it('answers its health check, and tells nothing about its rooms', async () => {
-		const r = relay();
+		const r = await relay({ stats: false });
 		await connect(r);
 		const res = await fetch(new URL('/relay/health', r.url));
 		expect(res.status).toBe(200);
 		expect(await res.json()).toEqual({ status: 'ok' });
+		expect((await fetch(new URL('/relay/stats', r.url))).status).toBe(404);
 	});
 
 	it('pairs two sockets, tells each about the other, and forwards binary frames verbatim', async () => {
-		const r = relay();
+		const r = await relay();
 		const a = await connect(r);
 		expect(await a.next()).toEqual({ t: 'peers', n: 1 });
 		const b = await connect(r);
@@ -128,14 +130,14 @@ describe('relay', () => {
 		expect(await b.next(binary)).toEqual(frame);
 		b.ws.send(new Uint8Array([1, 2, 3]));
 		expect(await a.next(binary)).toEqual(new Uint8Array([1, 2, 3]));
-		expect(r.stats()).toMatchObject({ rooms: 1, sockets: 2 });
+		expect(await r.stats()).toMatchObject({ rooms: 1, sockets: 2 });
 
 		b.ws.close();
 		expect(await a.next()).toEqual({ t: 'leave' });
 	});
 
 	it('keeps rooms apart and drops a room once it is empty', async () => {
-		const r = relay();
+		const r = await relay();
 		const a = await connect(r, 'first-room');
 		const b = await connect(r, 'other-room');
 		await a.next();
@@ -143,24 +145,24 @@ describe('relay', () => {
 		a.ws.send(new Uint8Array([9]));
 		await Bun.sleep(50);
 		expect(b.received.some(binary)).toBe(false);
-		expect(r.stats().rooms).toBe(2);
+		expect((await r.stats()).rooms).toBe(2);
 		a.ws.close();
 		await a.closed;
 		await Bun.sleep(20);
-		expect(r.stats()).toMatchObject({ rooms: 1, sockets: 1 });
+		expect(await r.stats()).toMatchObject({ rooms: 1, sockets: 1 });
 	});
 
 	it('turns away a third socket', async () => {
-		const r = relay();
+		const r = await relay();
 		await connect(r);
 		await connect(r);
 		const c = await connect(r);
 		expect((await c.closed).code).toBe(CLOSE.roomFull);
-		expect(r.stats().sockets).toBe(2);
+		expect((await r.stats()).sockets).toBe(2);
 	});
 
 	it('refuses an origin outside the allow-list and a request with none', async () => {
-		const r = relay();
+		const r = await relay();
 		await expect(connect(r, ROOM, 'https://elsewhere.test')).rejects.toThrow();
 		await expect(connect(r, ROOM, null)).rejects.toThrow();
 		const res = await fetch(new URL(`/relay/${roomOf(tokenOf(ROOM))}`, r.url), {
@@ -174,26 +176,26 @@ describe('relay', () => {
 	});
 
 	it('allows any origin when the list holds *', async () => {
-		const r = relay({ allowedOrigins: ['*'] });
+		const r = await relay({ origins: ['*'] });
 		await connect(r, ROOM, null);
-		expect(r.stats().sockets).toBe(1);
+		expect((await r.stats()).sockets).toBe(1);
 	});
 
 	it('answers 404 for a path that is no room', async () => {
-		const r = relay();
+		const r = await relay();
 		for (const path of ['/relay/short', '/relay/has space', '/other', '/relay/'])
 			expect((await fetch(new URL(path, r.url))).status).toBe(404);
 	});
 
 	it('closes a socket that sends a frame over the size limit', async () => {
-		const r = relay({ maxFrameBytes: 1024 });
+		const r = await relay({ maxFrameBytes: 1024 });
 		const a = await connect(r);
 		a.ws.send(new Uint8Array(1025));
 		expect((await a.closed).code).toBe(1009);
 	});
 
 	it('drops what a socket sends past the rate limit, and keeps it and its peer', async () => {
-		const r = relay({ ratePerSecond: 5, rateBurst: 10 });
+		const r = await relay({ ratePerSecond: 5, rateBurst: 10 });
 		const a = await connect(r);
 		const b = await connect(r);
 		for (let i = 0; i < 30; i++) a.ws.send(new Uint8Array([i]));
@@ -203,13 +205,13 @@ describe('relay', () => {
 		const got = b.received.filter(binary).length;
 		expect(got).toBeGreaterThanOrEqual(10);
 		expect(got).toBeLessThanOrEqual(12);
-		expect(r.stats().dropped).toBeGreaterThanOrEqual(18);
+		expect((await r.stats()).dropped).toBeGreaterThanOrEqual(18);
 		b.ws.send(new Uint8Array([1]));
 		expect(await a.next(binary)).toEqual(new Uint8Array([1]));
 	});
 
 	it('closes a socket that floods far past the rate limit, and only that socket', async () => {
-		const r = relay({ ratePerSecond: 5, rateBurst: 10, floodMessages: 40 });
+		const r = await relay({ ratePerSecond: 5, rateBurst: 10, floodMessages: 40 });
 		const a = await connect(r);
 		const b = await connect(r);
 		for (let i = 0; i < 100; i++) a.ws.send(new Uint8Array([i]));
@@ -219,7 +221,7 @@ describe('relay', () => {
 	});
 
 	it('lets a client open only a few rooms, and another client open more', async () => {
-		const r = relay({ maxRoomsPerClient: 2, clientIpHeader: 'X-Real-IP' });
+		const r = await relay({ maxRoomsPerClient: 2, clientIpHeader: 'X-Real-IP' });
 		const from = (ip: string) => ({ 'X-Real-IP': ip });
 		const first = await connect(r, 'room-one-aaaa', ORIGIN, from('198.51.100.7'));
 		await connect(r, 'room-two-aaaa', ORIGIN, from('198.51.100.7'));
@@ -234,14 +236,14 @@ describe('relay', () => {
 	});
 
 	it('refuses new rooms past the room limit', async () => {
-		const r = relay({ maxRooms: 1 });
+		const r = await relay({ maxRooms: 1 });
 		await connect(r, 'first-room');
 		await connect(r, 'first-room');
 		await expect(connect(r, 'second-room')).rejects.toThrow();
 	});
 
 	it('pings, and closes a socket that never answers', async () => {
-		const r = relay({ pingMs: 40, idleSocketMs: 100 });
+		const r = await relay({ pingMs: 40, idleSocketMs: 100 });
 		const quiet = await connect(r, 'quiet-room');
 		const chatty = await connect(r, 'chatty-room');
 		const answer = setInterval(() => chatty.ws.send('{"t":"pong"}'), 30);
@@ -256,19 +258,19 @@ describe('relay', () => {
 	});
 
 	it('expires a room in which nothing was forwarded for too long', async () => {
-		const r = relay({ pingMs: 30, idleRoomMs: 120 });
+		const r = await relay({ pingMs: 30, idleRoomMs: 120 });
 		const a = await connect(r);
 		const answer = setInterval(() => a.ws.send('{"t":"pong"}'), 20);
 		try {
 			expect((await a.closed).code).toBe(CLOSE.expired);
-			expect(r.stats().rooms).toBe(0);
+			expect((await r.stats()).rooms).toBe(0);
 		} finally {
 			clearInterval(answer);
 		}
 	});
 
 	it('never forwards text frames', async () => {
-		const r = relay();
+		const r = await relay();
 		const a = await connect(r);
 		const b = await connect(r);
 		await b.next(controlOf('peers'));
@@ -279,7 +281,7 @@ describe('relay', () => {
 	});
 
 	it('gives the place of a socket that has gone silent to a newcomer, as after a network switch', async () => {
-		const r = relay({ pingMs: 30, idleSocketMs: 60_000, staleSocketMs: 100 });
+		const r = await relay({ pingMs: 30, idleSocketMs: 60_000, staleSocketMs: 100 });
 		const old = await connect(r);
 		const peer = await connect(r);
 		const answer = setInterval(() => peer.ws.send('{"t":"pong"}'), 20);
@@ -293,21 +295,21 @@ describe('relay', () => {
 			await peer.next(controlOf('join'));
 			fresh.ws.send(new Uint8Array([4, 2]));
 			expect(await peer.next(binary)).toEqual(new Uint8Array([4, 2]));
-			expect(r.stats()).toMatchObject({ rooms: 1, sockets: 2 });
+			expect(await r.stats()).toMatchObject({ rooms: 1, sockets: 2 });
 		} finally {
 			clearInterval(answer);
 		}
 	});
 
 	it('admits a socket to the room its token names, and echoes the relay’s subprotocol', async () => {
-		const r = relay();
+		const r = await relay();
 		const a = await connect(r);
 		expect(a.ws.protocol).toBe(PROTOCOL);
 		expect(roomOf(tokenOf(ROOM))).toMatch(/^[A-Za-z0-9_-]{22}$/);
 	});
 
 	it('refuses a socket without the room’s admission token', async () => {
-		const r = relay();
+		const r = await relay();
 		const without = (protocols: string[]) => connect(r, ROOM, ORIGIN, {}, protocols);
 		await expect(without([PROTOCOL])).rejects.toThrow();
 		await expect(without([`t.${tokenOf(ROOM)}`])).rejects.toThrow();
@@ -317,11 +319,11 @@ describe('relay', () => {
 		const b = await connect(r);
 		expect(await b.next(controlOf('peers'))).toEqual({ t: 'peers', n: 2 });
 		await a.next(controlOf('peers'));
-		expect(r.stats()).toMatchObject({ rooms: 1, sockets: 2 });
+		expect(await r.stats()).toMatchObject({ rooms: 1, sockets: 2 });
 	});
 
 	it('never gives the place of a silent socket to a newcomer without the room’s token', async () => {
-		const r = relay({ pingMs: 30, idleSocketMs: 60_000, staleSocketMs: 100 });
+		const r = await relay({ pingMs: 30, idleSocketMs: 60_000, staleSocketMs: 100 });
 		const old = await connect(r);
 		const peer = await connect(r);
 		const answer = setInterval(() => peer.ws.send('{"t":"pong"}'), 20);
@@ -331,7 +333,7 @@ describe('relay', () => {
 			const guessed = [PROTOCOL, 't.guessed-token-for-room'];
 			await expect(connect(r, ROOM, ORIGIN, {}, guessed)).rejects.toThrow();
 			expect(old.ws.readyState).toBe(WebSocket.OPEN);
-			expect(r.stats()).toMatchObject({ rooms: 1, sockets: 2 });
+			expect(await r.stats()).toMatchObject({ rooms: 1, sockets: 2 });
 			const fresh = await connect(r);
 			expect(await fresh.next(controlOf('peers'))).toEqual({ t: 'peers', n: 2 });
 			expect((await old.closed).code).toBe(CLOSE.idle);
@@ -341,7 +343,7 @@ describe('relay', () => {
 	});
 
 	it('waits two pings before it counts a socket as gone silent', async () => {
-		const r = relay({ pingMs: 100, staleSocketMs: 10 });
+		const r = await relay({ pingMs: 100, staleSocketMs: 10 });
 		await connect(r);
 		await connect(r);
 		await Bun.sleep(120);
@@ -350,7 +352,7 @@ describe('relay', () => {
 	});
 
 	it('keeps a live pair against a third socket', async () => {
-		const r = relay({ pingMs: 30, staleSocketMs: 1_000 });
+		const r = await relay({ pingMs: 30, staleSocketMs: 1_000 });
 		await connect(r);
 		await connect(r);
 		await Bun.sleep(100);
@@ -359,7 +361,7 @@ describe('relay', () => {
 	});
 
 	it('expires a room with one socket, whatever that socket sends', async () => {
-		const r = relay({ pingMs: 30, loneRoomMs: 150, ratePerSecond: 1_000, rateBurst: 1_000 });
+		const r = await relay({ pingMs: 30, loneRoomMs: 150, ratePerSecond: 1_000, rateBurst: 1_000 });
 		const a = await connect(r);
 		const chatter = setInterval(() => {
 			a.ws.send('{"t":"pong"}');
@@ -373,7 +375,7 @@ describe('relay', () => {
 	});
 
 	it('counts as activity only the frames it forwards', async () => {
-		const r = relay({
+		const r = await relay({
 			pingMs: 30,
 			idleRoomMs: 150,
 			loneRoomMs: 60_000,
@@ -397,7 +399,7 @@ describe('relay', () => {
 	});
 
 	it('caps the sockets one client holds, by the address its proxy reports', async () => {
-		const r = relay({ maxSocketsPerClient: 2, clientIpHeader: 'X-Real-IP' });
+		const r = await relay({ maxSocketsPerClient: 2, clientIpHeader: 'X-Real-IP' });
 		const from = (ip: string) => ({ 'X-Real-IP': ip });
 		await connect(r, 'room-one-aaaa', ORIGIN, from('198.51.100.7'));
 		const second = await connect(r, 'room-two-aaaa', ORIGIN, from('198.51.100.7'));
@@ -410,16 +412,16 @@ describe('relay', () => {
 	});
 
 	it('counts a client’s place from its request, so upgrades at once cannot all pass the cap', async () => {
-		const r = relay({ maxSocketsPerClient: 2, clientIpHeader: 'X-Real-IP' });
+		const r = await relay({ maxSocketsPerClient: 2, clientIpHeader: 'X-Real-IP' });
 		const from = { 'X-Real-IP': '198.51.100.7' };
 		const rooms = ['room-one-aaaa', 'room-two-aaaa', 'room-three-aa', 'room-four-aaa'];
 		const tries = await Promise.allSettled(rooms.map((room) => connect(r, room, ORIGIN, from)));
 		expect(tries.filter((t) => t.status === 'fulfilled')).toHaveLength(2);
-		expect(r.stats().sockets).toBe(2);
+		expect((await r.stats()).sockets).toBe(2);
 	});
 
 	it('gives a turned-away socket’s place in its client’s count back', async () => {
-		const r = relay({ maxSocketsPerClient: 3, clientIpHeader: 'X-Real-IP' });
+		const r = await relay({ maxSocketsPerClient: 3, clientIpHeader: 'X-Real-IP' });
 		const from = { 'X-Real-IP': '198.51.100.7' };
 		await connect(r, ROOM, ORIGIN, from);
 		await connect(r, ROOM, ORIGIN, from);
@@ -432,7 +434,7 @@ describe('relay', () => {
 	});
 
 	it('counts every address in one IPv6 /56 as one client', async () => {
-		const r = relay({ maxSocketsPerClient: 2, clientIpHeader: 'X-Real-IP' });
+		const r = await relay({ maxSocketsPerClient: 2, clientIpHeader: 'X-Real-IP' });
 		const from = (ip: string) => ({ 'X-Real-IP': ip });
 		await connect(r, 'room-one-aaaa', ORIGIN, from('2001:db8:1:200::1'));
 		await connect(r, 'room-two-aaaa', ORIGIN, from('2001:db8:1:2ff:aaaa:bbbb:cccc:dddd'));
@@ -454,7 +456,11 @@ describe('relay', () => {
 	});
 
 	it('drops frames for a socket that stops reading, rather than queue them or close it', async () => {
-		const r = relay({ ratePerSecond: 100_000, rateBurst: 100_000, backpressureBytes: 64 * 1024 });
+		const r = await relay({
+			ratePerSecond: 100_000,
+			rateBurst: 100_000,
+			backpressureBytes: 64 * 1024
+		});
 		const { connect: tcp } = await import('node:net');
 		const slow = tcp(r.port, '127.0.0.1');
 		await new Promise((resolve) => slow.once('connect', resolve));
@@ -469,13 +475,13 @@ describe('relay', () => {
 		const fast = await connect(r);
 		const frame = new Uint8Array(8 * 1024);
 		const deadline = Date.now() + 10_000;
-		for (let i = 0; r.stats().dropped === 0 && Date.now() < deadline; i++) {
+		for (let i = 0; Date.now() < deadline; i++) {
 			fast.ws.send(frame);
-			if (i % 50 === 49) await Bun.sleep(1);
+			if (i % 50 === 49 && (await r.stats()).dropped > 0) break;
 		}
 		await Bun.sleep(50);
-		expect(r.stats()).toMatchObject({ sockets: 2 });
-		expect(r.stats().dropped).toBeGreaterThan(0);
+		expect(await r.stats()).toMatchObject({ sockets: 2 });
+		expect((await r.stats()).dropped).toBeGreaterThan(0);
 		expect(fast.ws.readyState).toBe(WebSocket.OPEN);
 		slow.destroy();
 	}, 15_000);
