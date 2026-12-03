@@ -12,6 +12,7 @@ const linked = (fields: Partial<Extract<AccountState, { kind: 'linked' }>> = {})
 	synced: { at: NOW - 5 * MINUTE, bytes: 3 * 1024 * 1024, maxBytes: 64 * 1024 * 1024 },
 	pending: 0,
 	setAside: 0,
+	conflicts: [],
 	...fields
 });
 
