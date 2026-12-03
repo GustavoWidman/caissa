@@ -19,7 +19,7 @@
 	import { arrowPath } from './arrows.ts';
 	import { ANIMATION_MS } from './motion.ts';
 	import { draws, relayPress } from './drawing.ts';
-	import { premoveDests, virtualPlacement } from './premoves.ts';
+	import { premoveDests, virtualPlacement, type Premoves } from './premoves.ts';
 	import {
 		placementOf,
 		replaySchedule,
@@ -47,7 +47,7 @@
 		 */
 		lastMoveClass?: MoveClass | null;
 		/** Moves queued for the next turns of the colour in `movable`, shown played out. */
-		premoves?: readonly Uci[];
+		premoves?: Premoves;
 		/** Takes a move made during the other colour's turn. Without it, that turn blocks moves. */
 		onpremove?: (uci: Uci) => void;
 		/**
@@ -141,7 +141,7 @@
 		const tint = (square: string, name: string) =>
 			custom.set(square as Key, `${custom.get(square as Key) ?? ''} ${name}`.trim());
 		for (const s of planned) if (!s.dest) tint(s.orig, `highlight brush-${s.brush}`);
-		for (const uci of queue)
+		for (const { uci } of queue)
 			for (const square of [uci.slice(0, 2), uci.slice(2, 4)]) tint(square, 'premove');
 		if (drawFrom) tint(drawFrom, 'draw-origin');
 		return {

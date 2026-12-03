@@ -317,7 +317,7 @@ describe('premoves', () => {
 		session.move('e2e4' as Uci);
 		expect(session.premove('g1f3' as Uci)).toBe(true);
 		expect(session.premove('b1c3' as Uci)).toBe(true);
-		expect(session.premoves).toEqual(['g1f3', 'b1c3']);
+		expect(session.premoves.map((p) => p.uci)).toEqual(['g1f3', 'b1c3']);
 		expect(h.sounds.at(-1)).toBe('premove');
 		const until = async (plies: number) => {
 			for (let waited = 0; waited < MAX_THINK_MS * 2; waited += MIN_THINK_MS / 4) {
@@ -328,11 +328,11 @@ describe('premoves', () => {
 		};
 		await until(3);
 		expect(session.record.moves[2]).toBe('g1f3');
-		expect(session.premoves).toEqual(['b1c3']);
+		expect(session.premoves.map((p) => p.uci)).toEqual(['b1c3']);
 		expect(session.phase.kind).toBe('bot');
 		await until(5);
 		expect(session.record.moves[4]).toBe('b1c3');
-		expect(session.premoves).toEqual([]);
+		expect(session.premoves.map((p) => p.uci)).toEqual([]);
 	});
 
 	it('drop the whole queue when the first turns illegal', async () => {
@@ -344,7 +344,7 @@ describe('premoves', () => {
 		session.premove('d1e1' as Uci);
 		await botMoves();
 		expect(session.record.moves).toEqual(['c1d1', 'h7h6']);
-		expect(session.premoves).toEqual([]);
+		expect(session.premoves.map((p) => p.uci)).toEqual([]);
 		expect(session.phase.kind).toBe('human');
 		expect(h.sounds.at(-1)).toBe('illegal');
 	});
@@ -355,11 +355,11 @@ describe('premoves', () => {
 		session.move('e2e4' as Uci);
 		session.premove('d2d4' as Uci);
 		session.view(0);
-		expect(session.premoves).toEqual([]);
+		expect(session.premoves.map((p) => p.uci)).toEqual([]);
 		session.view(1);
 		session.premove('d2d4' as Uci);
 		session.takeback();
-		expect(session.premoves).toEqual([]);
+		expect(session.premoves.map((p) => p.uci)).toEqual([]);
 	});
 });
 

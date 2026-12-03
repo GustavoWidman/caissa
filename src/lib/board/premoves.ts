@@ -3,15 +3,32 @@ import type { Board } from 'chessops/board';
 import { makeBoardFen, parseFen } from 'chessops/fen';
 import { SquareSet } from 'chessops/squareSet';
 import type { Square } from 'chessops';
-import { kingCastlesTo, makeSquare, parseSquare, rookCastlesTo, squareRank } from 'chessops/util';
+import {
+	kingCastlesTo,
+	makeSquare,
+	opposite,
+	parseSquare,
+	rookCastlesTo,
+	squareRank
+} from 'chessops/util';
 import { legalMoves, play, turnOf } from '#lib/chess/position.ts';
 import type { Color, Fen, SquareName, Uci } from '#lib/chess/types.ts';
+
+/** A move queued for one of the player's next turns. */
+export interface Premove {
+	readonly uci: Uci;
+	/**
+	 * It went onto one of the opponent's pieces, so it plays only while it still takes one: a
+	 * capture whose piece has moved off its square is dropped, not played as a quiet move.
+	 */
+	readonly captures: boolean;
+}
 
 /**
  * Moves queued for the player's next turns, the first to play first. Each one is a premove in
  * the position the ones before it leave: it follows the piece's geometry and ignores check.
  */
-export type Premoves = readonly Uci[];
+export type Premoves = readonly Premove[];
 
 /** The real position with the queued premoves played out, as far as the player's side goes. */
 interface Virtual {
@@ -58,12 +75,15 @@ function destsFrom(v: Virtual, color: Color, from: Square): SquareSet {
 }
 
 /** The premove for these squares in `v`, promoting to a queen, or undefined when it is none. */
-function premoveOf(v: Virtual, color: Color, uci: string): Uci | undefined {
+function premoveOf(v: Virtual, color: Color, uci: string): Premove | undefined {
 	const from = parseSquare(uci.slice(0, 2));
 	const to = parseSquare(uci.slice(2, 4));
 	if (from === undefined || to === undefined || !destsFrom(v, color, from).has(to)) return;
 	const promotes = v.board.pawn.has(from) && squareRank(to) === lastRank(color);
-	return `${uci.slice(0, 4)}${promotes ? 'q' : ''}` as Uci;
+	return {
+		uci: `${uci.slice(0, 4)}${promotes ? 'q' : ''}` as Uci,
+		captures: v.board[opposite(color)].has(to)
+	};
 }
 
 function apply(v: Virtual, color: Color, uci: Uci): void {
@@ -87,7 +107,7 @@ function replay(fen: Fen, color: Color, queue: Premoves): Virtual {
 		board: setup.board,
 		castling: setup.castlingRights.intersect(SquareSet.backrank(color))
 	};
-	for (const uci of queue) apply(v, color, uci);
+	for (const premove of queue) apply(v, color, premove.uci);
 	return v;
 }
 
@@ -120,22 +140,32 @@ export function enqueue(fen: Fen, color: Color, queue: Premoves, uci: string): P
 	return premove ? [...queue, premove] : queue;
 }
 
+/** Whether `uci`, legal in `fen`, takes a piece: one stands on its square, or a pawn changes file. */
+function takes(fen: Fen, uci: Uci): boolean {
+	const board = parseFen(fen).unwrap().board;
+	const from = parseSquare(uci.slice(0, 2))!;
+	const to = parseSquare(uci.slice(2, 4))!;
+	return board.has(to) || (board.pawn.has(from) && (from & 7) !== (to & 7));
+}
+
 /**
  * What the queue does once the opponent's move lands and the player is to move in `fen`: the
  * first premove plays, and the rest wait for the next turns, up to the first that no longer
- * fits the position. Null when there is nothing to play or the first premove is illegal now,
- * which drops the whole queue.
+ * fits the position. Null when there is nothing to play, or when the first premove is illegal
+ * now or was a capture that would now take nothing, which drops the whole queue.
  */
 export function takeTurn(fen: Fen, queue: Premoves): { uci: Uci; rest: Premoves } | null {
 	const [first, ...later] = queue;
-	if (!first || !legalMoves(fen).includes(first)) return null;
+	if (!first || !legalMoves(fen).includes(first.uci)) return null;
+	if (first.captures && !takes(fen, first.uci)) return null;
 	const color = turnOf(fen);
-	const after = play(fen, first);
+	const after = play(fen, first.uci);
 	let rest: Premoves = [];
-	for (const uci of later) {
-		const next = enqueue(after, color, rest, uci);
-		if (next === rest) break;
-		rest = next;
+	for (const premove of later) {
+		const fits = premoveOf(replay(after, color, rest), color, premove.uci);
+		if (!fits) break;
+		// Each premove keeps what it was queued as.
+		rest = [...rest, { uci: fits.uci, captures: premove.captures }];
 	}
-	return { uci: first, rest };
+	return { uci: first.uci, rest };
 }
