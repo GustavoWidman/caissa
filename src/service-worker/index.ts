@@ -3,8 +3,10 @@
  *
  * Each build precaches itself, static files included (the engine and the piece sets), under
  * its own cache, and every navigation gets the cached app shell. Maia, the model the human-like
- * bots play with, is the exception: about 13 MB that only a game against one of them needs, so
- * it is fetched on first use into a cache of its own that outlives builds. A new build installs in the
+ * bots play with, is the exception: the model, the worker that runs it and onnxruntime's
+ * WebAssembly, about 13 MB compressed that only a game against one of them needs. They are
+ * fetched on first use into a cache of their own that outlives builds; a new build drops from it
+ * whatever it no longer ships. A new build installs in the
  * background and waits: it takes over at the next launch, once no window runs the old build,
  * or sooner when a page posts `skip-waiting`. Taking over at once would pull the old build's
  * cache from under an open tab, whose next lazily loaded chunk would then fail, possibly in
@@ -17,14 +19,12 @@ import { self } from '$app/service-worker';
 const PREFIX = 'caissa-';
 const CACHE = `${PREFIX}${version}`;
 const SHELL = '/';
-const LAZY = '/maia/';
-/** Rename it whenever a file under /maia/ changes: the model or onnxruntime's version. */
-const LAZY_CACHE = `${PREFIX}maia-3-5m-ort-1.23.2`;
-const PRECACHE = [
-	SHELL,
-	...immutable.map((f) => `/${f.path}`),
-	...assets.map((f) => `/${f.path}`).filter((path) => !path.startsWith(LAZY))
-];
+/** Maia's model, and the web worker the build emits for it with the runtime's files. */
+const LAZY = ['/maia/', '/_app/immutable/workers/'];
+const LAZY_CACHE = `${PREFIX}lazy`;
+const lazy = (path: string) => LAZY.some((prefix) => path.startsWith(prefix));
+const FILES = [...immutable.map((f) => `/${f.path}`), ...assets.map((f) => `/${f.path}`)];
+const PRECACHE = [SHELL, ...FILES.filter((path) => !lazy(path))];
 const KEEP = ['/engine/', '/pieces/'];
 
 self.addEventListener('install', (event) => {
@@ -40,6 +40,9 @@ self.addEventListener('activate', (event) => {
 });
 
 async function activate() {
+	const kept = await caches.open(LAZY_CACHE);
+	for (const request of await kept.keys())
+		if (!FILES.includes(new URL(request.url).pathname)) await kept.delete(request);
 	const older = (await caches.keys()).filter(
 		(k) => k.startsWith(PREFIX) && k !== CACHE && k !== LAZY_CACHE
 	);
@@ -62,11 +65,11 @@ self.addEventListener('fetch', (event) => {
 });
 
 async function serve(key: string, request: Request): Promise<Response> {
-	const cache = await caches.open(key.startsWith(LAZY) ? LAZY_CACHE : CACHE);
+	const cache = await caches.open(lazy(key) ? LAZY_CACHE : CACHE);
 	const cached = await cache.match(key);
 	if (cached) return cached;
 	const response = await fetch(request);
-	if (response.ok && [...KEEP, LAZY].some((prefix) => key.startsWith(prefix))) {
+	if (response.ok && (lazy(key) || KEEP.some((prefix) => key.startsWith(prefix)))) {
 		await cache.put(key, response.clone());
 	}
 	return response;

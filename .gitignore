@@ -8,4 +8,3 @@ node_modules
 /result-*
 .direnv
 .DS_Store
-/static/maia/ort-*

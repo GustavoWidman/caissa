@@ -1,7 +1,6 @@
 /**
  * Copies the single-threaded Stockfish 19 lite build from node_modules into static/engine/,
- * where the app loads it as a web worker, and onnxruntime's WebAssembly build into static/maia/,
- * beside the Maia model. Safe to rerun: it skips files already current.
+ * where the app loads it as a web worker. Safe to rerun: it skips files already current.
  */
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -12,11 +11,6 @@ const COPIES = [
 		from: 'node_modules/stockfish/bin',
 		to: 'static/engine',
 		files: ['stockfish-19-lite-single.js', 'stockfish-19-lite-single.wasm']
-	},
-	{
-		from: 'node_modules/onnxruntime-web/dist',
-		to: 'static/maia',
-		files: ['ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']
 	}
 ];
 

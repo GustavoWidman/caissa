@@ -1,12 +1,12 @@
 /**
- * Runs Maia 3 off the page's thread. The first message names the model and the runtime's
- * directory; each later one is an input, answered with the move logits.
+ * Runs Maia 3 off the page's thread. The first message names the model; each later one is an
+ * input, answered with the move logits. The build emits onnxruntime's WebAssembly beside this
+ * worker, and the runtime finds it there.
  */
 import * as ort from 'onnxruntime-web/wasm';
 
 interface Init {
 	readonly model: string;
-	readonly runtime: string;
 }
 
 interface Run {
@@ -23,7 +23,6 @@ self.onmessage = async ({ data }: MessageEvent<Init | Run>) => {
 		// One thread: a threaded runtime needs cross-origin isolation, and one runs a move in
 		// tens of milliseconds.
 		ort.env.wasm.numThreads = 1;
-		ort.env.wasm.wasmPaths = data.runtime;
 		ort.env.logLevel = 'error';
 		session = ort.InferenceSession.create(data.model, {
 			executionProviders: ['wasm'],

@@ -1,4 +1,4 @@
-import { maiaOver, MAIA_MODEL, MAIA_RUNTIME, type Maia } from './index.ts';
+import { maiaOver, MAIA_MODEL, type Maia } from './index.ts';
 
 /**
  * Maia in a web worker. The model and the runtime load on first use, and the service worker
@@ -6,7 +6,7 @@ import { maiaOver, MAIA_MODEL, MAIA_RUNTIME, type Maia } from './index.ts';
  */
 export function createMaia(): Maia {
 	const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-	worker.postMessage({ model: `/${MAIA_MODEL}`, runtime: `/${MAIA_RUNTIME}` });
+	worker.postMessage({ model: `/${MAIA_MODEL}` });
 	const waiting = new Map<number, { ok: (r: Reply) => void; fail: (e: Error) => void }>();
 	type Reply = { move: Float32Array };
 	let next = 0;
