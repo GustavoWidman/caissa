@@ -146,8 +146,8 @@ the device starts from the merged values.
 
 ## Protocol
 
-All routes live under `/sync/v1` and take the auth token as `Authorization: Bearer <token>`,
-except the routes a device without an account needs.
+All routes live under `/sync/v1` and take the account id and the auth token as
+`Authorization: Bearer <id>.<auth>`, except the routes a device without an account needs.
 
 | Route                                    | Does                                                                                                   |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -169,6 +169,134 @@ write comes back with the server's current version.
 Each account also has an `epoch`, a random id that the server sets when it creates the account.
 A device saves the epoch with its `seq`. A different epoch means the server's copy of the
 account started over, so the device syncs from scratch (see [Losing the server](#losing-the-server)).
+
+### Encoding
+
+Every request and response body is JSON, sent as `application/json`. Every binary value in it is
+unpadded base64url, and the server rejects padding and stray trailing bits:
+
+| Value        | Bytes    | Characters | Is                                                         |
+| ------------ | -------- | ---------- | ---------------------------------------------------------- |
+| Account id   | 16       | 22         | The HKDF output for `caissa sync id`.                      |
+| Auth token   | 32       | 43         | The HKDF output for `caissa sync auth`.                    |
+| Record name  | 16       | 22         | The first 16 bytes of the record's HMAC.                   |
+| Epoch        | 16       | 22         | Random, from the server.                                   |
+| Passkey hash | 32       | 43         | `SHA-256(credential id)`, in the path.                     |
+| Blob         | 1–64 KiB | any        | `nonce ‖ AES-GCM(…)`. The cap is `--max-blob-bytes`.       |
+| Wrapped key  | 1–256    | any        | `AES-GCM(wrapping key, sync key)` with its nonce in front. |
+
+The bearer token is the account id and the auth token joined by a dot, both base64url as above.
+The server stores `SHA-256` of the 32 auth token bytes.
+
+`rev` and `seq` are whole numbers from 0. A record the account does not hold has `rev` 0.
+
+### Errors
+
+An error answers with its status and `{"error":"<code>"}`:
+
+| Status | Code                | When                                                                                      |
+| ------ | ------------------- | ----------------------------------------------------------------------------------------- |
+| 400    | `bad_request`       | The body or the query is malformed: bad JSON, a missing field, a value of the wrong size. |
+| 401    | `unauthorized`      | No bearer token, a malformed one, an unknown account or a wrong auth token.               |
+| 403    | `invite_required`   | `invite` mode, and the account creation carries no invite.                                |
+| 403    | `invite_invalid`    | The invite is unknown, used up or expired.                                                |
+| 404    | `not_found`         | No wrapped key under the hash, or none of this account's.                                 |
+| 409    | `account_exists`    | The account id is taken with another auth token.                                          |
+| 409    | `passkey_taken`     | Another account stores a wrapped key under the hash.                                      |
+| 409    | `too_many_passkeys` | The account holds 20 wrapped keys.                                                        |
+| 413    | `account_full`      | The push would leave the account over its byte cap and larger than before.                |
+| 413    | `blob_too_large`    | A blob is over `--max-blob-bytes`.                                                        |
+| 413    | `request_too_large` | The body is over `--max-request-bytes`.                                                   |
+| 429    | `too_many_requests` | The address is over its request rate. `Retry-After` gives the seconds to wait.            |
+| 429    | `too_many_accounts` | `open` mode, and the address has created its accounts for the hour.                       |
+| 500    | `internal`          | The server failed; the request may be sent again.                                         |
+
+A 401 also carries `WWW-Authenticate: Bearer`. With `--signup off`, every path under
+`/sync/v1` answers a plain 404. A 413 for `account_full` or `blob_too_large` refuses the whole
+push, and none of its writes apply.
+
+### Routes
+
+**`GET /sync/v1`** answers 200:
+
+```json
+{ "signup": "invite" }
+```
+
+`signup` is `"invite"` or `"open"`.
+
+**`POST /sync/v1/accounts`** takes:
+
+```json
+{ "id": "<account id>", "auth": "<auth token>", "invite": "abcde-fghij-kmnpq-rstuv" }
+```
+
+`invite` is needed in `invite` mode and ignored in `open` mode. The server reads it in any case,
+with or without the dashes, so a person can type it. A new account answers 201:
+
+```json
+{ "epoch": "<epoch>" }
+```
+
+When the account exists with the same auth token, as when a device sends the request again after
+losing the answer, it answers 200 with the same body and spends no use of the invite.
+
+**`GET /sync/v1/changes?since=<seq>`** answers 200 with one page:
+
+```json
+{
+	"epoch": "<epoch>",
+	"seq": 5000,
+	"next": 1000,
+	"bytes": 4210688,
+	"maxBytes": 67108864,
+	"records": [{ "name": "<name>", "rev": 3, "seq": 1, "blob": "<blob>" }]
+}
+```
+
+- `records` are the account's records whose `seq` is above `since`, in `seq` order. A page holds
+  at most 1,000 records, and ends after the record that takes its blobs past 1 MiB.
+- `seq` is the account's latest `seq`.
+- `next` is the `seq` to save once the page is applied, and to send as `since` for the next
+  page. The device asks again while `next` is below `seq`. On the last page, `next` equals
+  `seq`.
+- `bytes` is what the account's blobs take, and `maxBytes` is the account's cap.
+
+A record written again since an earlier page comes back in a later one with its new `seq`.
+
+**`POST /sync/v1/push`** takes:
+
+```json
+{ "writes": [{ "name": "<name>", "base": 2, "blob": "<blob>" }] }
+```
+
+`base` is the `rev` the write started from, 0 for a record the device has never seen on the
+server. The blob's associated data binds `base + 1`, the `rev` the write creates. The server
+applies the writes in order, in one transaction, and answers 200:
+
+```json
+{
+	"epoch": "<epoch>",
+	"accepted": [{ "name": "<name>", "rev": 3, "seq": 5001 }],
+	"rejected": [{ "name": "<name>", "rev": 7, "seq": 4990, "blob": "<blob>" }]
+}
+```
+
+- `accepted` holds each applied write with the `rev` and `seq` it gave the record.
+- `rejected` holds the server's current version of each record whose `rev` was not the write's
+  `base`, as the whole push left it. A record the account does not hold comes back as
+  `{"name": "<name>", "rev": 0, "seq": 0, "blob": null}`.
+
+A name that appears twice in one push is two writes, and the second meets the first's `rev`.
+
+**`PUT /sync/v1/passkeys/<hash>`** takes `{"wrapped": "<wrapped key>"}` and answers 204. It
+replaces the account's own key under that hash.
+
+**`GET /sync/v1/passkeys/<hash>`** answers 200 with `{"wrapped": "<wrapped key>"}`, or 404.
+
+**`DELETE /sync/v1/passkeys/<hash>`** answers 204, or 404 when the account stores no key there.
+
+**`DELETE /sync/v1/account`** deletes the account, its records and its wrapped keys, and answers 204. The same sync key can then create the account again, empty and in a new epoch.
 
 ### A sync
 
@@ -207,12 +335,42 @@ records  (account TEXT, name BLOB, rev INTEGER, seq INTEGER, blob BLOB,
           PRIMARY KEY (account, name))               -- and an index on (account, seq)
 passkeys (hash BLOB PRIMARY KEY, account TEXT, wrapped BLOB, created_at INTEGER)
 invites  (hash BLOB PRIMARY KEY, uses_left INTEGER, expires_at INTEGER, created_at INTEGER)
+migrations (version INTEGER PRIMARY KEY, applied_at INTEGER)
 ```
+
+The database is `--db`, or `caissa.db` in `$STATE_DIRECTORY`. It runs in WAL mode, so the admin
+commands work beside a running server, and syncs every commit to disk before the server answers.
+A device saves the `seq` of a write the server accepted, so a server that lost that write would
+later hand its `seq` to another record, which the device would skip. Each schema change is a
+numbered step in `migrations`, applied when the binary opens the database. A binary refuses a
+database whose schema is newer than it knows.
 
 The server caps each account's stored bytes, each blob's size, requests per address, and, in
 `open` mode, accounts created per address. A write past the account's cap is refused with 413,
 and the app says sync storage is full. A deletion's blob is small, so deleting games frees
-space.
+space: a push that leaves the account smaller always goes through. Each cap is a flag of
+`caissa serve`:
+
+| Flag                    | Default | Why                                                                                       |
+| ----------------------- | ------- | ----------------------------------------------------------------------------------------- |
+| `--max-account-bytes`   | 64 MiB  | About 30,000 games of 2 KB, a lifetime of play, on a disk that keeps every account whole. |
+| `--max-blob-bytes`      | 64 KiB  | A 600-ply game with clocks is about 10 KB of JSON.                                        |
+| `--max-request-bytes`   | 1 MiB   | A push of 200 games of 1 KB is about 300 KB of JSON.                                      |
+| `--requests-per-second` | 10      | A sync is a few requests every few minutes. Players behind one NAT share an address.      |
+| `--request-burst`       | 120     | A first sync of a long history pushes a few dozen batches at once.                        |
+| `--accounts-per-hour`   | 5       | One account per player, one more per restore after a lost server, a few per household.    |
+
+An address is counted as the relay counts it: the proxy's `--client-ip-header` when set, and an
+IPv6 address by its /56.
+
+### Invites
+
+`caissa invite create [--uses N] [--expires <duration>]` prints a code such as
+`abcde-fghij-kmnpq-rstuv`: 20 letters from an alphabet of 32 with no `0`, `1`, `l` or `o`, so
+100 random bits. The database keeps only its SHA-256. `--uses` defaults to 1 and `--expires` to
+`7d`; it takes minutes, hours, days or weeks, such as `30m` or `2w`, or `never`.
+`caissa invite list` shows each invite by an id, the first 4 bytes of its hash in hex, and
+`caissa invite revoke` takes a code or an id.
 
 ### Losing the server
 
@@ -224,4 +382,12 @@ every other device then merges its whole copy into it and nothing is skipped.
 A database restored from a backup goes back in time. Restore one only with `caissa restore`,
 which gives every account a new epoch so that each device merges its whole copy into the
 restored account. The database holds only blobs that devices encrypted, so a backup of it can
-be stored anywhere.
+be stored anywhere. Take one with SQLite, as `sqlite3 caissa.db ".backup backup.db"` does; a
+plain copy of the file misses what still sits in its WAL.
+
+`caissa serve` holds an exclusive lock on `caissa.db.lock`, beside the database, for as long as
+it runs, and `caissa restore` takes the same lock or refuses. SQLite's own locks cannot tell
+whether a server runs, since a server between requests holds none. The kernel drops the lock
+when the process ends, so a crash never leaves it held. The restore copies the backup into
+`caissa.db.restoring`, renews the epochs there, and renames it over the database last, so a
+restore cut short leaves the old database or the restored one, and running it again finishes.
