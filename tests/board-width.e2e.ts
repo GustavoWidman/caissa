@@ -68,10 +68,33 @@ for (const standalone of [false, true]) {
 			});
 		});
 
-		test('fills the width in a game', async ({ page }) => {
-			await start(page, 'Challenge');
+		for (const preset of ['Friendly', 'Challenge'] as const)
+			test(`fills the width in a ${preset.toLowerCase()} game`, async ({ page }) => {
+				await start(page, preset);
+				await expectFullWidth(page);
+				await expectControlsOnScreen(page, safeBottom);
+			});
+
+		test('lets Caissa and the bot speak above the board without moving it', async ({ page }) => {
+			await start(page, 'Friendly');
+			const board = page.locator('cg-board');
+			await expect(board).toBeVisible();
+			const before = (await board.boundingBox())!;
+			// The bot greets as the game opens; ask for a hint while it still speaks.
+			const line = page.locator('.talk .speech .bubble');
+			await expect(line).toBeVisible();
+			await page.getByRole('button', { name: 'Hint' }).click();
+			const note = page.locator('.talk .coach .bubble');
+			await expect(note).toBeVisible();
+			expect(await board.boundingBox()).toEqual(before);
+			const navbar = (await page.locator('.navbar').boundingBox())!;
+			const said = (await line.boundingBox())!;
+			const told = (await note.boundingBox())!;
+			// Caissa's note stands on the bot's line, which stands on the bot's bar, all in view.
+			expect(told.y).toBeGreaterThanOrEqual(navbar.y + navbar.height);
+			expect(told.y + told.height).toBeLessThanOrEqual(said.y);
+			expect(said.y + said.height).toBeLessThanOrEqual(before.y);
 			await expectFullWidth(page);
-			await expectControlsOnScreen(page, safeBottom);
 		});
 
 		test('fills the width in a review', async ({ page }) => {
