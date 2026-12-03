@@ -1,4 +1,19 @@
-use std::net::Ipv6Addr;
+use std::net::{Ipv6Addr, SocketAddr};
+
+use axum::http::{HeaderMap, HeaderName};
+
+/// The client a request comes from: the address a trusted proxy wrote into `header`, or else the
+/// socket's peer, grouped by [`client_of_address`].
+pub fn client_of(headers: &HeaderMap, peer: SocketAddr, header: Option<&HeaderName>) -> String {
+    let proxied = header
+        .and_then(|name| headers.get(name)?.to_str().ok())
+        .map(str::trim)
+        .filter(|a| !a.is_empty());
+    match proxied {
+        Some(address) => client_of_address(address),
+        None => client_of_address(&peer.ip().to_string()),
+    }
+}
 
 /// The client an address counts as: an IPv4 address as it is, an IPv6 address as its /56, and
 /// an IPv4 address mapped into IPv6 as the IPv4 address. Anything unparsable stays as it is.

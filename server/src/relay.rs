@@ -26,7 +26,7 @@
 //!
 //! Each client may hold a few sockets at once, counted from the request on so that many
 //! upgrades at once cannot all pass the check, and may open a few rooms. A client is its address
-//! as [`client_of_address`] groups it. Behind a proxy the client is whatever address the proxy
+//! as [`client_of_address`](crate::address::client_of_address) groups it. Behind a proxy the client is whatever address the proxy
 //! writes into `client_ip_header`, which is to be trusted only because the relay listens where
 //! nothing but that proxy can reach it.
 
@@ -45,7 +45,7 @@ use futures_util::{SinkExt, StreamExt};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::task::TaskTracker;
 
-use crate::address::client_of_address;
+use crate::address::client_of;
 use crate::protocol::{Close, PROTOCOL, room_of};
 
 /// The relay's limits. Each one's flag is its name in kebab case, such as `--max-rooms`.
@@ -568,17 +568,6 @@ impl Relay {
             Some(origins) => origin.is_some_and(|o| origins.contains(o)),
         }
     }
-
-    fn client_of(&self, headers: &HeaderMap, peer: SocketAddr) -> String {
-        let proxied = (self.client_ip_header.as_ref())
-            .and_then(|name| headers.get(name)?.to_str().ok())
-            .map(str::trim)
-            .filter(|a| !a.is_empty());
-        match proxied {
-            Some(address) => client_of_address(address),
-            None => client_of_address(&peer.ip().to_string()),
-        }
-    }
 }
 
 /// The room a path names: `/relay/<room>`.
@@ -642,7 +631,7 @@ pub async fn handle(
     if room_of(token) != room {
         return (StatusCode::FORBIDDEN, "wrong admission token").into_response();
     }
-    let client = relay.client_of(headers, peer);
+    let client = client_of(headers, peer, relay.client_ip_header.as_ref());
     let (seat, inbox) = match relay.admit(&room, client) {
         Ok(admitted) => admitted,
         Err(refusal) => return refusal.into_response(),
