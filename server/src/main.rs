@@ -1,10 +1,15 @@
 mod address;
+mod admin;
 mod protocol;
 mod relay;
+mod store;
+mod sync;
 
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Router;
 use axum::http::HeaderName;
@@ -15,6 +20,7 @@ use tokio::signal::unix::{SignalKind, signal};
 use tokio::time::{Instant, MissedTickBehavior, interval_at};
 
 use relay::{Config, Limits, Relay};
+use sync::Signup;
 
 const VERSION: &str = match option_env!("CAISSA_VERSION") {
     Some(version) => version,
@@ -31,8 +37,15 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Run the relay that pairs two players' browsers for games over the network
-    Serve(Serve),
+    /// Run the relay that pairs two players' browsers for games over the network, and sync
+    /// when --signup is not off
+    Serve(Box<Serve>),
+    /// Create, list and revoke the invite codes that create accounts with --signup invite
+    #[command(subcommand)]
+    Invite(admin::Invite),
+    /// Put a backup of the database in place and give every account a new epoch, so every
+    /// device merges its whole copy into it; refuses while caissa serve holds the database
+    Restore(admin::Restore),
 }
 
 #[derive(clap::Args)]
@@ -50,7 +63,7 @@ struct Serve {
     #[command(flatten)]
     limits: Limits,
     /// The header a proxy in front writes the client's address into, such as X-Real-IP; trust
-    /// it only when nothing but that proxy reaches the relay. Without it, the client is the
+    /// it only when nothing but that proxy reaches the server. Without it, the client is the
     /// socket's peer address
     #[arg(long, value_name = "NAME")]
     client_ip_header: Option<HeaderName>,
@@ -58,13 +71,29 @@ struct Serve {
     /// tests; without it that path answers 404
     #[arg(long)]
     stats: bool,
+    /// Who may create a sync account; with off, every /sync/v1 path answers 404 and the
+    /// database is never opened
+    #[arg(long, value_enum, default_value_t = Signup::Off)]
+    signup: Signup,
+    #[command(flatten)]
+    db: admin::Db,
+    #[command(flatten)]
+    sync_limits: sync::Limits,
 }
 
-// One thread: the relay's state sits behind one lock, and its work is moving small frames.
-#[tokio::main(flavor = "current_thread")]
-async fn main() -> ExitCode {
-    let Command::Serve(serve) = Cli::parse().command;
-    match run(serve).await {
+fn main() -> ExitCode {
+    let result = match Cli::parse().command {
+        Command::Serve(serve) => tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            // The store runs one request at a time, so more threads would only wait for it.
+            .max_blocking_threads(4)
+            .build()
+            .map_err(|e| e.to_string())
+            .and_then(|runtime| runtime.block_on(run(*serve)).map_err(|e| e.to_string())),
+        Command::Invite(invite) => invite.run().map_err(|e| e.to_string()),
+        Command::Restore(restore) => restore.run().map_err(|e| e.to_string()),
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("caissa: {error}");
@@ -73,7 +102,31 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn run(serve: Serve) -> std::io::Result<()> {
+// One thread: the relay's state sits behind one lock, and its work is moving small frames. The
+// store's work runs on the blocking pool.
+async fn run(serve: Serve) -> Result<(), Box<dyn std::error::Error>> {
+    let sync = match serve.signup {
+        Signup::Off => None,
+        signup => {
+            let min = serve.sync_limits.max_blob_bytes * 4 / 3 + 256;
+            if serve.sync_limits.max_request_bytes < min {
+                return Err(format!("--max-request-bytes must be at least {min}, to hold one write of --max-blob-bytes").into());
+            }
+            let path: PathBuf = serve.db.path()?;
+            let lock = store::lock(&path)?;
+            let store = store::Store::open(&path)?;
+            Some(Arc::new(sync::Sync::new(
+                sync::Config {
+                    signup,
+                    limits: serve.sync_limits,
+                    client_ip_header: serve.client_ip_header.clone(),
+                },
+                store,
+                Some(lock),
+            )))
+        }
+    };
+
     let listener = TcpListener::bind((serve.host.as_str(), serve.port)).await?;
     let relay = Arc::new(Relay::new(Config {
         limits: serve.limits,
@@ -92,16 +145,25 @@ async fn run(serve: Serve) -> std::io::Result<()> {
             sweeping.sweep();
         }
     });
+    if let Some(sync) = sync.clone() {
+        tokio::spawn(async move {
+            let every = Duration::from_secs(60);
+            let mut ticks = interval_at(Instant::now() + every, every);
+            loop {
+                ticks.tick().await;
+                sync.sweep();
+            }
+        });
+    }
 
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
-    let app = Router::new()
-        .fallback(relay::handle)
-        .with_state(relay.clone());
-    println!(
-        "caissa relay listening on http://{}",
-        listener.local_addr()?
+    let app = sync::router(sync).fallback_service(
+        Router::new()
+            .fallback(relay::handle)
+            .with_state(relay.clone()),
     );
+    println!("caissa listening on http://{}", listener.local_addr()?);
     // A relayed frame is small and wanted at once: never hold it back to batch it with the next.
     let listener = listener.tap_io(|tcp| {
         let _ = tcp.set_nodelay(true);
