@@ -7,12 +7,15 @@
  * ladder to its Elo scale. A maximum-likelihood fit over all games gives each bot an estimate.
  *
  *   bun scripts/calibrate.ts [--games 20] [--jobs 6] [--minutes 45] [--pairs pip-juniper,...]
- *                            [--no-anchors] [--write]
+ *                            [--no-anchors] [--reuse run.log --replay otto,zara] [--write]
  *
- * Every game runs in its own process.
+ * Every game runs in its own process, and a game still running after GAME_LIMIT_MS is dropped.
+ * `--reuse` takes the progress log an earlier run wrote to stderr and keeps its games, except
+ * those of the bots named in `--replay`, whose matches are played again: a way to retune a few
+ * bots without replaying the whole ladder.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { format, resolveConfig } from 'prettier';
@@ -32,6 +35,7 @@ const MAX_PLIES = 300;
 /** Stockfish's `UCI_Elo` range. */
 const ANCHOR_RANGE = [1320, 3190] as const;
 const MIN_ANCHORED = 1000;
+const GAME_LIMIT_MS = 20 * 60_000;
 
 type Player = string;
 
@@ -57,6 +61,8 @@ const { values: args } = parseArgs({
 		minutes: { type: 'string', default: '45' },
 		pairs: { type: 'string' },
 		'no-anchors': { type: 'boolean', default: false },
+		reuse: { type: 'string' },
+		replay: { type: 'string' },
 		write: { type: 'boolean', default: false }
 	}
 });
@@ -180,7 +186,15 @@ function schedule(games: number, opening: readonly Uci[][]): Job[] {
 async function runMatches() {
 	const games = Number(args.games);
 	const budgetMs = Number(args.minutes) * 60_000;
-	const jobs = schedule(games, await openings(Math.ceil(games / 2), mulberry32(2024)));
+	const replay = new Set(args.replay?.split(',') ?? []);
+	const replayed = (g: { white: Player; black: Player }) =>
+		replay.has(g.white) || replay.has(g.black);
+	const reused = args.reuse
+		? gamesIn(readFileSync(args.reuse, 'utf8')).filter((g) => !replayed(g))
+		: [];
+	const jobs = schedule(games, await openings(Math.ceil(games / 2), mulberry32(2024))).filter(
+		(job) => !args.reuse || replayed(job)
+	);
 	const results: Game[] = [];
 	const running = new Set<ChildProcess>();
 	const started = performance.now();
@@ -192,9 +206,11 @@ async function runMatches() {
 				stdio: ['ignore', 'pipe', 'inherit']
 			});
 			running.add(child);
+			const limit = setTimeout(() => child.kill(), GAME_LIMIT_MS);
 			let text = '';
 			child.stdout!.on('data', (chunk) => (text += chunk));
 			const code = await new Promise((done) => child.on('close', done));
+			clearTimeout(limit);
 			running.delete(child);
 			if (code !== 0) continue;
 			const game = JSON.parse(text) as Game;
@@ -208,7 +224,7 @@ async function runMatches() {
 	await Promise.all(Array.from({ length: Number(args.jobs) }, worker));
 
 	const minutes = (performance.now() - started) / 60_000;
-	const report = reportOf(results, minutes);
+	const report = reportOf([...reused, ...results], minutes, reused.length);
 	console.log(report);
 	if (args.write) {
 		const path = join(ROOT, 'docs/calibration.md');
@@ -272,7 +288,27 @@ function intervalOf(t: Tally): [number, number] {
 	return [at(s - 1.96 * se), at(s + 1.96 * se)];
 }
 
-function reportOf(results: readonly Game[], minutes: number): string {
+/** The games in a progress log, as much of them as the log records. */
+function gamesIn(log: string): Game[] {
+	return log.split('\n').flatMap((line) => {
+		const m = line.match(/^\S+m (\S+)-(\S+) ([\d.]+) (\S+) (\d+) plies (\d+)ms$/);
+		if (!m) return [];
+		const [, white, black, score, ending, plies, ms] = m;
+		const game: Game = {
+			white: white!,
+			black: black!,
+			opening: [],
+			seed: 0,
+			score: Number(score),
+			ending: ending!,
+			plies: Number(plies),
+			ms: Number(ms)
+		};
+		return [game];
+	});
+}
+
+function reportOf(results: readonly Game[], minutes: number, reused = 0): string {
 	const tallies = new Map<string, Tally & { a: Player; b: Player }>();
 	for (const g of results) {
 		const [a, b] = [g.white, g.black].sort((x, y) => order(x) - order(y)) as [Player, Player];
@@ -302,7 +338,10 @@ function reportOf(results: readonly Game[], minutes: number): string {
 		'bun scripts/calibrate.ts --write',
 		'```',
 		'',
-		`Latest run: ${results.length} games, ${plies} moves, ${minutes.toFixed(0)} minutes on ${args.jobs} processes.`,
+		`Latest run: ${results.length} games, ${plies} moves, ${minutes.toFixed(0)} minutes on ${args.jobs} processes.` +
+			(reused
+				? ` ${reused} of the games come from the run before, whose bots it did not retune; it replayed the matches of the rest.`
+				: ''),
 		'',
 		'## ratings',
 		'',
