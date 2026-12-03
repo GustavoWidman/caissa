@@ -7,6 +7,7 @@
 	import type { GameId } from '#lib/store/index.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import NavBar from '#lib/ui/NavBar.svelte';
+	import OpeningName from '#lib/ui/OpeningName.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import { getStore } from '../../store.ts';
 	import { roomOf } from '../../p/rooms.ts';
@@ -53,7 +54,11 @@
 	});
 </script>
 
-<NavBar title={session?.bot ? `vs ${session.bot.name}` : 'Game'} parent={resolve('/play')} />
+<NavBar title={session?.bot ? `vs ${session.bot.name}` : 'Game'} parent={resolve('/play')}>
+	{#snippet subtitle()}
+		{#if session}<OpeningName fens={session.fens.slice(0, session.ply + 1)} subtitle />{/if}
+	{/snippet}
+</NavBar>
 
 {#if session}
 	{#key session}
