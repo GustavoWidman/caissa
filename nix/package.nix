@@ -97,6 +97,8 @@
       craneLib = crane.mkLib pkgs;
 
       serverArgs = {
+        # Names the build and its checks apart from the site's, whose test check is caissa-test.
+        pname = "caissa-server";
         src = lib.fileset.toSource {
           root = ../server;
           fileset = craneLib.fileset.commonCargoSources ../server;
@@ -110,7 +112,6 @@
       caissa-server = craneLib.buildPackage (
         serverArgs
         // {
-          pname = "caissa-server";
           inherit version;
           cargoArtifacts = serverDeps;
           # what `caissa --version` reports
