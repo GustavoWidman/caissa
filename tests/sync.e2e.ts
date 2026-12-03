@@ -1,0 +1,140 @@
+import { randomBytes } from 'node:crypto';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+
+interface RecordSync {
+	key: string;
+	rev: number | null;
+	change: number;
+	pushed: number;
+}
+
+/** What the store's `sync` table holds, read straight from IndexedDB. */
+function syncStates(page: Page): Promise<RecordSync[]> {
+	return page.evaluate(
+		() =>
+			new Promise<RecordSync[]>((done) => {
+				const open = indexedDB.open('caissa');
+				open.onsuccess = () => {
+					const all = open.result.transaction('sync').objectStore('sync').getAll();
+					all.onsuccess = () => {
+						done(all.result);
+						open.result.close();
+					};
+				};
+			})
+	);
+}
+
+/** Waits until the device holds `key` and has pushed every change it made. */
+async function pushed(page: Page, key: string) {
+	await expect
+		.poll(async () => {
+			const states = await syncStates(page);
+			return states.some((s) => s.key === key) && states.every((s) => s.change <= s.pushed);
+		})
+		.toBe(true);
+}
+
+/** A device of the player's: a fresh browser context with this project's device, linked. */
+async function device(browser: Browser, key: string): Promise<Page> {
+	const { defaultBrowserType: _, ...use } = test.info().project.use as Record<string, unknown>;
+	const page = await (await browser.newContext(use)).newPage();
+	await page.goto('/');
+	await page.waitForFunction(() => 'caissaSync' in window);
+	await page.evaluate(
+		(key) =>
+			(window as unknown as { caissaSync: { link(key: string): Promise<void> } }).caissaSync.link(
+				key
+			),
+		key
+	);
+	return page;
+}
+
+async function drag(page: Page, uci: string) {
+	const main = page.getByRole('main');
+	const box = (await main.locator('cg-board').boundingBox())!;
+	const size = box.width / 8;
+	const at = (square: string) => {
+		const file = square.charCodeAt(0) - 97;
+		const rank = Number(square[1]) - 1;
+		return { x: box.x + (file + 0.5) * size, y: box.y + (7 - rank + 0.5) * size };
+	};
+	const a = at(uci.slice(0, 2));
+	const b = at(uci.slice(2, 4));
+	await page.mouse.move(a.x, a.y);
+	await page.mouse.down();
+	for (let i = 1; i <= 8; i++) {
+		await page.mouse.move(a.x + ((b.x - a.x) * i) / 8, a.y + ((b.y - a.y) * i) / 8);
+		await page.waitForTimeout(16);
+	}
+	await page.mouse.up();
+}
+
+/** Starts a game against Pip as White and plays a move. Resolves to the game's id. */
+async function playOne(page: Page): Promise<string> {
+	await page.goto('/play');
+	await page.getByRole('radio', { name: /^Pip\b/ }).click();
+	const choose = page.getByRole('button', { name: 'Choose' });
+	if (await choose.isVisible()) await choose.click();
+	await page.getByRole('radio', { name: 'Challenge' }).click();
+	await page.getByRole('button', { name: 'Play Pip' }).click();
+	await expect(page).toHaveURL(/\/play\/[^/]+$/);
+	await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+	await drag(page, 'g1f3');
+	await expect(page.locator('.move-list button.move')).not.toHaveCount(0);
+	return new URL(page.url()).pathname.split('/').pop()!;
+}
+
+const newKey = () => randomBytes(32).toString('base64url');
+
+test('two devices with one key each play a game while the other is offline, and both end with both', async ({
+	browser
+}) => {
+	test.setTimeout(120_000);
+	const key = newKey();
+	const phone = await device(browser, key);
+	const laptop = await device(browser, key);
+
+	await laptop.context().setOffline(true);
+	const first = await playOne(phone);
+	await pushed(phone, `game:${first}`);
+
+	await phone.context().setOffline(true);
+	await laptop.context().setOffline(false);
+	const second = await playOne(laptop);
+	await pushed(laptop, `game:${second}`);
+	await phone.context().setOffline(false);
+
+	for (const page of [phone, laptop]) {
+		await expect
+			.poll(async () => (await syncStates(page)).map((s) => s.key))
+			.toEqual(expect.arrayContaining([`game:${first}`, `game:${second}`]));
+		await page.goto('/games');
+		for (const id of [first, second])
+			await expect(page.locator(`a[href$="/play/${id}"]`).first()).toBeAttached();
+	}
+});
+
+test('a setting changed on one device reaches the other', async ({ browser }) => {
+	test.setTimeout(90_000);
+	const key = newKey();
+	const phone = await device(browser, key);
+	const laptop = await device(browser, key);
+	await laptop.goto('/settings');
+	await expect(laptop.getByRole('radio', { name: 'Green' })).toHaveAttribute(
+		'aria-checked',
+		'true'
+	);
+	await laptop.context().setOffline(true);
+
+	await phone.goto('/settings');
+	await phone.getByRole('radio', { name: 'Brown' }).click();
+	await pushed(phone, 'settings:settings');
+	await laptop.context().setOffline(false);
+
+	await expect(laptop.getByRole('radio', { name: 'Brown' })).toHaveAttribute(
+		'aria-checked',
+		'true'
+	);
+});
