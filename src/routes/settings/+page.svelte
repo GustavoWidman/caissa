@@ -15,6 +15,7 @@
 	import type { AssistKey, BoardThemeId, PieceSetId, Settings, Store } from '#lib/store/index.ts';
 	import { ASSIST_KEYS } from '#lib/store/index.ts';
 	import { DEFAULT_SETTINGS, settings } from '#lib/store/settings.svelte.ts';
+	import { offlinePuzzles as offline } from '#lib/puzzles/offline.svelte.ts';
 	import { VERSION, update } from '#lib/shell/update.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
@@ -126,8 +127,25 @@
 	let fileInput: HTMLInputElement;
 
 	onMount(async () => {
+		void offline.check();
 		store = await getStore();
 		storeChecked = true;
+	});
+
+	const megabytes = (bytes: number) => (bytes / 1e6).toFixed(1);
+	const puzzleCount = new Intl.NumberFormat('en').format(offline.puzzles);
+	const offlineNote = $derived.by(() => {
+		const state = offline.state;
+		switch (state.kind) {
+			case 'downloading':
+				return `${megabytes(state.saved)} of ${megabytes(offline.bytes)} MB`;
+			case 'failed':
+				return `Stopped at ${megabytes(state.saved)} of ${megabytes(offline.bytes)} MB`;
+			case 'saved':
+				return `${puzzleCount} puzzles saved on this device`;
+			default:
+				return `${puzzleCount} puzzles, ${megabytes(offline.bytes)} MB`;
+		}
 	});
 
 	async function exportData() {
@@ -463,6 +481,25 @@
 							/>
 						</div>
 					</div>
+					{#if offline.state.kind !== 'unsupported'}
+						<div class="row">
+							<span class="text">
+								<span>Offline puzzles</span>
+								<span class="description tabular">{offlineNote}</span>
+							</span>
+							{#if offline.state.kind === 'failed'}
+								<Button size="sm" onclick={() => offline.download()}>Retry</Button>
+							{:else if offline.state.kind !== 'saved'}
+								<Button
+									size="sm"
+									onclick={() => offline.download()}
+									disabled={offline.state.kind !== 'idle'}
+								>
+									Download
+								</Button>
+							{/if}
+						</div>
+					{/if}
 					<div class="row">
 						<span>Erase all data</span>
 						<Button
