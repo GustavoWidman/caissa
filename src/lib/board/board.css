@@ -12,7 +12,10 @@
 	border-radius: var(--board-radius, 4px);
 }
 
+/* Chessground rounds the board down to whole device pixels; the pixels left over go to both sides. */
 .board-frame cg-container {
+	inset-inline: 0;
+	margin-inline: auto;
 	border-radius: var(--board-radius, 4px);
 }
 

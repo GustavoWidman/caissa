@@ -574,8 +574,18 @@
 		resize: vertical;
 	}
 
-	/* iOS zooms into a focused field set under 16px. */
 	@media (max-width: 759px) {
+		/* The board spans the screen, out past the page's padding, square at the screen's edges. */
+		.board-row {
+			--board-radius: 0;
+			margin-inline: calc(-1 * var(--space-2));
+		}
+
+		.eval {
+			padding-inline: var(--space-2);
+		}
+
+		/* iOS zooms into a focused field set under 16px. */
 		textarea {
 			font-size: var(--text-lg);
 		}

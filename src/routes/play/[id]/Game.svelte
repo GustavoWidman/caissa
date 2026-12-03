@@ -975,12 +975,13 @@
 	}
 
 	.phone .board-row {
+		--board-radius: 0;
 		align-self: center;
 		width: var(--size);
 	}
 
 	.phone .eval {
-		padding-bottom: var(--space-2);
+		padding: 0 var(--space-3) var(--space-2);
 	}
 
 	.strip {
