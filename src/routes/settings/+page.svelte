@@ -621,6 +621,12 @@
 		min-width: 0;
 	}
 
+	/* A label and its description wrap beside the row's control, not off the screen. */
+	.row > .text {
+		flex: 1 1 0;
+		white-space: normal;
+	}
+
 	.description {
 		color: var(--text-faint);
 		font-size: var(--text-sm);
