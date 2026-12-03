@@ -47,8 +47,10 @@ test('places the eval bar above the board on a phone and beside it on a desktop'
 	const phone = testInfo.project.name === 'phone';
 
 	if (phone) {
-		expect(e.x).toBeCloseTo(b.x, 0);
-		expect(e.width).toBeCloseTo(b.width, 0);
+		// Over the edge-to-edge board, inset alike from both edges of the screen.
+		const inset = e.x - b.x;
+		expect(inset).toBeGreaterThan(0);
+		expect(b.x + b.width - (e.x + e.width)).toBeCloseTo(inset, 0);
 		expect(e.height).toBeLessThan(20);
 		expect(e.y + e.height).toBeLessThan(b.y);
 	} else {
