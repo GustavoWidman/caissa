@@ -3,6 +3,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { openDB } from 'idb';
 import { describe, expect, it, vi } from 'vitest';
 import { PIECE_SETS } from '#lib/board/themes.ts';
+import type { Uci } from '#lib/chess/types.ts';
 import { OWN_FACES } from '#lib/faces/pick.ts';
 import { DEFAULT_SETTINGS } from './defaults.ts';
 import { game } from './fixtures.ts';
@@ -48,6 +49,30 @@ describe('games', () => {
 		const exported = (await snapshot(store)).games.find((g: { id: string }) => g.id === 'a');
 		expect(exported.deleted).toBe(true);
 		expect(exported.updatedAt).toBeGreaterThan(5);
+	});
+
+	it('keeps no game without moves, and drops one whose moves were all taken back', async () => {
+		const { store } = await device();
+		await store.games.put(game({ id: 'fresh', moves: [], result: null }));
+		expect(await store.games.get('fresh' as GameId)).toBeUndefined();
+		expect((await snapshot(store)).games).toEqual([]);
+
+		await store.games.put(game({ id: 'played', result: null }));
+		await store.games.put(game({ id: 'played', moves: [], result: null, updatedAt: 2_000 }));
+		expect(await store.games.get('played' as GameId)).toBeUndefined();
+		expect(await store.games.list()).toEqual([]);
+
+		const again = game({ id: 'played', moves: ['d2d4'] as Uci[], result: null, updatedAt: 9e12 });
+		await store.games.put(again);
+		expect(await store.games.get('played' as GameId)).toEqual(again);
+	});
+
+	it('lists no game saved without moves', async () => {
+		const { store } = await device();
+		const file = JSON.parse(await store.exportAll());
+		file.games = [game({ id: 'empty', moves: [], result: null }), game({ id: 'played' })];
+		await store.importAll(JSON.stringify(file));
+		expect((await store.games.list()).map((g) => g.id)).toEqual(['played']);
 	});
 
 	it('gives time-ordered UUIDv7 ids', async () => {

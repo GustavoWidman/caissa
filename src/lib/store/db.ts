@@ -97,6 +97,17 @@ export function newGameId(): GameId {
 function storeOver(db: Db): Store {
 	const live = (game: GameRecord | undefined) => (game?.deleted ? undefined : game);
 
+	async function remove(id: GameId) {
+		const tx = db.transaction(['games', 'analyses'], 'readwrite');
+		const game = await tx.objectStore('games').get(id);
+		if (game && !game.deleted) {
+			const updatedAt = Math.max(Date.now(), game.updatedAt + 1);
+			await tx.objectStore('games').put({ ...game, deleted: true, updatedAt });
+		}
+		await tx.objectStore('analyses').delete(id);
+		await tx.done;
+	}
+
 	return {
 		games: {
 			async get(id) {
@@ -109,24 +120,16 @@ function storeOver(db: Db): Store {
 					.store.index('createdAt')
 					.openCursor(null, 'prev');
 				while (cursor && out.length < limit) {
-					if (!cursor.value.deleted) out.push(cursor.value);
+					if (!cursor.value.deleted && cursor.value.moves.length) out.push(cursor.value);
 					cursor = await cursor.continue();
 				}
 				return out;
 			},
 			async put(game) {
+				if (game.moves.length === 0) return remove(game.id);
 				await db.put('games', game);
 			},
-			async remove(id) {
-				const tx = db.transaction(['games', 'analyses'], 'readwrite');
-				const game = await tx.objectStore('games').get(id);
-				if (game && !game.deleted) {
-					const updatedAt = Math.max(Date.now(), game.updatedAt + 1);
-					await tx.objectStore('games').put({ ...game, deleted: true, updatedAt });
-				}
-				await tx.objectStore('analyses').delete(id);
-				await tx.done;
-			}
+			remove
 		},
 		settings: {
 			async get() {
