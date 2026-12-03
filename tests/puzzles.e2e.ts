@@ -1,0 +1,221 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { Chess } from 'chessops/chess';
+import { makeFen, parseFen } from 'chessops/fen';
+import { makeUci, parseUci } from 'chessops/util';
+
+/** Every shipped puzzle by id, read from the shards the build serves. */
+const SOLUTIONS = new Map<string, { fen: string; moves: string[]; themes: string[] }>();
+const THEMES: string[] = JSON.parse(readFileSync('src/lib/puzzles/catalog.json', 'utf8')).themes;
+for (const file of readdirSync('static/lichess-puzzles').filter((f) => f.endsWith('.json'))) {
+	const { puzzles } = JSON.parse(readFileSync(`static/lichess-puzzles/${file}`, 'utf8')) as {
+		puzzles: [string, string, string, number, number, number[]][];
+	};
+	for (const [id, fen, moves, , , themes] of puzzles)
+		SOLUTIONS.set(id, { fen, moves: moves.split(' '), themes: themes.map((i) => THEMES[i]!) });
+}
+
+const stage = (page: Page) => page.locator('.stage[data-puzzle]');
+
+/** The puzzle on the board, once it waits for the player's move. */
+async function dealt(page: Page) {
+	await expect(stage(page)).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
+	const id = (await stage(page).getAttribute('data-puzzle'))!;
+	const puzzle = SOLUTIONS.get(id);
+	expect(puzzle, `puzzle ${id} is shipped`).toBeDefined();
+	return { id, ...puzzle! };
+}
+
+async function point(page: Page, square: string) {
+	const box = (await page.locator('cg-board').boundingBox())!;
+	const black = await page.locator('.cg-wrap.orientation-black').count();
+	const size = box.width / 8;
+	const file = square.charCodeAt(0) - 97;
+	const rank = Number(square[1]) - 1;
+	const [x, y] = black ? [7 - file, rank] : [file, 7 - rank];
+	return { x: box.x + (x + 0.5) * size, y: box.y + (y + 0.5) * size };
+}
+
+async function drag(page: Page, uci: string) {
+	const a = await point(page, uci.slice(0, 2));
+	const b = await point(page, uci.slice(2, 4));
+	await page.mouse.move(a.x, a.y);
+	await page.mouse.down();
+	for (let i = 1; i <= 8; i++) {
+		await page.mouse.move(a.x + ((b.x - a.x) * i) / 8, a.y + ((b.y - a.y) * i) / 8);
+		await page.waitForTimeout(16);
+	}
+	await page.mouse.up();
+	const piece = { q: 'queen', r: 'rook', b: 'bishop', n: 'knight' }[uci[4] ?? ''];
+	if (piece) await page.getByRole('dialog', { name: 'Promote to' }).getByLabel(piece).click();
+}
+
+/**
+ * A legal move off the solution that does not mate, from the position the player faces. A
+ * promotion is passed over, and so is castling, which chessops writes as the king taking its rook.
+ */
+function wrongMove(fen: string, moves: readonly string[]): string {
+	const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+	pos.play(parseUci(moves[0]!)!);
+	for (const [from, dests] of pos.allDests())
+		for (const to of dests) {
+			const uci = makeUci({ from, to });
+			const promotes = pos.board.pawn.has(from) && (to >> 3 === 0 || to >> 3 === 7);
+			const castles = pos.board.king.has(from) && pos.board.rook.has(to);
+			if (uci === moves[1] || promotes || castles) continue;
+			const after = pos.clone();
+			after.play({ from, to });
+			if (!after.isCheckmate()) return uci;
+		}
+	throw new Error(`no wrong move in ${makeFen(pos.toSetup())}`);
+}
+
+/** Whether the store holds the puzzle as over. */
+function storedDone(page: Page, id: string): Promise<boolean> {
+	return page.evaluate(
+		(id) =>
+			new Promise<boolean>((done) => {
+				const open = indexedDB.open('caissa');
+				open.onsuccess = () => {
+					const get = open.result.transaction('puzzles').objectStore('puzzles').get(id);
+					get.onsuccess = () => {
+						done(get.result?.done === true);
+						open.result.close();
+					};
+				};
+			}),
+		id
+	);
+}
+
+const rating = (page: Page) => page.locator('.score .rating').filter({ visible: true });
+
+test.describe('puzzles', () => {
+	test.use({ serviceWorkers: 'block' });
+
+	test('solves a puzzle, which raises the rating, then deals the next', async ({ page }) => {
+		await page.goto('/puzzles');
+		await expect(rating(page)).toHaveText('1500');
+		const puzzle = await dealt(page);
+		for (let i = 1; i < puzzle.moves.length; i += 2) {
+			await drag(page, puzzle.moves[i]!);
+			if (i + 2 >= puzzle.moves.length) break;
+			// The board takes the next move once the opponent's reply is in.
+			await expect(stage(page)).toHaveAttribute('data-ready', 'false');
+			await expect(stage(page)).toHaveAttribute('data-ready', 'true');
+		}
+		await expect(page.getByText('Solved!')).toBeVisible();
+		await expect(page.locator('.score .change').filter({ visible: true })).toHaveText(/^\+\d+$/);
+		expect(Number(await rating(page).textContent())).toBeGreaterThan(1500);
+		await expect(page.getByRole('list', { name: 'Latest puzzles' })).toContainText('Solved');
+		await expect(page.getByRole('link', { name: `Puzzle ${puzzle.id}` })).toBeVisible();
+
+		await page.getByRole('button', { name: 'Next puzzle' }).click();
+		const next = await dealt(page);
+		expect(next.id).not.toBe(puzzle.id);
+	});
+
+	test('fails a puzzle on a wrong move, then retries or shows the solution', async ({ page }) => {
+		await page.goto('/puzzles');
+		const puzzle = await dealt(page);
+		await drag(page, wrongMove(puzzle.fen, puzzle.moves));
+		await expect(page.getByText('That’s not the move.')).toBeVisible();
+		expect(Number(await rating(page).textContent())).toBeLessThan(1500);
+
+		await page.getByRole('button', { name: 'Retry' }).click();
+		await expect(page.getByText('Try again')).toBeVisible();
+		await expect(stage(page)).toHaveAttribute('data-ready', 'true');
+
+		await page.getByRole('button', { name: 'Solution' }).click();
+		await expect(page.getByText('Solution shown')).toBeVisible();
+		await expect(page.locator('.score .change').filter({ visible: true })).toHaveText(/^−\d+$/);
+		await expect(page.getByRole('list', { name: 'Latest puzzles' })).toContainText('Failed');
+		await expect(page.getByRole('link', { name: 'Analyse' })).toHaveAttribute(
+			'href',
+			new RegExp(`^/analysis\\?fen=.+&moves=${puzzle.moves.join('%2C')}&`)
+		);
+	});
+
+	test('takes a hint, which counts the puzzle as failed', async ({ page }) => {
+		await page.goto('/puzzles');
+		const puzzle = await dealt(page);
+		await page.getByRole('button', { name: 'Hint' }).click();
+		await expect(
+			page.getByText(/^Move your (pawn|knight|bishop|rook|queen|king)\.$/)
+		).toBeVisible();
+		await page.getByRole('button', { name: 'Hint' }).click();
+		await expect(page.getByText(/^Play \S+\.$/)).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Hint' })).toBeDisabled();
+		expect(Number(await rating(page).textContent())).toBeLessThan(1500);
+		await drag(page, puzzle.moves[1]!);
+		await expect(stage(page)).not.toHaveAttribute('data-ready', 'true');
+	});
+
+	test('resumes the puzzle on the board after a reload', async ({ page }) => {
+		await page.goto('/puzzles');
+		const puzzle = await dealt(page);
+		await page.reload();
+		expect((await dealt(page)).id).toBe(puzzle.id);
+	});
+
+	test('trains a theme', async ({ page }) => {
+		await page.goto('/puzzles');
+		await dealt(page);
+		await page.getByRole('button', { name: 'Theme: Healthy mix' }).click();
+		await page
+			.getByRole('dialog', { name: 'Themes' })
+			.getByRole('button', { name: /^Fork/ })
+			.click();
+		await expect(page.getByRole('button', { name: 'Theme: Fork' })).toBeVisible();
+		expect((await dealt(page)).themes).toContain('fork');
+		await page.reload();
+		await expect(page.getByRole('button', { name: 'Theme: Fork' })).toBeVisible();
+	});
+});
+
+test.describe('puzzles on a phone', () => {
+	test.skip(({ isMobile }) => !isMobile, 'the edge-to-edge board is for phones');
+	test.use({ serviceWorkers: 'block' });
+
+	test('spans the board across the screen, with nothing to scroll', async ({ page }) => {
+		await page.goto('/puzzles');
+		await dealt(page);
+		const box = (await page.locator('cg-board').boundingBox())!;
+		const width = page.viewportSize()!.width;
+		expect(box.x).toBeLessThan(5);
+		expect(width - box.x - box.width).toBeLessThan(5);
+		const overflow = await page.evaluate(() => [
+			document.documentElement.scrollHeight - innerHeight,
+			document.documentElement.scrollWidth - innerWidth
+		]);
+		expect(overflow).toEqual([0, 0]);
+		const controls = (await page
+			.getByRole('navigation', { name: 'Puzzle controls' })
+			.boundingBox())!;
+		const tabs = (await page
+			.getByRole('navigation', { name: 'Main' })
+			.filter({ visible: true })
+			.boundingBox())!;
+		expect(controls.y + controls.height).toBeLessThanOrEqual(tabs.y + 0.5);
+	});
+});
+
+test('deals puzzles offline from the shards fetched before', async ({ page, context }) => {
+	await page.goto('/');
+	await expect
+		.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), {
+			timeout: 30_000
+		})
+		.toBe(true);
+	await page.goto('/puzzles');
+	const first = await dealt(page);
+	await page.getByRole('button', { name: 'Solution' }).click();
+	await expect(page.getByText('Solution shown')).toBeVisible();
+	// The store writes a moment after the screen shows the solution.
+	await expect.poll(() => storedDone(page, first.id)).toBe(true);
+
+	await context.setOffline(true);
+	await page.reload();
+	const next = await dealt(page);
+	expect(next.id).not.toBe(first.id);
+});
