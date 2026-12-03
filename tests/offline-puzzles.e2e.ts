@@ -1,0 +1,69 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+const SHARDS = readdirSync('static/lichess-puzzles')
+	.filter((f) => f.endsWith('.json'))
+	.map((f) => `/lichess-puzzles/${f}`)
+	.sort();
+const { bands } = JSON.parse(readFileSync('src/lib/puzzles/catalog.json', 'utf8')) as {
+	bands: { count: number }[];
+};
+const PUZZLES = new Intl.NumberFormat('en').format(bands.reduce((sum, b) => sum + b.count, 0));
+
+async function download(page: Page) {
+	const fetched = new Set<string>();
+	page.on('request', (request) => {
+		const path = new URL(request.url()).pathname;
+		if (SHARDS.includes(path)) fetched.add(path);
+	});
+	await page.goto('/settings');
+	const row = page.locator('.row', { hasText: 'Offline puzzles' });
+	await expect(row).toContainText(`${PUZZLES} puzzles,`);
+	await row.getByRole('button', { name: 'Download' }).click();
+	await expect(row).toContainText(`${PUZZLES} puzzles saved on this device`, { timeout: 30_000 });
+	await expect(row.getByRole('button')).toHaveCount(0);
+	expect([...fetched].sort()).toEqual(SHARDS);
+	return row;
+}
+
+/** The row reads its state back from the cache: a reload finds every shard saved. */
+async function reloadedSaved(page: Page, row: Locator) {
+	await page.reload();
+	await expect(row).toContainText(`${PUZZLES} puzzles saved on this device`);
+	await expect(row.getByRole('button')).toHaveCount(0);
+}
+
+test.describe('with no service worker in control', () => {
+	test.use({ serviceWorkers: 'block' });
+	// Playwright's WebKit empties the Cache API on a reload while service workers are blocked.
+	test.skip(({ browserName }) => browserName === 'webkit');
+
+	test('settings saves every puzzle shard itself, and still shows it after a reload', async ({
+		page
+	}) => {
+		await reloadedSaved(page, await download(page));
+	});
+});
+
+test('saved puzzle shards stay saved and answer offline', async ({ page, context }) => {
+	await reloadedSaved(page, await download(page));
+	await expect
+		.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), {
+			timeout: 30_000
+		})
+		.toBe(true);
+	await context.setOffline(true);
+	const answered = await page.evaluate(
+		(paths) =>
+			Promise.all(
+				paths.map((p) =>
+					fetch(p).then(
+						(r) => r.ok,
+						() => false
+					)
+				)
+			),
+		SHARDS
+	);
+	expect(answered).toEqual(SHARDS.map(() => true));
+});
