@@ -3,9 +3,9 @@
  * starts it with the app's store once the first screen is up; until then, and without a
  * store, it stays `loading` and the screens show no account.
  */
-import type { LastSync, Store } from '#lib/store/index.ts';
+import type { ConflictSide, GameConflict, GameId, LastSync, Store } from '#lib/store/index.ts';
 import { SyncError, syncClient, type SignupMode, type SyncErrorCode } from './client.ts';
-import { join, link } from './engine.ts';
+import { join, keep, link } from './engine.ts';
 import { deriveKeys, newSyncKey } from './keys.ts';
 import { addPasskey, signInWithPasskey, type Added, type SignedIn } from './passkey.ts';
 import { startSync, type Scheduler } from './schedule.ts';
@@ -21,6 +21,8 @@ export type AccountState =
 			readonly pending: number;
 			/** Records this build cannot read, which wait for an update. */
 			readonly setAside: number;
+			/** Games that went two ways, each waiting for the player to keep one. */
+			readonly conflicts: readonly GameConflict[];
 	  };
 
 /** What stopped the last sync: a server's error, or `failed` for anything else. */
@@ -77,16 +79,18 @@ class Session {
 			this.problem = null;
 			return;
 		}
-		const [pending, setAside] = await Promise.all([
+		const [pending, setAside, conflicts] = await Promise.all([
 			store.sync.pending(),
-			store.sync.setAside.list()
+			store.sync.setAside.list(),
+			store.sync.conflicts.list()
 		]);
 		this.account = {
 			kind: 'linked',
 			key: account.key,
 			synced: account.synced ?? null,
 			pending: pending.length,
-			setAside: setAside.length
+			setAside: setAside.length,
+			conflicts
 		};
 	}
 
@@ -108,6 +112,11 @@ class Session {
 	restore(invite?: string): Promise<void> {
 		const key = this.#key();
 		return this.#change(() => link(this.#options(), key, invite));
+	}
+
+	/** Keeps one version of a conflicting game, and syncs it. */
+	keep(id: GameId, side: ConflictSide): Promise<void> {
+		return this.#change(async () => void (await keep(this.#store!, id, side)));
 	}
 
 	/** Stops syncing; the games, puzzles and settings stay. */
