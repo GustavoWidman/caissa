@@ -10,6 +10,8 @@ export function createMaia(): Maia {
 	const waiting = new Map<number, { ok: (r: Reply) => void; fail: (e: Error) => void }>();
 	type Reply = { move: Float32Array };
 	let next = 0;
+	/** Set once the worker fails to start, which leaves it unable to answer. */
+	let broken: Error | undefined;
 	worker.onmessage = ({ data }) => {
 		const pending = waiting.get(data.id);
 		waiting.delete(data.id);
@@ -17,12 +19,14 @@ export function createMaia(): Maia {
 		else pending?.ok(data);
 	};
 	worker.onerror = (event) => {
-		for (const { fail } of waiting.values()) fail(new Error(`maia failed: ${event.message}`));
+		broken = new Error(`maia failed: ${event.message || 'its worker did not start'}`);
+		for (const { fail } of waiting.values()) fail(broken);
 		waiting.clear();
 	};
 	return maiaOver(
 		(history, elo, opponentElo) =>
 			new Promise<Reply>((ok, fail) => {
+				if (broken) return fail(broken);
 				const id = next++;
 				waiting.set(id, { ok, fail });
 				worker.postMessage({ id, history, elo, opponentElo }, [history.buffer]);
