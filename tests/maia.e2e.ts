@@ -77,3 +77,28 @@ test('the Maia model loads for a game against a Maia bot, and not before', async
 	// A bot whose Maia fails to load logs the failure and plays from the engine instead.
 	expect(errors.filter((e) => /maia/i.test(e))).toEqual([]);
 });
+
+test.describe('a Maia that fails to load', () => {
+	// Without the service worker, the browser's own requests for Maia's files reach the route.
+	test.use({ serviceWorkers: 'block' });
+
+	test('leaves its bot playing from Stockfish, and says so', async ({ page, context }) => {
+		await context.route('**/maia/**', (route) => route.abort());
+		await page.goto('/settings');
+		await page.locator('input[type=file]').setInputFiles('tests/fixtures/brilliant-live.json');
+		await expect(page.getByText('Imported 1 game.')).toBeVisible();
+		await page.goto('/play/e2e-brilliant-live');
+		await expect(page.locator('cg-board')).toBeVisible();
+		await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+		const badge = page.getByRole('button', { name: 'Stockfish' });
+		await expect(badge).toHaveCount(0);
+
+		// Bram, a Maia bot, answers once the coach lets the blunder stand.
+		await drag(page, 'd5a2');
+		await page.getByRole('button', { name: 'Continue' }).click();
+		await expect(page.locator('.move-list button.move')).toHaveCount(2, { timeout: 20_000 });
+		await expect(badge).toBeVisible();
+		await badge.click();
+		await expect(page.getByRole('dialog', { name: 'Maia didn’t load' })).toBeVisible();
+	});
+});
