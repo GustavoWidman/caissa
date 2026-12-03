@@ -2,6 +2,7 @@ import type { BotId } from '#lib/bots/roster.ts';
 import { isUci, parseFenText } from '#lib/chess/position.ts';
 import type { GameResult, Termination } from '#lib/chess/types.ts';
 import { FACE_PIECES, FACE_PROPS } from '#lib/faces/render.ts';
+import type { Puzzle, PuzzleId } from '#lib/puzzles/index.ts';
 import { DEFAULT_SETTINGS } from './defaults.ts';
 import {
 	ASSIST_KEYS,
@@ -13,6 +14,7 @@ import {
 	type OwnFace,
 	type PieceSetId,
 	type Player,
+	type PuzzleRecord,
 	type Settings,
 	type TimeControl
 } from './index.ts';
@@ -30,6 +32,8 @@ export interface ExportFile {
 	readonly exportedAt: number;
 	readonly games: readonly GameRecord[];
 	readonly settings: Settings;
+	/** Absent from a file written before puzzles. */
+	readonly puzzles: readonly PuzzleRecord[];
 }
 
 /** An import that was refused. `path` names the first field that failed, such as `games[3].moves[12]`. */
@@ -207,11 +211,7 @@ export function parseGame(value: unknown, path: string): GameRecord {
 		white: player(v.white, `${path}.white`),
 		black: player(v.black, `${path}.black`),
 		startFen,
-		moves: array(v.moves, `${path}.moves`).map((m, i) => {
-			const uci = string(m, `${path}.moves[${i}]`);
-			if (!isUci(uci)) throw new ImportError(`${path}.moves[${i}]`, 'expected a UCI move');
-			return uci;
-		}),
+		moves: moves(v.moves, `${path}.moves`),
 		clocks: array(v.clocks, `${path}.clocks`).map((c, i) => number(c, `${path}.clocks[${i}]`)),
 		timeControl: timeControl(v.timeControl, `${path}.timeControl`),
 		assists: assists(v.assists, `${path}.assists`),
@@ -226,6 +226,59 @@ export function parseGame(value: unknown, path: string): GameRecord {
 		takebacks: count(v.takebacks, `${path}.takebacks`),
 		hints: count(v.hints, `${path}.hints`),
 		result: result(v.result, `${path}.result`)
+	};
+}
+
+function moves(value: unknown, path: string) {
+	return array(value, path).map((m, i) => {
+		const uci = string(m, `${path}[${i}]`);
+		if (!isUci(uci)) throw new ImportError(`${path}[${i}]`, 'expected a UCI move');
+		return uci;
+	});
+}
+
+function puzzle(value: unknown, path: string): Puzzle {
+	const v = object(value, path);
+	const id = string(v.id, `${path}.id`);
+	if (id === '') throw new ImportError(`${path}.id`, 'expected a non-empty id');
+	const fen = parseFenText(string(v.fen, `${path}.fen`));
+	if (!fen) throw new ImportError(`${path}.fen`, 'expected a legal position');
+	const line = moves(v.moves, `${path}.moves`);
+	if (line.length < 2) throw new ImportError(`${path}.moves`, 'expected two moves or more');
+	return {
+		id: id as PuzzleId,
+		fen,
+		moves: line,
+		rating: number(v.rating, `${path}.rating`),
+		deviation: number(v.deviation, `${path}.deviation`),
+		themes: array(v.themes, `${path}.themes`).map((t, i) => string(t, `${path}.themes[${i}]`))
+	};
+}
+
+export function parsePuzzleRecord(value: unknown, path: string): PuzzleRecord {
+	const v = object(value, path);
+	const p = puzzle(v.puzzle, `${path}.puzzle`);
+	const progress = count(v.progress, `${path}.progress`);
+	if (progress > p.moves.length) throw new ImportError(`${path}.progress`, 'past the last move');
+	const result =
+		v.result === null
+			? null
+			: (() => {
+					const r = object(v.result, `${path}.result`);
+					return {
+						win: boolean(r.win, `${path}.result.win`),
+						at: number(r.at, `${path}.result.at`)
+					};
+				})();
+	return {
+		puzzle: p,
+		createdAt: number(v.createdAt, `${path}.createdAt`),
+		updatedAt: number(v.updatedAt, `${path}.updatedAt`),
+		deleted: boolean(v.deleted, `${path}.deleted`),
+		theme: v.theme === null ? null : string(v.theme, `${path}.theme`),
+		progress,
+		result,
+		done: boolean(v.done, `${path}.done`)
 	};
 }
 
@@ -294,6 +347,10 @@ export function parseExport(json: string): ExportFile {
 		version,
 		exportedAt: number(v.exportedAt, 'exportedAt'),
 		games: array(v.games, 'games').map((g, i) => parseGame(g, `games[${i}]`)),
-		settings: parseSettings(v.settings, 'settings')
+		settings: parseSettings(v.settings, 'settings'),
+		puzzles:
+			v.puzzles === undefined
+				? []
+				: array(v.puzzles, 'puzzles').map((p, i) => parsePuzzleRecord(p, `puzzles[${i}]`))
 	};
 }
