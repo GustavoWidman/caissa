@@ -29,6 +29,11 @@ export class FlourishCue {
 		this.#orientation = orientation;
 	}
 
+	/** Whether a flourish waits for the pieces to come to rest before it starts. */
+	get waiting(): boolean {
+		return this.#pending;
+	}
+
 	/**
 	 * Takes what the board shows, whether its badge has a flourish that plays, and whether the
 	 * pieces have come to rest. Returns a cue, or null when nothing changes.

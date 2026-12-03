@@ -34,11 +34,14 @@
 	let plays = 0;
 	/** Whether the flourish on its way out ran to the end, where the board's badge takes over. */
 	let landed = $state(false);
+	/** Set while a flourish waits for the pieces, and keeps the board's badge back meanwhile. */
+	let waiting = $state(false);
 
 	$effect(() => {
 		const flourish = flourishFor(moveClass, settings.current, prefersReducedMotion.current);
 		const showing = { fen, lastMove, moveClass, orientation };
 		const next = cue.next(showing, flourish !== null, settled);
+		waiting = cue.waiting;
 		if (!next) return;
 		landed = false;
 		playing =
@@ -48,6 +51,9 @@
 	});
 </script>
 
+{#if waiting}
+	<div class="flourish" aria-hidden="true"></div>
+{/if}
 {#if playing}
 	{@const { id, component: Flourish, square } = playing}
 	{#key id}
