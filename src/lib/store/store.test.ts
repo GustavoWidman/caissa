@@ -523,7 +523,7 @@ describe('a database of version 4', () => {
 		expect(games).toContainEqual({ id: 'gone', deleted: true, updatedAt: 7 });
 		expect(puzzles).toContainEqual({ id: 'q', deleted: true, updatedAt: 4 });
 		const db = await openDB('caissa');
-		expect(db.version).toBe(5);
+		expect(db.version).toBe(6);
 		db.close();
 	});
 
@@ -670,7 +670,7 @@ describe('puzzles', () => {
 		await store.puzzles.put(record('a', 1));
 		expect(await store.puzzles.get('a' as PuzzleId)).toEqual(record('a', 1));
 		const db = await openDB('caissa');
-		expect(db.version).toBe(5);
+		expect(db.version).toBe(6);
 		expect([...db.objectStoreNames]).toContain('puzzles');
 		db.close();
 	});

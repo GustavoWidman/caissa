@@ -192,7 +192,10 @@ export type RecordKey = string & { readonly __brand: 'RecordKey' };
 /** What sync knows of one record. It is pending while `change` exceeds `pushed`. */
 export interface RecordSync {
 	readonly key: RecordKey;
-	/** The account's version of the record, or null until the account holds it. */
+	/**
+	 * The account's version of the record, or null until the account holds it. 0 when the
+	 * account held it in an earlier epoch, so a deletion of it still syncs.
+	 */
 	readonly rev: number | null;
 	/** Counts the writes to the record on this device. */
 	readonly change: number;
@@ -222,6 +225,71 @@ export interface GameConflict {
 	readonly remote: GameRecord;
 	/** The account's `rev` of `remote`. */
 	readonly rev: number;
+}
+
+/** A record as it travels between devices. */
+export type SyncRecord =
+	| { readonly kind: 'game'; readonly value: StoredGame }
+	| { readonly kind: 'puzzle'; readonly value: StoredPuzzle }
+	| { readonly kind: 'settings'; readonly value: SettingsRecord };
+
+/** The account this device syncs with. */
+export interface SyncAccount {
+	/** The 32-byte sync key, in base64url. Every other secret derives from it. */
+	readonly key: string;
+	/** The server's epoch for the account, or null before the first sync. */
+	readonly epoch: string | null;
+	/** The account's `seq` this device has read up to. */
+	readonly seq: number;
+}
+
+/** The account's version of a record, opened. */
+export interface Incoming {
+	readonly key: RecordKey;
+	/** The record's name on the server. */
+	readonly name: string;
+	readonly rev: number;
+	readonly record: SyncRecord;
+}
+
+/** What this device holds of a record when the account's version arrives. */
+export interface LocalRecord {
+	/** Undefined when the device has never held the record. */
+	readonly record: SyncRecord | undefined;
+	readonly state: RecordSync | undefined;
+	/** For the settings: the copy the account last held, the base of a merge. */
+	readonly base: SettingsRecord | null;
+	readonly conflict: GameConflict | undefined;
+}
+
+/** What the store does with a record once the account's version is weighed against its own. */
+export interface Reconciled {
+	/** The account's `rev` the record now builds on. */
+	readonly rev: number;
+	/** The record's new value on this device, when it changes. */
+	readonly write?: SyncRecord;
+	/** Whether this device's value still has to reach the account. */
+	readonly pending: boolean;
+	/** A conflict to save, or null to clear the record's conflict. */
+	readonly conflict?: GameConflict | null;
+}
+
+/** Weighs the account's version of a record against this device's; undefined leaves it alone. */
+export type Reconcile = (local: LocalRecord, incoming: Incoming) => Reconciled | undefined;
+
+/** A record that waits to be pushed, with its value. */
+export interface Outgoing {
+	readonly state: RecordSync;
+	readonly record: SyncRecord;
+}
+
+/** That the account holds `rev` of a record, and holds this device's value up to `change`. */
+export interface Settled {
+	readonly key: RecordKey;
+	readonly rev: number | null;
+	readonly change: number;
+	/** The value pushed, which for the settings becomes the base of the next merge. */
+	readonly record?: SyncRecord;
 }
 
 export interface Store {
@@ -268,8 +336,35 @@ export interface Store {
 	};
 	/** What sync keeps beside the records. */
 	readonly sync: {
+		readonly account: {
+			get(): Promise<SyncAccount | undefined>;
+			put(account: SyncAccount): Promise<void>;
+		};
 		/** Every record written on this device since it was last pushed. */
 		pending(): Promise<RecordSync[]>;
+		/** The pending records with their values. */
+		outgoing(): Promise<Outgoing[]>;
+		/**
+		 * Applies the account's versions of records in one transaction, with what `reconcile`
+		 * decides for each, and sets aside the ones this device cannot read. A record written
+		 * here is not pending unless `reconcile` says so, and is announced. With `seq`, the same
+		 * transaction saves it as the account's `seq` this device has read up to.
+		 */
+		receive(
+			batch: {
+				readonly incoming: readonly Incoming[];
+				readonly unreadable: readonly SetAside[];
+				readonly seq?: number;
+			},
+			reconcile: Reconcile
+		): Promise<void>;
+		/** Records what a push left on the account. */
+		settle(settled: readonly Settled[]): Promise<void>;
+		/**
+		 * Starts over in a new epoch of the account: from `seq` 0, with no `rev` of the old one,
+		 * nothing set aside, and every record on this device pending.
+		 */
+		restart(epoch: string): Promise<void>;
 		settings(): Promise<SettingsSync>;
 		readonly conflicts: {
 			list(): Promise<GameConflict[]>;

@@ -14,8 +14,12 @@ import type {
 	GameConflict,
 	GameId,
 	GameRecord,
+	Incoming,
+	LocalRecord,
+	Outgoing,
 	OwnFace,
 	PuzzleRecord,
+	Reconcile,
 	RecordKey,
 	RecordSync,
 	RoomRecord,
@@ -25,7 +29,9 @@ import type {
 	SettingsSync,
 	Store,
 	StoredGame,
-	StoredPuzzle
+	StoredPuzzle,
+	SyncAccount,
+	SyncRecord
 } from './index.ts';
 import {
 	EXPORT_FORMAT,
@@ -41,13 +47,15 @@ import {
 	changedPaths,
 	parseRecordKey,
 	recordKey,
+	refOf,
 	syncedOf,
 	tombstone
 } from './records.ts';
 
 const DB_NAME = 'caissa';
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 const SETTINGS_KEY = 'settings';
+const ACCOUNT_KEY = 'account';
 /** Each write is announced here, to the app's other tabs. */
 const CHANNEL = 'caissa-store';
 
@@ -66,10 +74,13 @@ interface Schema extends DBSchema {
 	settingsSync: { key: string; value: SettingsSync };
 	setAside: { key: string; value: SetAside };
 	conflicts: { key: string; value: GameConflict };
+	/** One entry, under `account`, while sync is on. */
+	account: { key: string; value: SyncAccount };
 }
 
 type Db = IDBPDatabase<Schema>;
 type Upgrade = IDBPTransaction<Schema, StoreNames<Schema>[], 'versionchange'>;
+type Tx = IDBPTransaction<Schema, StoreNames<Schema>[], 'readwrite'>;
 type Writable<Name extends StoreNames<Schema>> = IDBPObjectStore<
 	Schema,
 	ArrayLike<StoreNames<Schema>>,
@@ -94,6 +105,7 @@ function upgrade(db: Db, oldVersion: number, tx: Upgrade) {
 		db.createObjectStore('setAside', { keyPath: 'name' });
 		db.createObjectStore('conflicts', { keyPath: 'id' });
 	}
+	if (oldVersion < 6) db.createObjectStore('account');
 }
 
 function createPuzzles(db: Db) {
@@ -163,6 +175,101 @@ const firstSettings = (): Settings => ({ ...DEFAULT_SETTINGS, face: randomOwnFac
 
 const gameKey = (id: GameId) => recordKey({ kind: 'game', id });
 const puzzleKey = (id: PuzzleId) => recordKey({ kind: 'puzzle', id });
+
+/** Every store a sync touches, for its transactions. */
+const SYNC_STORES: StoreNames<Schema>[] = [
+	'games',
+	'puzzles',
+	'analyses',
+	'settings',
+	'sync',
+	'settingsSync',
+	'setAside',
+	'conflicts',
+	'account'
+];
+
+async function settingsSyncOf(tx: Tx): Promise<SettingsSync> {
+	return (await tx.objectStore('settingsSync').get(SETTINGS_KEY)) ?? NO_SETTINGS_SYNC;
+}
+
+async function stateOf(tx: Tx, key: RecordKey): Promise<RecordSync | undefined> {
+	const state = await tx.objectStore('sync').get(key);
+	return state === undefined ? undefined : parseRecordSync(state, `sync.${key}`);
+}
+
+/** The record under `key` as it syncs, or undefined when the device holds none. */
+async function syncRecordOf(tx: Tx, key: RecordKey): Promise<SyncRecord | undefined> {
+	const ref = refOf(key);
+	if (ref.kind === 'game') {
+		const value = await tx.objectStore('games').get(ref.id);
+		return value && { kind: 'game', value };
+	}
+	if (ref.kind === 'puzzle') {
+		const value = await tx.objectStore('puzzles').get(ref.id);
+		return value && { kind: 'puzzle', value };
+	}
+	const saved = await tx.objectStore('settings').get(SETTINGS_KEY);
+	if (saved === undefined) return undefined;
+	const { times } = await settingsSyncOf(tx);
+	return {
+		kind: 'settings',
+		value: { settings: syncedOf(parseSettings(saved, 'settings')), times }
+	};
+}
+
+/** Writes a record that came from the account, keeping this device's own settings. */
+async function writeSyncRecord(tx: Tx, record: SyncRecord) {
+	if (record.kind === 'game') {
+		await tx.objectStore('games').put(record.value);
+		if (record.value.deleted) await tx.objectStore('analyses').delete(record.value.id);
+	} else if (record.kind === 'puzzle') {
+		const value = record.value;
+		await tx.objectStore('puzzles').put(value, value.deleted ? value.id : value.puzzle.id);
+	} else {
+		const store = tx.objectStore('settings');
+		const saved = await store.get(SETTINGS_KEY);
+		const before = saved === undefined ? firstSettings() : parseSettings(saved, 'settings');
+		const updatedAt = Math.max(Date.now(), before.updatedAt);
+		await store.put({ ...before, ...record.value.settings, updatedAt }, SETTINGS_KEY);
+	}
+}
+
+async function receiveOne(tx: Tx, incoming: Incoming, reconcile: Reconcile): Promise<boolean> {
+	const ref = refOf(incoming.key);
+	const settingsSync = await settingsSyncOf(tx);
+	const local: LocalRecord = {
+		record: await syncRecordOf(tx, incoming.key),
+		state: await stateOf(tx, incoming.key),
+		base: ref.kind === 'settings' ? settingsSync.synced : null,
+		conflict: ref.kind === 'game' ? await tx.objectStore('conflicts').get(ref.id) : undefined
+	};
+	await tx.objectStore('setAside').delete(incoming.name);
+	const decided = reconcile(local, incoming);
+	if (!decided) return false;
+	const { write, pending } = decided;
+	if (write) await writeSyncRecord(tx, write);
+	if (ref.kind === 'game' && decided.conflict === null)
+		await tx.objectStore('conflicts').delete(ref.id);
+	if (decided.conflict) await tx.objectStore('conflicts').put(decided.conflict);
+	if (incoming.record.kind === 'settings')
+		await tx.objectStore('settingsSync').put(
+			{
+				synced: incoming.record.value,
+				times: write?.kind === 'settings' ? write.value.times : settingsSync.times
+			},
+			SETTINGS_KEY
+		);
+	const state = local.state ?? { key: incoming.key, rev: null, change: 0, pushed: 0 };
+	const change = write && pending ? state.change + 1 : state.change;
+	await tx.objectStore('sync').put({
+		key: incoming.key,
+		rev: decided.rev,
+		change: pending ? Math.max(change, state.pushed + 1) : change,
+		pushed: pending ? state.pushed : change
+	});
+	return write !== undefined;
+}
 
 let opening: Promise<Store> | undefined;
 
@@ -333,6 +440,12 @@ function storeOver(db: Db): Store {
 			}
 		},
 		sync: {
+			account: {
+				get: () => db.get('account', ACCOUNT_KEY),
+				async put(account) {
+					await db.put('account', account, ACCOUNT_KEY);
+				}
+			},
 			async pending() {
 				const states = await db.getAll('sync');
 				return states
@@ -341,6 +454,69 @@ function storeOver(db: Db): Store {
 			},
 			async settings() {
 				return (await db.get('settingsSync', SETTINGS_KEY)) ?? NO_SETTINGS_SYNC;
+			},
+			async outgoing() {
+				const tx = db.transaction(SYNC_STORES, 'readwrite') as Tx;
+				const out: Outgoing[] = [];
+				for (const [i, raw] of (await tx.objectStore('sync').getAll()).entries()) {
+					const state = parseRecordSync(raw, `sync[${i}]`);
+					if (state.change <= state.pushed) continue;
+					const record = await syncRecordOf(tx, state.key);
+					if (record) out.push({ state, record });
+				}
+				await tx.done;
+				return out;
+			},
+			async receive({ incoming, unreadable, seq }, reconcile) {
+				const tx = db.transaction(SYNC_STORES, 'readwrite') as Tx;
+				const written: RecordKey[] = [];
+				for (const one of incoming) if (await receiveOne(tx, one, reconcile)) written.push(one.key);
+				for (const record of unreadable) await tx.objectStore('setAside').put(record);
+				const account = await tx.objectStore('account').get(ACCOUNT_KEY);
+				if (seq !== undefined && account)
+					await tx.objectStore('account').put({ ...account, seq }, ACCOUNT_KEY);
+				await tx.done;
+				announce(written);
+			},
+			async settle(settled) {
+				const tx = db.transaction(SYNC_STORES, 'readwrite') as Tx;
+				for (const { key, rev, change, record } of settled) {
+					const state = (await stateOf(tx, key)) ?? { key, rev, change, pushed: 0 };
+					await tx
+						.objectStore('sync')
+						.put({ ...state, rev, pushed: Math.max(state.pushed, change) });
+					if (record?.kind === 'settings')
+						await tx
+							.objectStore('settingsSync')
+							.put({ ...(await settingsSyncOf(tx)), synced: record.value }, SETTINGS_KEY);
+				}
+				await tx.done;
+			},
+			async restart(epoch) {
+				const tx = db.transaction(SYNC_STORES, 'readwrite') as Tx;
+				const account = await tx.objectStore('account').get(ACCOUNT_KEY);
+				if (account)
+					await tx.objectStore('account').put({ ...account, epoch, seq: 0 }, ACCOUNT_KEY);
+				const sync = tx.objectStore('sync');
+				const keys = new Set<RecordKey>([
+					...(await sync.getAllKeys()).map((key) => key as RecordKey),
+					...(await tx.objectStore('games').getAllKeys()).map((id) => gameKey(id as GameId)),
+					...(await tx.objectStore('puzzles').getAllKeys()).map((id) => puzzleKey(id as PuzzleId))
+				]);
+				if ((await tx.objectStore('settings').count(SETTINGS_KEY)) > 0) keys.add(SETTINGS_RECORD);
+				for (const key of keys) {
+					const state = await stateOf(tx, key);
+					await sync.put({
+						key,
+						rev: (state?.rev ?? null) === null ? null : 0,
+						change: Math.max(state?.change ?? 0, 1),
+						pushed: 0
+					});
+				}
+				const settingsSync = await settingsSyncOf(tx);
+				await tx.objectStore('settingsSync').put({ ...settingsSync, synced: null }, SETTINGS_KEY);
+				await tx.objectStore('setAside').clear();
+				await tx.done;
 			},
 			conflicts: {
 				list: () => db.getAll('conflicts'),

@@ -1,6 +1,8 @@
+import type { PuzzleId } from '#lib/puzzles/index.ts';
 import {
 	ASSIST_KEYS,
 	type AssistKey,
+	type GameId,
 	type RecordKey,
 	type RecordRef,
 	type Settings,
@@ -15,6 +17,16 @@ export function recordKey(ref: RecordRef): RecordKey {
 }
 
 export const SETTINGS_RECORD = recordKey({ kind: 'settings' });
+
+/** The record a key names. */
+export function refOf(key: RecordKey): RecordRef {
+	const colon = key.indexOf(':');
+	const kind = key.slice(0, colon);
+	const id = key.slice(colon + 1);
+	if (kind === 'game') return { kind, id: id as GameId };
+	if (kind === 'puzzle') return { kind, id: id as PuzzleId };
+	return { kind: 'settings' };
+}
 
 /** Reads a key that crossed a boundary, such as a message from another tab. */
 export function parseRecordKey(value: unknown): RecordKey | undefined {
