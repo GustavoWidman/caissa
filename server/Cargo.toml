@@ -13,6 +13,10 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "toki
 base64 = "0.22.1"
 clap = { version = "4.6.10", features = ["derive"] }
 futures-util = { version = "0.3.32", default-features = false, features = ["sink"] }
+getrandom = "0.4.3"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
 sha2 = "0.10.9"
 tokio = { version = "1.54.1", features = ["macros", "net", "rt", "signal", "sync", "time"] }
 tokio-util = { version = "0.7.18", features = ["rt"] }
@@ -22,3 +26,7 @@ tungstenite = { version = "0.29.0", default-features = false }
 [profile.release]
 lto = true
 codegen-units = 1
+
+[dev-dependencies]
+http-body-util = "0.1.5"
+tower = { version = "0.5.3", default-features = false, features = ["util"] }
