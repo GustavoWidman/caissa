@@ -21,6 +21,4 @@ section 13 asks that anyone who plays against it over a network be offered its s
 complete source of the site, this model included, is at
 [github.com/GustavoWidman/caissa](https://github.com/GustavoWidman/caissa).
 
-`ort-wasm-simd-threaded.mjs` and `ort-wasm-simd-threaded.wasm` are
-[ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT), copied from `node_modules`
-by `scripts/vendor.ts`.
+The app runs it with [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT).

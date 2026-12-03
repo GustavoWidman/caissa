@@ -21,8 +21,6 @@ export const MAIA_RANGE = [600, 2600] as const;
 
 /** The model file under the site root. */
 export const MAIA_MODEL = 'maia/maia3-5m.onnx';
-/** The directory under the site root that holds onnxruntime's WebAssembly files. */
-export const MAIA_RUNTIME = 'maia/';
 
 /** Runs the network on one encoded input and returns its move logits. */
 export type Infer = (
