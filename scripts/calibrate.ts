@@ -338,10 +338,9 @@ function reportOf(results: readonly Game[], minutes: number, reused = 0): string
 		'bun scripts/calibrate.ts --write',
 		'```',
 		'',
-		`Latest run: ${results.length} games, ${plies} moves, ${minutes.toFixed(0)} minutes on ${args.jobs} processes.` +
-			(reused
-				? ` ${reused} of the games come from the run before, whose bots it did not retune; it replayed the matches of the rest.`
-				: ''),
+		reused
+			? `Latest run: ${results.length} games, ${plies} moves, on ${args.jobs} processes. ${reused} of the games were kept from earlier runs, and the matches of every bot retuned since were played again.`
+			: `Latest run: ${results.length} games, ${plies} moves, ${minutes.toFixed(0)} minutes on ${args.jobs} processes.`,
 		'',
 		'## ratings',
 		'',
@@ -380,6 +379,9 @@ function reportOf(results: readonly Game[], minutes: number, reused = 0): string
 		'  Stockfish fits that scale to engine rating lists with its full network, and the lite',
 		'  network may sit off it. The Stockfish-against-Stockfish matches, with half as many',
 		'  games, show how even its steps are here.',
+		'- Bots listed from 600 to 2600 play with Maia 3, so their games give Maia the positions',
+		'  that came before. Those games run Maia under bun on the same WebAssembly build the',
+		'  browser runs.',
 		'- The estimates maximise the likelihood of all results with the Stockfish players fixed at',
 		'  their Elo, plus one virtual draw per bot against its listed rating.',
 		'- Bots below 1000 are tied to the scale only through their neighbours, so their estimates',
