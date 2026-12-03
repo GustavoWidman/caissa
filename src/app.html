@@ -6,7 +6,12 @@
 		<meta name="format-detection" content="telephone=no" />
 		<meta name="theme-color" content="#1e1d1b" />
 		<meta name="apple-mobile-web-app-capable" content="yes" />
-		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+		<!--
+			An opaque status bar: the page starts under it, and iOS tints it with the colour of the
+			fixed band at the page's top edge (see the layout). Over a translucent one iOS 27 blurs
+			the top of the page, whatever is fixed there.
+		-->
+		<meta name="apple-mobile-web-app-status-bar-style" content="default" />
 		<meta name="apple-mobile-web-app-title" content="caissa" />
 		<meta name="mobile-web-app-capable" content="yes" />
 		<link rel="manifest" href="/manifest.webmanifest" />
