@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::http::HeaderName;
+use axum::serve::ListenerExt;
 use clap::{Parser, Subcommand};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -101,6 +102,10 @@ async fn run(serve: Serve) -> std::io::Result<()> {
         "caissa relay listening on http://{}",
         listener.local_addr()?
     );
+    // A relayed frame is small and wanted at once: never hold it back to batch it with the next.
+    let listener = listener.tap_io(|tcp| {
+        let _ = tcp.set_nodelay(true);
+    });
     let serving = axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
