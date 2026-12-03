@@ -469,8 +469,13 @@
 		list-style: none;
 	}
 
-	.recent li + li {
-		border-top: 1px solid var(--border);
+	/* Rows part from the text on, past the face. */
+	.recent li + li::before {
+		content: '';
+		display: block;
+		height: 1px;
+		margin-left: calc(var(--space-4) + 36px + var(--space-3));
+		background: var(--border);
 	}
 
 	.empty {
