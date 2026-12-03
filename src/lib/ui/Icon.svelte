@@ -27,10 +27,10 @@
 		<path d={path.slice(1)} fill="currentColor" />
 	{:else}
 		<path
+			class="stroke"
 			d={path}
 			fill="none"
 			stroke="currentColor"
-			stroke-width="1.75"
 			stroke-linecap="round"
 			stroke-linejoin="round"
 		/>
@@ -41,5 +41,10 @@
 	.icon {
 		flex: none;
 		display: block;
+	}
+
+	/* Heavier where a control has to read at a glance, such as a game's controls. */
+	.stroke {
+		stroke-width: var(--icon-stroke, 1.75);
 	}
 </style>
