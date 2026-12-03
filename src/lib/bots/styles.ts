@@ -151,9 +151,11 @@ function ladderAt(rating: number): number[] {
 /**
  * Maia's settings by strength, one row per tuned rating: rating, temperature, engine guide. The
  * 5M model sampled as it is plays near its rating input up to about 1300 and ever further below
- * it above, so stronger bots sharpen it and lean on the engine more.
+ * it above, so stronger bots sharpen it and lean on the engine more. Below its lowest input,
+ * 600, a bot tuned weaker samples Maia above temperature 1 instead.
  */
 const MAIA_LADDER = [
+	[300, 1.5, 0],
 	[600, 1, 0],
 	[1300, 1, 0],
 	[1600, 0.5, 4],
@@ -425,7 +427,7 @@ const TUNING: Readonly<Record<string, Tuning>> = {
 		]
 	},
 	pip: { strength: 170 },
-	tobi: { strength: -240 },
+	tobi: { strength: -330 },
 	hana: { strength: 50 },
 	ravi: { strength: 290 },
 	elif: { strength: 310 },
@@ -437,9 +439,9 @@ const TUNING: Readonly<Record<string, Tuning>> = {
 	kasia: { strength: -230 },
 	bram: { strength: -140 },
 	diego: { strength: -70 },
-	saoirse: { strength: 100 },
-	bogdan: { strength: -110 },
-	yuki: { strength: -140 },
+	saoirse: { strength: 60 },
+	bogdan: { strength: -50 },
+	yuki: { strength: -40 },
 	tariq: { strength: -160 },
 	mei: { strength: -50 },
 	oksana: { strength: 60 },
@@ -447,8 +449,9 @@ const TUNING: Readonly<Record<string, Tuning>> = {
 	imani: { strength: 70 },
 	zara: { strength: -160 },
 	ingrid: { strength: -130 },
-	anouk: { strength: -90 },
-	esperanza: { strength: -100 }
+	anouk: { strength: -190 },
+	esperanza: { strength: -100 },
+	arjun: { strength: 80 }
 };
 
 const FULL: Style = {
