@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { MOVE_CLASSES } from '#lib/ui/classes.ts';
 
 /** In both fixtures White's Qg8+ sacrifices the queen into smothered mate: a brilliant move. */
 const REVIEW = 'tests/fixtures/brilliant-review.json';
@@ -47,14 +48,14 @@ interface Moment {
 
 /**
  * Records, frame by frame from now on, when a flourish shows and lands and when the move
- * list changes. Counts the frames where a flourish shows while pieces move, and those where
- * the board replays a jump. A flourish has landed once it turns inert on its way out or
- * leaves the page.
+ * list changes. Counts the frames where a flourish shows while pieces move, those where the
+ * board replays a jump, and those where the board's own brilliant badge shows before any
+ * flourish has. A flourish has landed once it turns inert on its way out or leaves the page.
  */
 async function watch(page: Page) {
-	await page.evaluate(() => {
+	await page.evaluate((brilliant) => {
 		const log: Moment[] = [];
-		const seen = { log, overlap: 0, replaying: 0 };
+		const seen = { log, overlap: 0, replaying: 0, early: 0 };
 		(window as unknown as { seen: typeof seen }).seen = seen;
 		const showing = () =>
 			[...document.querySelectorAll('.flourish:not([inert]) > *')].some(
@@ -64,6 +65,12 @@ async function watch(page: Page) {
 		const moves = () => document.querySelectorAll('.move-list button.move').length;
 		const replaying = () => document.querySelector('.board-frame.replaying') !== null;
 		const moving = () => replaying() || document.querySelector('cg-board piece.anim') !== null;
+		const brilliantBadge = () =>
+			[...document.querySelectorAll('.move-badge')].some(
+				(badge) =>
+					badge.querySelector(`circle[fill="${brilliant}"]`) !== null &&
+					getComputedStyle(badge).visibility === 'visible'
+			);
 		const note = (kind: Moment['kind']) => {
 			const badge = document.querySelector('.move-badge');
 			log.push({
@@ -75,6 +82,7 @@ async function watch(page: Page) {
 			});
 		};
 		let shown = showing();
+		let showed = false;
 		let playing = live();
 		let count = moves();
 		const frame = () => {
@@ -83,6 +91,8 @@ async function watch(page: Page) {
 			if (replaying()) seen.replaying++;
 			if (now && !shown) note('show');
 			shown = now;
+			showed ||= now;
+			if (!showed && brilliantBadge()) seen.early++;
 			if (playing && !live()) note('land');
 			playing = live();
 			if (moves() !== count) {
@@ -92,13 +102,17 @@ async function watch(page: Page) {
 			requestAnimationFrame(frame);
 		};
 		requestAnimationFrame(frame);
-	});
+	}, MOVE_CLASSES.brilliant.color);
 }
 
 const seen = (page: Page) =>
 	page.evaluate(
 		() =>
-			(window as unknown as { seen: { log: Moment[]; overlap: number; replaying: number } }).seen
+			(
+				window as unknown as {
+					seen: { log: Moment[]; overlap: number; replaying: number; early: number };
+				}
+			).seen
 	);
 
 /** Opens the review once its analysis is in, on the position before White's sacrifice. */
@@ -122,9 +136,10 @@ test.describe('the brilliant flourish in a review', () => {
 		await expect(page.locator('.flourish')).toHaveCount(1);
 		await expect(page.locator('.flourish')).toHaveCount(0);
 		await expect(page.locator('.move-badge')).toBeVisible();
-		const { log, overlap } = await seen(page);
+		const { log, overlap, early } = await seen(page);
 		expect(log.filter((m) => m.kind === 'show')).toHaveLength(1);
 		expect(overlap).toBe(0);
+		expect(early).toBe(0);
 		expect(log.find((m) => m.kind === 'land')?.badge).toBe(true);
 	});
 
@@ -142,9 +157,10 @@ test.describe('the brilliant flourish in a review', () => {
 		await jumpOntoSacrifice(page);
 		await expect(page.locator('.flourish')).toHaveCount(1);
 		await expect(page.locator('.flourish')).toHaveCount(0);
-		const { log, overlap, replaying } = await seen(page);
+		const { log, overlap, replaying, early } = await seen(page);
 		expect(replaying).toBeGreaterThan(0);
 		expect(overlap).toBe(0);
+		expect(early).toBe(0);
 		expect(log.filter((m) => m.kind === 'show')).toHaveLength(1);
 		expect(log.find((m) => m.kind === 'land')?.badge).toBe(true);
 	});
@@ -162,8 +178,9 @@ test.describe('the brilliant flourish in a review', () => {
 		await expect(page.locator('.board-frame')).not.toHaveClass(/replaying/);
 		await expect(page.locator('.flourish')).toHaveCount(1);
 		await expect(page.locator('.flourish')).toHaveCount(0);
-		const { log, overlap } = await seen(page);
+		const { log, overlap, early } = await seen(page);
 		expect(overlap).toBe(0);
+		expect(early).toBe(0);
 		expect(log.filter((m) => m.kind === 'show')).toHaveLength(1);
 		expect(log.find((m) => m.kind === 'land')?.badge).toBe(true);
 	});
@@ -216,13 +233,14 @@ test('a live game holds the bot’s reply until the flourish settles', async ({ 
 		else await page.mouse.click(x, y);
 	}
 	await expect(page.locator('.move-list button.move')).toHaveCount(2, { timeout: 20_000 });
-	const { log, overlap } = await seen(page);
+	const { log, overlap, early } = await seen(page);
 	const trace = JSON.stringify(log);
 	const start = log.find((m) => m.kind === 'show');
 	const land = log.find((m) => m.kind === 'land');
 	const reply = log.find((m) => m.kind === 'moves' && m.moves === 2);
 	expect(start?.moves, trace).toBe(1);
 	expect(overlap, trace).toBe(0);
+	expect(early, trace).toBe(0);
 	expect(land?.moves, trace).toBe(1);
 	expect(land?.badge, trace).toBe(true);
 	expect(reply!.at, trace).toBeGreaterThanOrEqual(land!.at);

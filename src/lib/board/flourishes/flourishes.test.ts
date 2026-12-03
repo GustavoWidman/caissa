@@ -64,8 +64,10 @@ describe('FlourishCue', () => {
 	it('waits for the pieces to come to rest, then starts once', () => {
 		const cue = new FlourishCue('white');
 		expect(cue.next(brilliant, true, false)).toEqual(stop);
+		expect(cue.waiting).toBe(true);
 		expect(cue.next(brilliant, true, false)).toBeNull();
 		expect(cue.next(brilliant, true, true)).toEqual(start);
+		expect(cue.waiting).toBe(false);
 		expect(cue.next(brilliant, true, true)).toBeNull();
 	});
 
