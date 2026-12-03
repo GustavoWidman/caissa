@@ -7,7 +7,7 @@ import { game } from '#lib/store/fixtures.ts';
 import type { GameId, Store } from '#lib/store/index.ts';
 import { recordKey } from '#lib/store/records.ts';
 import { SyncError } from './client.ts';
-import { link, sync } from './engine.ts';
+import { join, link, sync } from './engine.ts';
 import { FakeServer, type Fate } from './fake-server.ts';
 import { deriveKeys, nameOf, newSyncKey } from './keys.ts';
 import { SCHEMA } from './seal.ts';
@@ -17,8 +17,10 @@ const OPENING = ['e2e4', 'e7e5', 'g1f3', 'b8c6'] as Uci[];
 
 interface Device {
 	readonly store: Store;
-	/** Turns sync on with the account's key. */
+	/** Turns sync on with the account's key, creating the account when the server lacks it. */
 	link(key: string): Promise<void>;
+	/** Turns sync on with the key of an account the server holds. */
+	join(key: string): Promise<void>;
 	sync(): Promise<unknown>;
 	/** The same device running another build, which reads records up to `schema`. */
 	update(schema: number): Device;
@@ -45,6 +47,7 @@ function over(store: Store, server: FakeServer, schema: number): Device {
 	return {
 		store,
 		link: (key) => link(options, key),
+		join: (key) => join(options, key),
 		sync: () => sync(options),
 		update: (next) => over(store, server, next)
 	};
@@ -401,4 +404,50 @@ it('saves a game that does not merge with both versions, and syncs the rest', as
 	expect((await holdings(laptop.store)).games).toEqual([LINE('g1', ' f1c4'), LINE('g2')]);
 	const { id } = await deriveKeys(key);
 	expect(server.records(id).get(await serverName(key, 'g1'))?.rev).toBe(2);
+});
+
+describe('joining an account', () => {
+	it('takes the account’s records onto a device that holds its key', async () => {
+		const server = new FakeServer();
+		const key = newSyncKey();
+		const phone = await device(server);
+		await phone.link(key);
+		await phone.store.games.put(played1('g1'));
+		await phone.sync();
+
+		const laptop = await device(server);
+		await laptop.join(key);
+		await laptop.sync();
+		expect((await holdings(laptop.store)).games).toEqual([LINE('g1')]);
+	});
+
+	it('creates no account for a key the server does not know, and leaves the device off', async () => {
+		const server = new FakeServer();
+		const laptop = await device(server);
+		await expect(laptop.join(newSyncKey())).rejects.toMatchObject({ code: 'unauthorized' });
+		expect(await laptop.store.sync.account.get()).toBeUndefined();
+		expect(await laptop.sync()).toBe('off');
+	});
+});
+
+it('saves when it last synced and what the account takes, the records it just pushed included', async () => {
+	const server = new FakeServer();
+	const key = newSyncKey();
+	const phone = await device(server);
+	await phone.link(key);
+	await phone.store.games.put(played1('g1'));
+	await phone.store.games.put(played1('g2'));
+	const now = vi.spyOn(Date, 'now').mockReturnValue(5_000);
+	await phone.sync();
+	now.mockRestore();
+
+	const { id } = await deriveKeys(key);
+	const held = [...server.records(id).values()];
+	expect(held).toHaveLength(2);
+	const bytes = held.reduce((sum, row) => sum + Buffer.from(row.blob, 'base64url').length, 0);
+	expect((await phone.store.sync.account.get())?.synced).toEqual({
+		at: 5_000,
+		bytes,
+		maxBytes: 64 << 20
+	});
 });
