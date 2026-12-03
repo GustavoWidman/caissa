@@ -100,6 +100,31 @@ export function changedPaths(a: SyncedSettings, b: SyncedSettings): SettingsPath
 	return SETTINGS_PATHS.filter((path) => !same(readPath(a, path), readPath(b, path)));
 }
 
+/**
+ * The part of `patch` that changes `settings`, assist by assist. A screen that passes every
+ * assist it shows changes only the ones that differ, so the others keep whatever another
+ * device or tab gave them.
+ */
+export function settingsChange(
+	settings: Settings,
+	patch: Partial<Omit<Settings, 'updatedAt'>>
+): SettingsPatch {
+	const change: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(patch)) {
+		if (key === 'updatedAt' || value === undefined) continue;
+		if (key === 'assists') {
+			const assists = ASSIST_KEYS.filter(
+				(k) => (value as Settings['assists'])[k] !== settings.assists[k]
+			);
+			if (assists.length)
+				change.assists = Object.fromEntries(
+					assists.map((k) => [k, (value as Settings['assists'])[k]])
+				);
+		} else if (!same(settings[key as keyof Settings], value)) change[key] = value;
+	}
+	return change as SettingsPatch;
+}
+
 export function applySettings(settings: Settings, patch: SettingsPatch, at: number): Settings {
 	return {
 		...settings,
