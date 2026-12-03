@@ -11,42 +11,44 @@ export interface Showing {
 }
 
 export type Cue =
-	| { readonly kind: 'start'; readonly square: SquareName; readonly delayMs: number }
-	| { readonly kind: 'stop' };
+	{ readonly kind: 'start'; readonly square: SquareName } | { readonly kind: 'stop' };
 
 /**
  * Follows what the board shows and says when a flourish starts or stops. One starts when a
- * badge that has a flourish first shows on a move, after whatever is left of the moved
- * piece's slide. Showing the same badge again leaves things be; a different badge, none, or a
- * flip stops one in flight.
+ * badge that has a flourish first shows on a move, as soon as the pieces have come to rest.
+ * Showing the same badge again leaves things be; a different badge, none, or a flip stops one
+ * in flight or about to start.
  */
 export class FlourishCue {
 	#badge: string | null = null;
-	#fen: Fen;
 	#orientation: Color;
-	/** When the position last changed. The position the board first shows never slid. */
-	#movedAt = -Infinity;
+	/** Whether a flourish waits for the pieces to come to rest. */
+	#pending = false;
 
-	constructor(first: Pick<Showing, 'fen' | 'orientation'>) {
-		this.#fen = first.fen;
-		this.#orientation = first.orientation;
+	constructor(orientation: Color) {
+		this.#orientation = orientation;
 	}
 
 	/**
-	 * Takes what the board shows at `now`, whether its badge has a flourish that plays, and how
-	 * long a moved piece slides. Returns a cue, or null when nothing changes.
+	 * Takes what the board shows, whether its badge has a flourish that plays, and whether the
+	 * pieces have come to rest. Returns a cue, or null when nothing changes.
 	 */
-	next(showing: Showing, plays: boolean, slideMs: number, now: number): Cue | null {
+	next(showing: Showing, plays: boolean, settled: boolean): Cue | null {
 		const { fen, lastMove, moveClass, orientation } = showing;
-		if (fen !== this.#fen) this.#movedAt = now;
-		this.#fen = fen;
 		const flipped = orientation !== this.#orientation;
 		this.#orientation = orientation;
 		const badge = lastMove && moveClass ? `${fen} ${lastMove.join('')} ${moveClass}` : null;
-		if (badge === this.#badge) return flipped ? { kind: 'stop' } : null;
-		this.#badge = badge;
-		if (!lastMove || !plays) return { kind: 'stop' };
-		const delayMs = Math.max(0, this.#movedAt + slideMs - now);
-		return { kind: 'start', square: lastMove[1], delayMs };
+		if (badge !== this.#badge) {
+			this.#badge = badge;
+			this.#pending = lastMove !== null && plays;
+			if (!this.#pending || !settled) return { kind: 'stop' };
+		} else if (flipped) {
+			this.#pending = false;
+			return { kind: 'stop' };
+		} else if (!this.#pending || !settled) {
+			return null;
+		}
+		this.#pending = false;
+		return plays && lastMove ? { kind: 'start', square: lastMove[1] } : null;
 	}
 }

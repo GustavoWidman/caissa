@@ -14,23 +14,22 @@
 		/** The class of the badge on the last move, or null when it has none. */
 		moveClass: MoveClass | null;
 		orientation: Color;
-		/** How long the board slides a moved piece. */
-		animationMs: number;
+		/** Whether the pieces have come to rest on `fen`. A flourish starts no sooner. */
+		settled: boolean;
 	}
 
-	let { fen, lastMove, moveClass, orientation, animationMs }: Props = $props();
+	let { fen, lastMove, moveClass, orientation, settled }: Props = $props();
 
 	interface Playing {
 		readonly id: number;
 		readonly component: Component<FlourishProps>;
 		readonly square: SquareName;
-		readonly delayMs: number;
 	}
 
 	/** A flourish cut short, by the next move or a flip, fades out over this long. */
 	const CUT_MS = 150;
 
-	const cue = new FlourishCue(untrack(() => ({ fen, orientation })));
+	const cue = new FlourishCue(untrack(() => orientation));
 	let playing = $state.raw<Playing | null>(null);
 	let plays = 0;
 	/** Whether the flourish on its way out ran to the end, where the board's badge takes over. */
@@ -39,24 +38,23 @@
 	$effect(() => {
 		const flourish = flourishFor(moveClass, settings.current, prefersReducedMotion.current);
 		const showing = { fen, lastMove, moveClass, orientation };
-		const next = cue.next(showing, flourish !== null, animationMs, performance.now());
+		const next = cue.next(showing, flourish !== null, settled);
 		if (!next) return;
 		landed = false;
 		playing =
 			next.kind === 'start' && flourish
-				? { id: ++plays, component: flourish.component, square: next.square, delayMs: next.delayMs }
+				? { id: ++plays, component: flourish.component, square: next.square }
 				: null;
 	});
 </script>
 
 {#if playing}
-	{@const { id, component: Flourish, square, delayMs } = playing}
+	{@const { id, component: Flourish, square } = playing}
 	{#key id}
 		<div class="flourish" aria-hidden="true" out:fade|global={{ duration: landed ? 0 : CUT_MS }}>
 			<Flourish
 				{square}
 				{orientation}
-				{delayMs}
 				ondone={() => {
 					if (playing?.id !== id) return;
 					landed = true;

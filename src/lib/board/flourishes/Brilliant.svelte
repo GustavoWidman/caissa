@@ -18,7 +18,7 @@
 	import { MOVE_CLASSES, badgeOnBoard, badgeSvg } from '#lib/ui/classes.ts';
 	import type { FlourishProps } from './index.ts';
 
-	let { square, orientation, delayMs, ondone }: FlourishProps = $props();
+	let { square, orientation, ondone }: FlourishProps = $props();
 
 	/** The badge's width at its largest, in squares. */
 	const BIG = 2.1;
@@ -85,10 +85,9 @@
 		const animations = [
 			flash.animate([{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }], {
 				duration: FLASH_MS,
-				delay: delayMs,
 				easing: 'ease-out'
 			}),
-			badge.animate(badgeFrames(), { duration: DURATION_MS, delay: delayMs, fill: 'forwards' })
+			badge.animate(badgeFrames(), { duration: DURATION_MS, fill: 'forwards' })
 		];
 		// A cancelled flourish rejects here, and whatever cancelled it has already moved on.
 		Promise.all(animations.map((a) => a.finished)).then(ondone, () => {});

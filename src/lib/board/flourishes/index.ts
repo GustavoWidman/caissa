@@ -6,15 +6,14 @@ import { ANIMATION_MS } from '../motion.ts';
 import Brilliant, { DURATION_MS as BRILLIANT_MS } from './Brilliant.svelte';
 
 /**
- * What a flourish is given. It plays once over the whole board, ends on the move's badge,
- * and calls `ondone` when the board's own badge can show again.
+ * What a flourish is given. It starts once the pieces have come to rest, plays once over the
+ * whole board, ends on the move's badge, and calls `ondone` when the board's own badge can
+ * show again.
  */
 export interface FlourishProps {
 	/** The square the move landed on, which carries its badge. */
 	square: SquareName;
 	orientation: Color;
-	/** How long to wait before starting, so a piece still sliding into place lands first. */
-	delayMs: number;
 	ondone: () => void;
 }
 

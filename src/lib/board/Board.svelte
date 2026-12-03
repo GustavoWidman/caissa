@@ -379,6 +379,20 @@
 		}
 		if (turned) api.redrawAll();
 		shown = { fen, placement: target, coordinates, orientation, virtual: queue.length > 0 };
+		settleOn(fen);
+	}
+
+	/** The position whose pieces have come to rest on the board. A flourish waits for it. */
+	let settledFen = $state<Fen | null>(null);
+
+	/** Marks `target` settled once chessground has finished moving the pieces to it. */
+	function settleOn(target: Fen) {
+		const check = () => {
+			if (!api || shown.fen !== target) return;
+			if (api.state.animation.current) requestAnimationFrame(check);
+			else settledFen = target;
+		};
+		check();
 	}
 
 	$effect(sync);
@@ -467,7 +481,13 @@
 			/>
 		{/each}
 	</svg>
-	<Flourishes {fen} {lastMove} moveClass={lastMoveClass} {orientation} {animationMs} />
+	<Flourishes
+		{fen}
+		{lastMove}
+		moveClass={lastMoveClass}
+		{orientation}
+		settled={settledFen === fen}
+	/>
 	{#if drawMode}
 		<button class="draw-layer" aria-label="Draw on the board" onclick={drawTap}></button>
 	{/if}
