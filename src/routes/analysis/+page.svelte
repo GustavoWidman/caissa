@@ -29,7 +29,7 @@
 	import { loadOpeningBook, type OpeningBook } from '#lib/chess/openings.ts';
 	import { findMarks, type OverlayKind } from '#lib/chess/overlays.ts';
 	import { fromPgn, lineToPgn, pgnErrorMessage } from '#lib/chess/pgn.ts';
-	import { START_FEN, parseFenText } from '#lib/chess/position.ts';
+	import { START_FEN, isUci, parseFenText } from '#lib/chess/position.ts';
 	import type { Color, Evaluation, Fen, SquareName, Uci } from '#lib/chess/types.ts';
 	import { createEngine, type Engine } from '#lib/engine/index.ts';
 	import TypedMove from '#lib/keys/TypedMove.svelte';
@@ -144,7 +144,18 @@
 		const gameId = params.get('game');
 		if (fen) {
 			const parsed = parseFenText(fen);
-			if (parsed) setTree(treeFrom(parsed));
+			if (!parsed) return;
+			// `moves` plays a line from the position, comma-separated UCI, and selects its end.
+			const moves = (params.get('moves') ?? '').split(',').filter(isUci);
+			const tree = (() => {
+				try {
+					return treeFrom(parsed, moves);
+				} catch {
+					return treeFrom(parsed);
+				}
+			})();
+			setTree(tree, lineFrom(tree, ROOT).at(-1)!.id);
+			if (params.get('orientation') === 'black') orientation = 'black';
 			return;
 		}
 		if (!gameId) return;
