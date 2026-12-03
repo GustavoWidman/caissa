@@ -20,6 +20,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import ConnectionChip from '#lib/ui/ConnectionChip.svelte';
 	import NavBar from '#lib/ui/NavBar.svelte';
+	import OpeningName from '#lib/ui/OpeningName.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import Game from '../../play/[id]/Game.svelte';
 	import { getStore } from '../../store.ts';
@@ -164,6 +165,11 @@
 </script>
 
 <NavBar {title} parent={resolve('/')}>
+	{#snippet subtitle()}
+		{#if match?.session}
+			<OpeningName fens={match.session.fens.slice(0, match.session.ply + 1)} subtitle />
+		{/if}
+	{/snippet}
 	{#snippet actions()}
 		{#if match?.session}<ConnectionChip state={match.connection} />{/if}
 	{/snippet}

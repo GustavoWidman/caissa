@@ -557,6 +557,31 @@
 	{/if}
 {/snippet}
 
+<!-- On a phone the moves sit under the board, stepped through with the arrows at either end. -->
+{#snippet strip()}
+	{#if record.moves.length}
+		<button
+			type="button"
+			class="step"
+			aria-label="Previous move"
+			disabled={session.ply === 0}
+			onclick={() => session.view(session.ply - 1)}
+		>
+			<Icon name="prev" size={24} />
+		</button>
+		<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
+		<button
+			type="button"
+			class="step"
+			aria-label="Next move"
+			disabled={session.ply >= record.moves.length}
+			onclick={() => session.view(session.ply + 1)}
+		>
+			<Icon name="next" size={24} />
+		</button>
+	{/if}
+{/snippet}
+
 <div class="stage">
 	{#if desktop.current}
 		<div class="game desktop">
@@ -607,10 +632,6 @@
 		</div>
 	{:else}
 		<div class="game phone" class:with-eval={session.active.evalBar}>
-			<div class="strip">
-				<OpeningName fens={shownLine} />
-				<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
-			</div>
 			{#if talkAbove}
 				<div class="talk">
 					<div class="talk-stack">
@@ -624,6 +645,7 @@
 				{@render boardRow()}
 				{@render bar(orientation, 'bottom')}
 			</div>
+			<div class="strip">{@render strip()}</div>
 			{#if !talkAbove}
 				<div class="coach-area">{@render prompts()}{@render coach(false)}</div>
 			{/if}
@@ -954,7 +976,7 @@
 
 	.phone {
 		--eval-row: 0px;
-		--strip: 4.25rem;
+		--strip: 3rem;
 		--controls: 3.75rem;
 		--size: min(
 			100cqw,
@@ -971,17 +993,11 @@
 		--eval-row: calc(18px + var(--space-2));
 	}
 
-	.phone > .strip {
-		position: relative;
-		z-index: 1;
-		border-top: 0;
-	}
-
 	/*
 	 * The board spans the screen, and the height it leaves goes above it against a bot and below
 	 * it against a person. Above, the bot's words appear over its bar and Caissa speaks from the
-	 * right, her bubble standing on the bot's bar and growing over the move strip rather than
-	 * scrolling, so a note never moves the board. Below, a person's offers show.
+	 * right, her bubble standing on the bot's bar and growing upwards rather than scrolling, so a
+	 * note never moves the board. Below, a person's offers show.
 	 */
 	.talk {
 		position: relative;
@@ -1029,9 +1045,49 @@
 		padding: 0 var(--space-3) var(--space-2);
 	}
 
+	/* The moves under the board, empty until the first one and as tall either way. */
 	.strip {
-		border-block: 1px solid var(--border);
-		background: var(--surface);
+		display: flex;
+		align-items: center;
+		height: var(--strip);
+		padding-inline: var(--space-1);
+	}
+
+	.strip :global(.move-list) {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.step {
+		--icon-stroke: 2.25;
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 2.75rem;
+		height: 2.75rem;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-lg);
+		background: none;
+		color: var(--text-muted);
+		transition:
+			background-color var(--dur-fast),
+			opacity var(--dur) var(--ease);
+	}
+
+	.step:disabled {
+		opacity: 0.3;
+	}
+
+	@media (hover: hover) {
+		.step:hover:not(:disabled) {
+			background: var(--surface-2);
+			color: var(--text);
+		}
+	}
+
+	.step:active:not(:disabled) {
+		background: var(--surface-2);
 	}
 
 	.engine-chip {
