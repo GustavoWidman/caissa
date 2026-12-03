@@ -3,11 +3,12 @@ import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 import type { Uci } from '#lib/chess/types.ts';
 import { played, puzzleAt } from '#lib/puzzles/fixtures.ts';
+import { DEFAULT_ASSISTS } from '#lib/store/defaults.ts';
 import { game } from '#lib/store/fixtures.ts';
 import type { GameId, Store } from '#lib/store/index.ts';
 import { recordKey } from '#lib/store/records.ts';
 import { SyncError } from './client.ts';
-import { join, link, sync } from './engine.ts';
+import { join, keep, link, sync } from './engine.ts';
 import { FakeServer, type Fate } from './fake-server.ts';
 import { deriveKeys, nameOf, newSyncKey } from './keys.ts';
 import { SCHEMA } from './seal.ts';
@@ -404,6 +405,95 @@ it('saves a game that does not merge with both versions, and syncs the rest', as
 	expect((await holdings(laptop.store)).games).toEqual([LINE('g1', ' f1c4'), LINE('g2')]);
 	const { id } = await deriveKeys(key);
 	expect(server.records(id).get(await serverName(key, 'g1'))?.rev).toBe(2);
+});
+
+describe('keeping one version of a conflicting game', () => {
+	/** The phone resigned with two takebacks; the laptop played on with a hint and the eval bar. */
+	async function split() {
+		const devices = await pair();
+		const { phone, laptop } = devices;
+		await phone.store.games.put(played1('g1'));
+		await settle(phone, laptop);
+		const resigned = game({
+			id: 'g1',
+			moves: OPENING,
+			result: { winner: 'black', termination: 'resignation' },
+			takebacks: 2,
+			updatedAt: 2_000
+		});
+		const playedOn = game({
+			...played1('g1', [...OPENING, 'f1c4'] as Uci[], 3_000),
+			hints: 1,
+			assists: { ...DEFAULT_ASSISTS, evalBar: true }
+		});
+		await phone.store.games.put(resigned);
+		await laptop.store.games.put(playedOn);
+		await laptop.sync();
+		await phone.sync();
+		return { ...devices, resigned, playedOn };
+	}
+
+	const help = { takebacks: 2, hints: 1, assists: { ...DEFAULT_ASSISTS, evalBar: true } };
+
+	it.each([
+		['this device’s', 'local', ' resignation'],
+		['the other', 'remote', ' f1c4']
+	] as const)(
+		'keeps %s with the help of both, and every device ends with it',
+		async (_, side, end) => {
+			const { server, key, phone, laptop, resigned, playedOn } = await split();
+			const kept = side === 'local' ? resigned : playedOn;
+
+			expect(await keep(phone.store, 'g1' as GameId, side)).toBe(true);
+			expect(await phone.store.games.get('g1' as GameId)).toEqual({
+				...kept,
+				...help,
+				updatedAt: 3_000
+			});
+			expect(await phone.store.sync.conflicts.list()).toEqual([]);
+			// Pending on the account's version the conflict saved, so the push goes over it.
+			expect(await phone.store.sync.pending()).toEqual([
+				expect.objectContaining({ key: recordKey({ kind: 'game', id: 'g1' as GameId }), rev: 2 })
+			]);
+
+			await settle(phone, laptop);
+			for (const store of [phone.store, laptop.store]) {
+				expect((await holdings(store)).games).toEqual([LINE('g1', end)]);
+				expect(await store.games.get('g1' as GameId)).toMatchObject(help);
+				expect(await store.sync.conflicts.list()).toEqual([]);
+				expect(await pending(store)).toEqual([]);
+			}
+			const { id } = await deriveKeys(key);
+			expect(server.records(id).get(await serverName(key, 'g1'))?.rev).toBe(3);
+		}
+	);
+
+	it('keeps this device’s game as it went on after the conflict', async () => {
+		const { phone, laptop, resigned } = await split();
+		const later = {
+			...resigned,
+			moves: [...OPENING, 'd2d4'] as Uci[],
+			result: null,
+			updatedAt: 4_000
+		};
+		await phone.store.games.put(later);
+		expect((await phone.store.sync.conflicts.list())[0]?.local).toEqual(later);
+
+		await keep(phone.store, 'g1' as GameId, 'local');
+		await settle(phone, laptop);
+		expect((await holdings(laptop.store)).games).toEqual([LINE('g1', ' d2d4')]);
+	});
+
+	it('does nothing to a game with no conflict', async () => {
+		const { phone, laptop } = await split();
+		await keep(phone.store, 'g1' as GameId, 'remote');
+		await settle(phone, laptop);
+		const before = await phone.store.games.get('g1' as GameId);
+
+		expect(await keep(phone.store, 'g1' as GameId, 'local')).toBe(false);
+		expect(await phone.store.games.get('g1' as GameId)).toEqual(before);
+		expect(await pending(phone.store)).toEqual([]);
+	});
 });
 
 describe('joining an account', () => {

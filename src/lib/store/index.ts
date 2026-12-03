@@ -227,6 +227,9 @@ export interface GameConflict {
 	readonly rev: number;
 }
 
+/** One version of a conflicting game: this device's, or the one the account holds. */
+export type ConflictSide = 'local' | 'remote';
+
 /** A record as it travels between devices. */
 export type SyncRecord =
 	| { readonly kind: 'game'; readonly value: StoredGame }
@@ -381,9 +384,19 @@ export interface Store {
 		restart(epoch: string): Promise<void>;
 		settings(): Promise<SettingsSync>;
 		readonly conflicts: {
+			/**
+			 * Each with `local` as this device holds the game now, which can be past the moves the
+			 * conflict found.
+			 */
 			list(): Promise<GameConflict[]>;
 			put(conflict: GameConflict): Promise<void>;
 			remove(id: GameId): Promise<void>;
+			/**
+			 * Writes the version `keep` makes of a conflicting game, as `list` gives the conflict,
+			 * clears the conflict, and leaves the game pending on the conflict's `rev`, in one
+			 * transaction. Resolves to false, writing nothing, when the game has no conflict.
+			 */
+			resolve(id: GameId, keep: (conflict: GameConflict) => GameRecord): Promise<boolean>;
 		};
 		readonly setAside: {
 			list(): Promise<SetAside[]>;

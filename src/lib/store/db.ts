@@ -174,6 +174,10 @@ async function stamp(settingsSync: Writable<'settingsSync'>, paths: SettingsPath
 const firstSettings = (): Settings => ({ ...DEFAULT_SETTINGS, face: randomOwnFace() });
 
 const gameKey = (id: GameId) => recordKey({ kind: 'game', id });
+
+/** A conflict with this device's version as it is now, should the game have gone on since. */
+const withGame = (conflict: GameConflict, game: StoredGame | undefined): GameConflict =>
+	game && !game.deleted ? { ...conflict, local: game } : conflict;
 const puzzleKey = (id: PuzzleId) => recordKey({ kind: 'puzzle', id });
 
 /** Every store a sync touches, for its transactions. */
@@ -583,12 +587,37 @@ function storeOver(first: Db): Store {
 				await tx.done;
 			},
 			conflicts: {
-				list: () => db.getAll('conflicts'),
+				async list() {
+					const tx = db.transaction(['conflicts', 'games']);
+					const conflicts = await tx.objectStore('conflicts').getAll();
+					return Promise.all(
+						conflicts.map(async (c) => withGame(c, await tx.objectStore('games').get(c.id)))
+					);
+				},
 				async put(conflict) {
 					await db.put('conflicts', conflict);
 				},
 				async remove(id) {
 					await db.delete('conflicts', id);
+				},
+				async resolve(id, keep) {
+					const tx = db.transaction(SYNC_STORES, 'readwrite') as Tx;
+					const conflict = await tx.objectStore('conflicts').get(id);
+					if (!conflict) return false;
+					const game = keep(withGame(conflict, await tx.objectStore('games').get(id)));
+					const key = gameKey(id);
+					const state = await stateOf(tx, key);
+					await tx.objectStore('games').put(game);
+					await tx.objectStore('conflicts').delete(id);
+					await tx.objectStore('sync').put({
+						key,
+						rev: conflict.rev,
+						change: (state?.change ?? 0) + 1,
+						pushed: state?.pushed ?? 0
+					});
+					await tx.done;
+					announce([key]);
+					return true;
 				}
 			},
 			setAside: {
