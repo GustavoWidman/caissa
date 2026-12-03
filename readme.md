@@ -38,7 +38,10 @@ a game starts with the aids you pick, and you can switch any of them during the 
 
 - **eval bar** streams the engine's score for the position on screen.
 - **move badges** label every move, from brilliant to blunder, with the move's squares tinted
-  in the badge colour.
+  in the badge colour. a brilliant move gets a flourish once the pieces stop: the board flashes
+  teal and the badge flies in from the middle. a bot waits for it before replying, on its own
+  clock. "celebrate brilliant moves" in settings turns it off, and it stays off with animation
+  off or reduced motion.
 - **undefended pieces** get a small amber badge in their corner, and a red one when something
   is also attacking them.
 - **pinned pieces** get a blue pin badge.
