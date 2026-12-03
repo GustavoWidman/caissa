@@ -87,6 +87,10 @@ reads QR codes itself:
 - **Paste a link or key.** For a device with no camera, such as most desktops.
 - **Use a passkey.** As above.
 
+A link opened in the app asks before it links the device, since anyone can send one. A key of
+another account than the device's own asks before the device switches, because the device's
+games, puzzles and settings then join that account too.
+
 ## What syncs
 
 Each record is one unit on the server, so two devices contend only when they change the same
