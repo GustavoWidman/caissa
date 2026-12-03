@@ -5,3 +5,5 @@ bun.lock
 /src/lib/chess/openings.json
 /build
 /.svelte-kit
+/static/lichess-puzzles/*.json
+/src/lib/puzzles/catalog.json
