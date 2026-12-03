@@ -61,8 +61,9 @@ device.
 
 1. **Add a passkey.** The app creates a discoverable credential for the host with the `prf`
    extension. It then runs one assertion that evaluates PRF on the fixed salt
-   `SHA-256("caissa sync passkey")`. The 32-byte output gives a wrapping key through HKDF. The
-   app stores `AES-GCM(wrapping key, sync key)` on the server under `SHA-256(credential id)`.
+   `SHA-256("caissa sync passkey")`. The 32-byte output gives a wrapping key through
+   HKDF-SHA-256 with the info `caissa sync passkey`. The app stores
+   `nonce ‖ AES-GCM(wrapping key, sync key)` on the server under `SHA-256(credential id)`.
 2. **Sign in with a passkey.** The app runs an assertion with no allowed credentials, so the
    player picks the passkey. It reads the credential id and the PRF output from the result,
    fetches the wrapped key by the credential id's hash, and unwraps it.

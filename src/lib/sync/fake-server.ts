@@ -1,7 +1,7 @@
 /**
  * The server's `/sync/v1` routes in memory, as docs/sync.md lays them out under "Protocol", for
  * tests of the sync engine. It answers through `fetch`, so the engine and its client run as
- * they do against `caissa serve`. Passkeys are left out: the engine never touches them.
+ * they do against `caissa serve`.
  *
  * Tests can cut a call short (`intercept`), take and restore a backup, lose every account, or
  * serve a record the server should not.
@@ -62,6 +62,8 @@ function copy(accounts: ReadonlyMap<string, Account>): Map<string, Account> {
 
 export class FakeServer {
 	#accounts = new Map<string, Account>();
+	/** Each wrapped key by its passkey's hash, with the account that stored it. */
+	#passkeys = new Map<string, { readonly account: Account; readonly wrapped: string }>();
 	#calls = 0;
 	readonly #pageRecords: number;
 	/** Decides each call's fate before the server sees it. */
@@ -107,6 +109,7 @@ export class FakeServer {
 	/** Forgets every account, as a server that lost its database. */
 	lose() {
 		this.#accounts.clear();
+		this.#passkeys.clear();
 	}
 
 	/** Serves `row`'s `rev` and blob as the record's current version again, under a new `seq`. */
@@ -119,13 +122,34 @@ export class FakeServer {
 		const route = `${method} ${url.pathname}`;
 		if (route === 'GET /sync/v1') return json(200, { signup: 'open' });
 		if (route === 'POST /sync/v1/accounts') return this.#create(body);
+		const passkey = url.pathname.match(/^\/sync\/v1\/passkeys\/([^/]+)$/)?.[1];
+		if (passkey && method === 'GET') {
+			const stored = this.#passkeys.get(passkey);
+			return stored ? json(200, { wrapped: stored.wrapped }) : json(404, { error: 'not_found' });
+		}
 		const account = this.#authorized(authorization);
 		if (!account) return json(401, { error: 'unauthorized' }, { 'www-authenticate': 'Bearer' });
 		if (route === 'GET /sync/v1/changes') return this.#changes(account, url.searchParams);
 		if (route === 'POST /sync/v1/push') return this.#push(account, body);
 		if (route === 'DELETE /sync/v1/account') {
 			for (const [id, a] of this.#accounts) if (a === account) this.#accounts.delete(id);
+			for (const [hash, p] of this.#passkeys)
+				if (p.account === account) this.#passkeys.delete(hash);
 			return new Response(null, { status: 204 });
+		}
+		if (passkey && sized(passkey, 32)) {
+			const stored = this.#passkeys.get(passkey);
+			if (stored && stored.account !== account) return json(409, { error: 'passkey_taken' });
+			if (method === 'PUT') {
+				const wrapped = parse(body)?.wrapped;
+				if (!sized(wrapped)) return json(400, { error: 'bad_request' });
+				this.#passkeys.set(passkey, { account, wrapped });
+				return new Response(null, { status: 204 });
+			}
+			if (method === 'DELETE' && stored) {
+				this.#passkeys.delete(passkey);
+				return new Response(null, { status: 204 });
+			}
 		}
 		return json(404, { error: 'not_found' });
 	}
