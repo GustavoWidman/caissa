@@ -45,7 +45,7 @@ export class ReviewSession {
 			store?.analyses.get(id),
 			loadOpeningBook()
 		]);
-		if (!store || !game || game.deleted) {
+		if (!store || !game) {
 			this.phase = { kind: 'missing' };
 			return;
 		}

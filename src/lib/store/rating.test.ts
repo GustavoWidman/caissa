@@ -39,14 +39,13 @@ describe('playerRating', () => {
 		expect(playerRating([game]).rating).toBeGreaterThan(START_RATING);
 	});
 
-	it('leaves out assisted, unfinished, aborted and deleted games', () => {
+	it('leaves out assisted, unfinished and aborted games', () => {
 		const counted = botGame('a', 1, 1200, 'white');
 		const skipped = [
 			botGame('t', 2, 2500, 'white', { takebacks: 1 }),
 			botGame('h', 3, 2500, 'white', { hints: 2 }),
 			botGame('u', 4, 2500, 'white', { result: null }),
-			botGame('x', 5, 2500, 'white', { result: { winner: null, termination: 'aborted' } }),
-			botGame('d', 6, 2500, 'white', { deleted: true })
+			botGame('x', 5, 2500, 'white', { result: { winner: null, termination: 'aborted' } })
 		];
 		expect(playerRating([counted, ...skipped])).toEqual(playerRating([counted]));
 	});

@@ -40,7 +40,7 @@ describe('games', () => {
 		expect(await store.games.get('mid' as GameId)).toEqual(game({ id: 'mid', createdAt: 2 }));
 	});
 
-	it('hides a removed game but keeps its tombstone in the export', async () => {
+	it('hides a removed game but keeps its id and time in the export', async () => {
 		const { store } = await device();
 		await store.games.put(game({ id: 'a', updatedAt: 5 }));
 		await store.games.put(game({ id: 'b' }));
@@ -49,7 +49,7 @@ describe('games', () => {
 		expect(await store.games.get('a' as GameId)).toBeUndefined();
 		expect((await store.games.list()).map((g) => g.id)).toEqual(['b']);
 		const exported = (await snapshot(store)).games.find((g: { id: string }) => g.id === 'a');
-		expect(exported.deleted).toBe(true);
+		expect(exported).toEqual({ id: 'a', deleted: true, updatedAt: expect.any(Number) });
 		expect(exported.updatedAt).toBeGreaterThan(5);
 	});
 
@@ -93,7 +93,7 @@ describe('export and import', () => {
 		await a.store.games.put(game({ id: 'kept', createdAt: 2 }));
 		await a.store.games.put(game({ id: 'gone', createdAt: 1 }));
 		await a.store.games.remove('gone' as GameId);
-		await a.store.settings.put({ ...DEFAULT_SETTINGS, playerName: 'Ana', updatedAt: 10 });
+		await a.store.settings.put({ playerName: 'Ana' });
 		const file = await a.store.exportAll();
 
 		const b = await device();
@@ -116,10 +116,10 @@ describe('export and import', () => {
 	it('never lets an older copy overwrite a newer record', async () => {
 		const { store } = await device();
 		await store.games.put(game({ id: 'a', updatedAt: 1, moves: [] }));
-		await store.settings.put({ ...DEFAULT_SETTINGS, playerName: 'Old', updatedAt: 1 });
+		await store.settings.put({ playerName: 'Old' });
 		const stale = await store.exportAll();
 		await store.games.put(game({ id: 'a', updatedAt: 2 }));
-		await store.settings.put({ ...DEFAULT_SETTINGS, playerName: 'New', updatedAt: 2 });
+		await store.settings.put({ playerName: 'New' });
 		await store.games.remove('a' as GameId);
 
 		await store.importAll(stale);
@@ -142,6 +142,20 @@ describe('export and import', () => {
 
 		await expect(store.importAll(file)).rejects.toBeInstanceOf(ImportError);
 		expect(await snapshot(store)).toEqual(before);
+	});
+
+	it('reads a file of version 1, which kept each deleted game and puzzle whole', () => {
+		const file = {
+			format: 'caissa',
+			version: 1,
+			exportedAt: 9,
+			games: [{ ...game({ id: 'gone', updatedAt: 7 }), deleted: true }],
+			settings: DEFAULT_SETTINGS,
+			puzzles: [{ ...played(puzzleAt('q', 1500), false, 4), deleted: true }]
+		};
+		const { games, puzzles } = parseExport(JSON.stringify(file));
+		expect(games).toEqual([{ id: 'gone', deleted: true, updatedAt: 7 }]);
+		expect(puzzles).toEqual([{ id: 'q', deleted: true, updatedAt: 4 }]);
 	});
 
 	it('rejects the whole file when one record is malformed', async () => {
@@ -318,6 +332,174 @@ describe('settings', () => {
 	});
 });
 
+describe('change tracking', () => {
+	const pendingKeys = async (store: Store) =>
+		(await store.sync.pending()).map((state) => state.key).sort();
+	const puzzle = (id: string, at: number) => played(puzzleAt(id, 1500), true, at);
+
+	it('leaves each written game, puzzle and settings change pending', async () => {
+		const { store } = await device();
+		expect(await store.sync.pending()).toEqual([]);
+		await store.games.put(game({ id: 'a' }));
+		await store.puzzles.put(puzzle('p', 1));
+		await store.settings.put({ board: 'blue' });
+		expect(await store.sync.pending()).toEqual([
+			{ key: 'game:a', rev: null, change: 1, pushed: 0 },
+			{ key: 'puzzle:p', rev: null, change: 1, pushed: 0 },
+			{ key: 'settings:settings', rev: null, change: 1, pushed: 0 }
+		]);
+	});
+
+	it('counts every write, removals included', async () => {
+		const { store } = await device();
+		await store.games.put(game({ id: 'a', result: null }));
+		await store.games.put(game({ id: 'a' }));
+		await store.games.remove('a' as GameId);
+		await store.games.remove('a' as GameId);
+		await store.puzzles.put(puzzle('p', 1));
+		await store.puzzles.remove('p' as PuzzleId);
+		expect(await store.sync.pending()).toEqual([
+			{ key: 'game:a', rev: null, change: 3, pushed: 0 },
+			{ key: 'puzzle:p', rev: null, change: 2, pushed: 0 }
+		]);
+	});
+
+	it('leaves nothing pending for a removal of a record it never held', async () => {
+		const { store } = await device();
+		await store.games.remove('nothing' as GameId);
+		await store.games.put(game({ id: 'empty', moves: [], result: null }));
+		await store.puzzles.remove('nothing' as PuzzleId);
+		expect(await store.sync.pending()).toEqual([]);
+	});
+
+	it('leaves each imported record pending', async () => {
+		const a = await device();
+		await a.store.games.put(game({ id: 'kept' }));
+		await a.store.games.put(game({ id: 'gone' }));
+		await a.store.games.remove('gone' as GameId);
+		await a.store.puzzles.put(puzzle('p', 1));
+		await a.store.settings.put({ playerName: 'Ana' });
+		const b = await device();
+		await b.store.importAll(await a.store.exportAll());
+		expect(await pendingKeys(b.store)).toEqual([
+			'game:gone',
+			'game:kept',
+			'puzzle:p',
+			'settings:settings'
+		]);
+	});
+
+	it('keeps the sound and the draw key on the device', async () => {
+		const { store } = await device();
+		await store.settings.put({ sound: { enabled: false, volume: 0.1 }, drawKey: 'shift' });
+		expect(await store.sync.pending()).toEqual([]);
+		expect(await store.sync.settings()).toEqual({ synced: null, times: {} });
+		expect(await store.settings.get()).toMatchObject({ drawKey: 'shift' });
+	});
+
+	it('records when each synced field changed, an assist at a time', async () => {
+		const { store } = await device();
+		vi.spyOn(Date, 'now').mockReturnValue(1_000);
+		await store.settings.put({ board: 'blue', assists: { evalBar: true } });
+		vi.mocked(Date.now).mockReturnValue(2_000);
+		await store.settings.put({ board: 'blue', assists: { hints: false } });
+		vi.restoreAllMocks();
+		expect((await store.sync.settings()).times).toEqual({
+			board: 1_000,
+			'assists.evalBar': 1_000,
+			'assists.hints': 2_000
+		});
+	});
+
+	it('keeps conflicts and records set aside across launches', async () => {
+		const { store } = await device();
+		const local = game({ id: 'g', result: null });
+		const remote = game({ id: 'g', moves: ['d2d4'] as Uci[] });
+		await store.sync.conflicts.put({ id: 'g' as GameId, local, remote, rev: 4 });
+		await store.sync.setAside.put({ name: 'n1', rev: 2, blob: new Uint8Array([1, 2, 3]) });
+
+		const later = (await launch()).store;
+		expect(await later.sync.conflicts.list()).toEqual([{ id: 'g', local, remote, rev: 4 }]);
+		expect(await later.sync.setAside.list()).toEqual([
+			{ name: 'n1', rev: 2, blob: new Uint8Array([1, 2, 3]) }
+		]);
+		await later.sync.conflicts.remove('g' as GameId);
+		await later.sync.setAside.remove('n1');
+		expect(await later.sync.conflicts.list()).toEqual([]);
+		expect(await later.sync.setAside.list()).toEqual([]);
+	});
+
+	it('announces each write in this tab and to the others', async () => {
+		const a = await device();
+		const b = await launch();
+		const here: string[][] = [];
+		const there: string[][] = [];
+		a.store.watch((keys) => here.push([...keys]));
+		const stop = b.store.watch((keys) => there.push([...keys]));
+
+		await a.store.games.put(game({ id: 'g' }));
+		await a.store.puzzles.remove('nothing' as PuzzleId);
+		expect(here).toEqual([['game:g']]);
+		await vi.waitFor(() => expect(there).toEqual([['game:g']]));
+
+		stop();
+		await a.store.settings.put({ board: 'blue' });
+		expect(here).toEqual([['game:g'], ['settings:settings']]);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(there).toEqual([['game:g']]);
+	});
+});
+
+describe('a database of version 4', () => {
+	async function version4() {
+		globalThis.indexedDB = new IDBFactory();
+		const db = await openDB('caissa', 4, {
+			upgrade(db) {
+				db.createObjectStore('games', { keyPath: 'id' }).createIndex('createdAt', 'createdAt');
+				db.createObjectStore('settings');
+				db.createObjectStore('analyses', { keyPath: 'gameId' });
+				db.createObjectStore('rooms', { keyPath: 'room' });
+				db.createObjectStore('puzzles', { keyPath: 'puzzle.id' }).createIndex(
+					'createdAt',
+					'createdAt'
+				);
+			}
+		});
+		await db.put('games', game({ id: 'kept' }));
+		await db.put('games', { ...game({ id: 'gone', updatedAt: 7 }), deleted: true });
+		await db.put('puzzles', played(puzzleAt('p', 1500), true, 3));
+		await db.put('puzzles', { ...played(puzzleAt('q', 1500), false, 4), deleted: true });
+		await db.put('settings', { ...DEFAULT_SETTINGS, playerName: 'Ana', updatedAt: 4 }, 'settings');
+		db.close();
+		return launch();
+	}
+
+	it('keeps every game, puzzle and setting, and each deletion as its id and time', async () => {
+		const { store } = await version4();
+		expect(await store.games.list()).toEqual([game({ id: 'kept' })]);
+		expect(await store.puzzles.list()).toEqual([played(puzzleAt('p', 1500), true, 3)]);
+		expect((await store.settings.get()).playerName).toBe('Ana');
+		const { games, puzzles } = await snapshot(store);
+		expect(games).toContainEqual({ id: 'gone', deleted: true, updatedAt: 7 });
+		expect(puzzles).toContainEqual({ id: 'q', deleted: true, updatedAt: 4 });
+		const db = await openDB('caissa');
+		expect(db.version).toBe(5);
+		db.close();
+	});
+
+	it('takes new writes, and counts none of the records it kept as changed', async () => {
+		const { store } = await version4();
+		expect(await store.sync.pending()).toEqual([]);
+		await store.puzzles.remove('p' as PuzzleId);
+		await store.puzzles.put(played(puzzleAt('r', 1500), true, 5));
+		expect((await store.puzzles.list()).map((r) => r.puzzle.id)).toEqual(['r']);
+		expect((await store.sync.pending()).map((state) => state.key)).toEqual([
+			'puzzle:p',
+			'puzzle:r'
+		]);
+	});
+});
+
 describe('friend games', () => {
 	const friendly = game({
 		id: 'friend',
@@ -448,7 +630,7 @@ describe('puzzles', () => {
 		await store.puzzles.put(record('a', 1));
 		expect(await store.puzzles.get('a' as PuzzleId)).toEqual(record('a', 1));
 		const db = await openDB('caissa');
-		expect(db.version).toBe(4);
+		expect(db.version).toBe(5);
 		expect([...db.objectStoreNames]).toContain('puzzles');
 		db.close();
 	});
@@ -470,7 +652,7 @@ describe('puzzles', () => {
 		expect(await store.puzzles.get('a' as PuzzleId)).toBeUndefined();
 		expect(await store.puzzles.list()).toEqual([]);
 		const [tombstone] = (await snapshot(store)).puzzles;
-		expect(tombstone).toMatchObject({ deleted: true, puzzle: { id: 'a' } });
+		expect(tombstone).toEqual({ id: 'a', deleted: true, updatedAt: expect.any(Number) });
 		expect(tombstone.updatedAt).toBeGreaterThan(1);
 	});
 

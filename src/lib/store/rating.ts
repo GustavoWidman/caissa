@@ -22,7 +22,7 @@ export { START_DEVIATION, START_RATING } from './glicko.ts';
 
 function rated(game: GameRecord): { botRating: number; score: number } | undefined {
 	const { white, black, result } = game;
-	if (game.deleted || !result || result.termination === 'aborted') return undefined;
+	if (!result || result.termination === 'aborted') return undefined;
 	if (ASSIST_KEYS.some((key) => game.assists[key])) return undefined;
 	if (game.takebacks > 0 || game.hints > 0) return undefined;
 	const me = white.kind === 'human' ? 'white' : 'black';

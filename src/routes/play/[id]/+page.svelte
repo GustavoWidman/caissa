@@ -28,7 +28,7 @@
 			const game =
 				(await store?.games.get(id as GameId).catch(() => undefined)) ?? launchedGame(id);
 			if (gone) return;
-			if (!game || game.deleted) {
+			if (!game) {
 				missing = true;
 				return;
 			}
