@@ -241,6 +241,15 @@ export interface SyncAccount {
 	readonly epoch: string | null;
 	/** The account's `seq` this device has read up to. */
 	readonly seq: number;
+	/** The last sync this device finished with the account, absent before the first. */
+	readonly synced?: LastSync;
+}
+
+export interface LastSync {
+	readonly at: number;
+	/** What the account's records took on the server then, and the most they may take. */
+	readonly bytes: number;
+	readonly maxBytes: number;
 }
 
 /** The account's version of a record, opened. */

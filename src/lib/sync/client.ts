@@ -63,14 +63,18 @@ export interface Stored {
 	readonly blob: Uint8Array<ArrayBuffer>;
 }
 
-export interface ChangesPage {
+/** What the account's records take on the server, against its cap. */
+export interface Usage {
+	readonly bytes: number;
+	readonly maxBytes: number;
+}
+
+export interface ChangesPage extends Usage {
 	readonly epoch: string;
 	/** The account's latest `seq`. */
 	readonly seq: number;
 	/** The `seq` to save once this page is applied, and to ask from next. */
 	readonly next: number;
-	readonly bytes: number;
-	readonly maxBytes: number;
 	readonly records: readonly Stored[];
 }
 
@@ -105,6 +109,11 @@ export interface SyncClient {
 	/** Creates the account, or finds it already there with the same auth token. */
 	createAccount(invite?: string): Promise<{ readonly epoch: string; readonly created: boolean }>;
 	changes(since: number): Promise<ChangesPage>;
+	/**
+	 * The account's epoch, latest `seq` and storage, read from a page of changes past its last
+	 * record, so with none in it. Throws `unauthorized` when the key names no account.
+	 */
+	account(): Promise<Usage & { readonly epoch: string; readonly seq: number }>;
 	push(writes: readonly Write[]): Promise<Pushed>;
 	deleteAccount(): Promise<void>;
 	putPasskey(hash: string, wrapped: Uint8Array): Promise<void>;
@@ -150,6 +159,18 @@ export function syncClient(options: {
 		}
 	};
 
+	async function changes(since: number): Promise<ChangesPage> {
+		const body = await json(await call('GET', `/changes?since=${since}`));
+		return {
+			epoch: epoch(body.epoch),
+			seq: count(body.seq),
+			next: count(body.next),
+			bytes: count(body.bytes),
+			maxBytes: count(body.maxBytes),
+			records: array(body.records).map((r) => stored(object(r)))
+		};
+	}
+
 	return {
 		async mode() {
 			try {
@@ -171,16 +192,11 @@ export function syncClient(options: {
 			return { epoch: epoch((await json(response)).epoch), created: response.status === 201 };
 		},
 
-		async changes(since) {
-			const body = await json(await call('GET', `/changes?since=${since}`));
-			return {
-				epoch: epoch(body.epoch),
-				seq: count(body.seq),
-				next: count(body.next),
-				bytes: count(body.bytes),
-				maxBytes: count(body.maxBytes),
-				records: array(body.records).map((r) => stored(object(r)))
-			};
+		changes,
+
+		async account() {
+			const { epoch, seq, bytes, maxBytes } = await changes(Number.MAX_SAFE_INTEGER);
+			return { epoch, seq, bytes, maxBytes };
 		},
 
 		async push(writes) {

@@ -17,7 +17,14 @@ import type {
 	Store,
 	SyncAccount
 } from '#lib/store/index.ts';
-import { syncClient, type Fetch, type Stored, type SyncClient, type Write } from './client.ts';
+import {
+	syncClient,
+	type Fetch,
+	type Stored,
+	type SyncClient,
+	type Usage,
+	type Write
+} from './client.ts';
 import { deriveKeys, nameOf, type RecordName, type SyncKeys } from './keys.ts';
 import { reconcile } from './reconcile.ts';
 import { SCHEMA, open, seal } from './seal.ts';
@@ -47,6 +54,8 @@ interface Run {
 	readonly keys: SyncKeys;
 	readonly client: SyncClient;
 	readonly schema: number;
+	/** What the account's records take, as the last page read said; null once a push changed it. */
+	usage: Usage | null;
 }
 
 /**
@@ -56,8 +65,21 @@ interface Run {
 export async function link(options: EngineOptions, key: string, invite?: string): Promise<void> {
 	const keys = await deriveKeys(key);
 	await clientOf(options, keys).createAccount(invite);
-	const account = await options.store.sync.account.get();
-	if (account?.key !== key) await options.store.sync.account.put({ key, epoch: null, seq: 0 });
+	await use(options.store, key);
+}
+
+/**
+ * Turns sync on for this device with the key of an account the server holds, as another device
+ * shows it. Throws `unauthorized` when the server holds no account under the key.
+ */
+export async function join(options: EngineOptions, key: string): Promise<void> {
+	await clientOf(options, await deriveKeys(key)).account();
+	await use(options.store, key);
+}
+
+async function use(store: Store, key: string) {
+	const account = await store.sync.account.get();
+	if (account?.key !== key) await store.sync.account.put({ key, epoch: null, seq: 0 });
 }
 
 /** Runs one sync to its end. Resolves to `off` when sync is not on; throws a `SyncError`. */
@@ -69,10 +91,16 @@ export async function sync(options: EngineOptions): Promise<'off' | 'synced'> {
 		store: options.store,
 		keys,
 		client: clientOf(options, keys),
-		schema: options.schema ?? SCHEMA
+		schema: options.schema ?? SCHEMA,
+		usage: null
 	};
 	let step: Step = { kind: 'reread' };
 	while (step.kind !== 'done') step = await advance(run, step);
+	const { bytes, maxBytes } = run.usage ?? (await run.client.account());
+	// Saved only for the account the run synced, should the device have left it meanwhile.
+	const now = await options.store.sync.account.get();
+	if (now?.key === account.key)
+		await options.store.sync.account.put({ ...now, synced: { at: Date.now(), bytes, maxBytes } });
 	return 'synced';
 }
 
@@ -131,6 +159,7 @@ async function pull(run: Run): Promise<Step> {
 			// A page read from `seq` 0 is already the new epoch's first.
 			if (account.seq !== 0) continue;
 		}
+		run.usage = { bytes: page.bytes, maxBytes: page.maxBytes };
 		const { incoming, unreadable } = await openAll(run, page.records);
 		await run.store.sync.receive({ incoming, unreadable, seq: page.next }, reconcile);
 		if (page.next >= page.seq) return { kind: 'push', round: 1 };
@@ -199,6 +228,7 @@ async function pushBatch(
 	batch: readonly Sealed[]
 ): Promise<Step | undefined> {
 	const answer = await run.client.push(batch.map((s) => s.write));
+	if (answer.accepted.length) run.usage = null;
 	// The account started over since the pull; the pull starts this device over too.
 	if (answer.epoch !== account.epoch) return { kind: 'pull' };
 	const sent = new Map(batch.map((s) => [s.write.name, s.outgoing]));
