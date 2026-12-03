@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { game } from '#lib/store/fixtures.ts';
+import type { GameId } from '#lib/store/index.ts';
 import { SyncError } from '#lib/sync/client.ts';
 import type { AccountState } from '#lib/sync/session.svelte.ts';
 import { accountView, errorText, type AccountInput } from './account.ts';
@@ -53,6 +55,7 @@ describe('the account section', () => {
 			status: 'Synced 5 minutes ago',
 			storage: { text: '3 MB of 64 MB', used: 3 / 64 },
 			setAside: null,
+			conflicts: null,
 			notice: null,
 			invite: false,
 			unsynced: null
@@ -106,6 +109,21 @@ describe('the account section', () => {
 	it('counts the changes set aside for a newer version', () => {
 		expect(view({ account: linked({ setAside: 2 }) })).toMatchObject({
 			setAside: '2 changes from a newer version of caissa'
+		});
+	});
+
+	it('counts the games that went two ways', () => {
+		const conflict = (id: string) => ({
+			id: id as GameId,
+			local: game({ id }),
+			remote: game({ id }),
+			rev: 1
+		});
+		expect(view({ account: linked({ conflicts: [conflict('a')] }) })).toMatchObject({
+			conflicts: '1 game differs between devices'
+		});
+		expect(view({ account: linked({ conflicts: [conflict('a'), conflict('b')] }) })).toMatchObject({
+			conflicts: '2 games differ between devices'
 		});
 	});
 
