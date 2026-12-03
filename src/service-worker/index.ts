@@ -17,13 +17,12 @@
 import { dev, version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { self } from '$app/service-worker';
+import { CACHE_PREFIX, LAZY_CACHE } from '#lib/shell/caches.ts';
 
-const PREFIX = 'caissa-';
-const CACHE = `${PREFIX}${version}`;
+const CACHE = `${CACHE_PREFIX}${version}`;
 const SHELL = '/';
 /** Maia's model, the web worker the build emits for it with the runtime's files, and the puzzles. */
 const LAZY = ['/maia/', '/_app/immutable/workers/', '/lichess-puzzles/'];
-const LAZY_CACHE = `${PREFIX}lazy`;
 const lazy = (path: string) => LAZY.some((prefix) => path.startsWith(prefix));
 const FILES = [...immutable.map((f) => `/${f.path}`), ...assets.map((f) => `/${f.path}`)];
 const PRECACHE = [SHELL, ...FILES.filter((path) => !lazy(path))];
@@ -46,7 +45,7 @@ async function activate() {
 	for (const request of await kept.keys())
 		if (!FILES.includes(new URL(request.url).pathname)) await kept.delete(request);
 	const older = (await caches.keys()).filter(
-		(k) => k.startsWith(PREFIX) && k !== CACHE && k !== LAZY_CACHE
+		(k) => k.startsWith(CACHE_PREFIX) && k !== CACHE && k !== LAZY_CACHE
 	);
 	await Promise.all(older.map((k) => caches.delete(k)));
 	if (older.length > 0) return;
