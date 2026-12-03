@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { accuracyOf } from '#lib/analysis/accuracy.ts';
 	import { downloadPgn } from '#lib/analysis/files.ts';
@@ -15,20 +14,27 @@
 	import Page from '#lib/ui/Page.svelte';
 	import Result from '#lib/ui/Result.svelte';
 	import { summarize } from '#lib/ui/games.ts';
+	import { library } from '../library.svelte.ts';
 	import { getStore } from '../store.ts';
 
-	let games = $state<GameRecord[] | null>(null);
+	const games = $derived(library.games);
 	let accuracy = $state<Record<GameId, number>>({});
+	const read = new Set<GameId>();
 
-	onMount(async () => {
+	/** Each game's accuracy where a review covers it, read once per game the list shows. */
+	$effect(() => {
+		if (games) void readAccuracy(games.filter((game) => !read.has(game.id)));
+	});
+
+	async function readAccuracy(list: readonly GameRecord[]) {
+		for (const game of list) read.add(game.id);
 		const store = await getStore();
-		games = (await store?.games.list()) ?? [];
-		for (const game of games) {
+		for (const game of list) {
 			const analysis = await store?.analyses.get(game.id);
 			if (!covers(analysis, game, REVIEW_DEPTH)) continue;
 			accuracy[game.id] = accuracyOf(game.startFen, game.moves, analysis.evals)[studentOf(game)];
 		}
-	});
+	}
 
 	const analyse = (game: GameRecord) =>
 		`${resolve('/analysis')}?game=${game.id}&ply=${game.moves.length}`;
