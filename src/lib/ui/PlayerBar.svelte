@@ -21,6 +21,8 @@
 		active?: boolean;
 		/** A short status beside the name, such as "Thinking". */
 		status?: string;
+		/** After the name and rating, such as a warning about how this player plays. */
+		badge?: Snippet;
 		/** Usually a Clock. */
 		clock?: Snippet;
 	}
@@ -34,6 +36,7 @@
 		fen,
 		active = false,
 		status,
+		badge,
 		clock
 	}: Props = $props();
 
@@ -50,6 +53,7 @@
 			<span class="name">{name}</span>
 			{#if rating != null}<span class="rating tabular">{rating}</span>{/if}
 			{#if status}<span class="status">{status}</span>{/if}
+			{@render badge?.()}
 		</div>
 		<div class="captured" aria-label="Captured pieces">
 			{#each captured as role, i (i)}
