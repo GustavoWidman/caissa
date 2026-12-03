@@ -121,8 +121,12 @@ export interface RoomRecord {
 export interface Store {
 	readonly games: {
 		get(id: GameId): Promise<GameRecord | undefined>;
-		/** Newest first, tombstones excluded. */
+		/** Newest first, tombstones and games without moves excluded. */
 		list(options?: { readonly limit?: number }): Promise<GameRecord[]>;
+		/**
+		 * A game without moves is not a game yet: putting one keeps nothing, and removes the
+		 * copy of a game whose moves were all taken back.
+		 */
 		put(game: GameRecord): Promise<void>;
 		/** Leaves a tombstone. */
 		remove(id: GameId): Promise<void>;
