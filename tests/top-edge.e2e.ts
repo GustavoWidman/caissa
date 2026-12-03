@@ -63,6 +63,7 @@ test.describe('the top edge on a phone', () => {
 	for (const path of [
 		'/',
 		'/play',
+		'/puzzles',
 		'/analysis',
 		'/games',
 		'/settings',
