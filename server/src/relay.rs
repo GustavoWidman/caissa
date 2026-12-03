@@ -647,11 +647,17 @@ pub async fn handle(
         .protocols([PROTOCOL])
         .max_frame_size(max)
         .max_message_size(max)
+        // Every socket keeps its read buffer for life, and a relay's frames are small: the
+        // library's default of 128 KiB would cost 50 MB per 400 sockets.
+        .read_buffer_size(READ_BUFFER_BYTES)
         .on_upgrade(move |socket| {
             let session = session(seat, socket, inbox);
             relay.sessions.track_future(session)
         })
 }
+
+/// What a socket reads at a time; a larger frame grows its buffer to fit.
+const READ_BUFFER_BYTES: usize = 4 * 1024;
 
 /// How long a socket the relay closed has to answer before it is cut.
 const LINGER: Duration = Duration::from_secs(5);
