@@ -46,7 +46,14 @@
 	];
 
 	/** Screens pushed over a tab, which take the whole phone screen under a nav bar of their own. */
-	const PUSHED: readonly string[] = ['/play/[id]', '/review/[id]', '/p/[room]'];
+	const PUSHED: readonly string[] = [
+		'/play/[id]',
+		'/review/[id]',
+		'/p/[room]',
+		'/account/devices',
+		'/account/join',
+		'/account/link'
+	];
 
 	/** Screens that keep a phone's foot for their own controls, where the update bar stays away. */
 	const OWN_FOOT: readonly string[] = [...PUSHED, '/analysis', '/puzzles'];
@@ -221,16 +228,16 @@
 
 	// Sync loads after the first screen, which it never holds up.
 	onMount(() => {
-		let stop: (() => void) | undefined;
+		const stops: (() => void)[] = [];
 		let gone = false;
-		void Promise.all([getStore(), import('#lib/sync/schedule.ts')]).then(
-			([store, { startSync }]) => {
-				if (store && !gone) stop = startSync(store);
+		void Promise.all([getStore(), import('#lib/sync/session.svelte.ts')]).then(
+			([store, { session }]) => {
+				if (store && !gone) stops.push(session.start(store), library.watch(store));
 			}
 		);
 		return () => {
 			gone = true;
-			stop?.();
+			for (const stop of stops) stop();
 		};
 	});
 
