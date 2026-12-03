@@ -253,6 +253,53 @@ test.describe('premoves', () => {
 		await expect(page.locator('.move-list button.move')).toHaveCount(2);
 	});
 
+	test('a tap on a square a premove uses drops every premove; a drag from it premoves again', async ({
+		page,
+		isMobile
+	}) => {
+		const release = await holdBot(page);
+		await startAgainst(page, 'Pip');
+		await drag(page, 'e2e4');
+		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+
+		// The premoved piece, where the board shows it.
+		await premove(page, 'd2d4', 2);
+		await tap(page, isMobile, 'd4');
+		await expect(page.locator('square.premove:visible')).toHaveCount(0);
+		expect((await shownPieces(page)).d2).toMatch(/white pawn/);
+
+		// A drag from the premoved piece premoves it again; a tap on it then drops both.
+		await premove(page, 'g1f3', 2);
+		await premove(page, 'f3g5', 3);
+		await tap(page, isMobile, 'g5');
+		await expect(page.locator('square.premove:visible')).toHaveCount(0);
+
+		// The square a premove left, though the selected rook could premove there.
+		await premove(page, 'g1f3', 2);
+		await tap(page, isMobile, 'h1');
+		await tap(page, isMobile, 'g1');
+		await expect(page.locator('square.premove:visible')).toHaveCount(0);
+		const shown = await shownPieces(page);
+		expect(shown.g1).toMatch(/white knight/);
+		expect(shown.h1).toMatch(/white rook/);
+		release();
+	});
+
+	test('the button by your name drops every premove', async ({ page }) => {
+		const release = await holdBot(page);
+		await startAgainst(page, 'Pip');
+		await drag(page, 'e2e4');
+		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+		const cancel = page.getByRole('button', { name: 'Cancel premoves' });
+		await expect(cancel).toHaveCount(0);
+		await premove(page, 'd2d4', 2);
+		await premove(page, 'b1c3', 4);
+		await cancel.click();
+		await expect(page.locator('square.premove:visible')).toHaveCount(0);
+		await expect(cancel).toHaveCount(0);
+		release();
+	});
+
 	test('a premove lands on your own piece, to recapture there', async ({ page, isMobile }) => {
 		const release = await holdBot(page);
 		await startAgainst(page, 'Pip');
