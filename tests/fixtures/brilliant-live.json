@@ -1,0 +1,70 @@
+{
+	"format": "caissa",
+	"version": 1,
+	"exportedAt": 1796250000000,
+	"games": [
+		{
+			"id": "e2e-brilliant-live",
+			"createdAt": 1796250000000,
+			"updatedAt": 1796250000000,
+			"deleted": false,
+			"white": {
+				"kind": "human",
+				"name": "You"
+			},
+			"black": {
+				"kind": "bot",
+				"botId": "bram",
+				"name": "Bram",
+				"rating": 1000
+			},
+			"startFen": "5r1k/6pp/7N/3Q4/8/8/1qr2PPP/6K1 w - - 0 1",
+			"moves": [],
+			"clocks": [],
+			"timeControl": null,
+			"assists": {
+				"evalBar": false,
+				"annotations": true,
+				"undefended": false,
+				"pinned": false,
+				"checkable": false,
+				"trapped": false,
+				"coach": true,
+				"hints": true,
+				"takebacks": true
+			},
+			"takebacks": 0,
+			"hints": 0,
+			"result": null
+		}
+	],
+	"settings": {
+		"updatedAt": 0,
+		"playerName": "You",
+		"theme": "system",
+		"board": "green",
+		"pieces": "staunty",
+		"coordinates": true,
+		"showLegalMoves": true,
+		"highlightLastMove": true,
+		"animation": "normal",
+		"premoves": true,
+		"autoQueen": false,
+		"confirmResign": true,
+		"sound": {
+			"enabled": true,
+			"volume": 0.7
+		},
+		"assists": {
+			"evalBar": false,
+			"annotations": false,
+			"undefended": false,
+			"pinned": false,
+			"checkable": false,
+			"trapped": false,
+			"coach": true,
+			"hints": true,
+			"takebacks": true
+		}
+	}
+}
