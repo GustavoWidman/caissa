@@ -35,6 +35,16 @@ function keyBytes(key: string): Uint8Array<ArrayBuffer> | undefined {
 	return raw?.length === KEY_BYTES && toBase64Url(raw) === key ? raw : undefined;
 }
 
+/** The link that carries the key to another device: the key rides in the fragment, which no request sends. */
+export const syncLink = (origin: string, key: string): string => `${origin}/account/link#${key}`;
+
+/** The sync key in a link or typed on its own, or undefined when the text holds none. */
+export function keyIn(text: string): string | undefined {
+	const trimmed = text.trim();
+	const key = trimmed.slice(trimmed.lastIndexOf('#') + 1);
+	return keyBytes(key) ? key : undefined;
+}
+
 export async function deriveKeys(key: string): Promise<SyncKeys> {
 	const raw = keyBytes(key);
 	if (!raw) throw new Error('a sync key is 32 bytes of base64url');

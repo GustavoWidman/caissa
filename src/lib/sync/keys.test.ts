@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fromBase64Url, hkdfSha256, hmacSha256, toBase64Url, utf8 } from '#lib/online/bytes.ts';
 import { game } from '#lib/store/fixtures.ts';
 import type { RecordKey } from '#lib/store/index.ts';
-import { deriveKeys, nameOf } from './keys.ts';
+import { deriveKeys, keyIn, nameOf, syncLink } from './keys.ts';
 import { open, seal } from './seal.ts';
 
 const KEY = toBase64Url(Uint8Array.from({ length: 32 }, (_, i) => i));
@@ -22,6 +22,16 @@ describe('the account’s keys', () => {
 		const keys = await deriveKeys(KEY);
 		const mac = hmacSha256(hkdf('caissa sync name', 32), utf8.encode('game:g1'));
 		expect(await nameOf(keys, 'game:g1' as RecordKey)).toBe(toBase64Url(mac.slice(0, 16)));
+	});
+
+	it('travel in a link, and are read back from it or from the key alone', () => {
+		const link = syncLink('https://caissa.test', KEY);
+		expect(link).toBe(`https://caissa.test/account/link#${KEY}`);
+		expect(keyIn(link)).toBe(KEY);
+		expect(keyIn(`  ${KEY}\n`)).toBe(KEY);
+		expect(keyIn(KEY.slice(1))).toBeUndefined();
+		expect(keyIn('https://caissa.test/account/link#')).toBeUndefined();
+		expect(keyIn('hello')).toBeUndefined();
 	});
 
 	it('refuse a key that is not 32 bytes of base64url', async () => {
