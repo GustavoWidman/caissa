@@ -1,5 +1,3 @@
-import { spawn, type ChildProcess } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { OpeningBook } from '#lib/chess/openings.ts';
 import { turnOf } from '#lib/chess/position.ts';
@@ -7,6 +5,7 @@ import type { Uci } from '#lib/chess/types.ts';
 import type { LiveState } from '#lib/game/session.svelte.ts';
 import { mulberry32 } from '#lib/random.ts';
 import type { GameRecord } from '#lib/store/index.ts';
+import { startRelay, type RunningRelay } from '../../../relay/harness.ts';
 import {
 	createCipher,
 	newInvite,
@@ -22,29 +21,16 @@ import { RelaySocket, type SocketLike } from './path.ts';
 import { openingTerms } from './terms.ts';
 
 const ORIGIN = 'http://caissa.test';
-const RELAY = fileURLToPath(new URL('../../../relay/main.ts', import.meta.url));
 
-let relay: ChildProcess;
+let relay: RunningRelay;
 let base: string;
 
 beforeAll(async () => {
-	relay = spawn('bun', [RELAY, '--port', '0', '--origin', ORIGIN], {
-		stdio: ['ignore', 'pipe', 'inherit']
-	});
-	base = await new Promise<string>((resolve, reject) => {
-		let out = '';
-		relay.stdout!.on('data', (chunk: Buffer) => {
-			out += chunk.toString();
-			const url = /listening on (http:\/\/\S+)/.exec(out)?.[1];
-			if (url) resolve(url);
-		});
-		relay.on('exit', (code) => reject(new Error(`the relay exited with ${code}`)));
-	});
+	relay = await startRelay({ origins: [ORIGIN] });
+	base = relay.url.origin;
 });
 
-afterAll(() => {
-	relay?.kill();
-});
+afterAll(() => relay?.stop());
 
 /** Node's and Bun's WebSocket both take request headers, which a browser sets by itself. */
 type WithHeaders = new (
