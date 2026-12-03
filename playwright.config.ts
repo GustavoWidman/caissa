@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { RELAY_CMD, relayArgs } from './relay/harness.ts';
 
 const PORT = Number(process.env.PORT ?? 4173);
 /** The relay for games against a friend, which the preview server proxies `/relay/*` to. */
@@ -11,7 +12,10 @@ export default defineConfig({
 	forbidOnly: !!process.env.CI,
 	webServer: [
 		{
-			command: `bun relay/main.ts --port ${RELAY_PORT} --origin http://localhost:${PORT}`,
+			command: [
+				...RELAY_CMD,
+				...relayArgs(RELAY_PORT, { origins: [`http://localhost:${PORT}`] })
+			].join(' '),
 			url: `http://127.0.0.1:${RELAY_PORT}/relay/health`,
 			reuseExistingServer: process.env.E2E_REUSE === '1'
 		},
