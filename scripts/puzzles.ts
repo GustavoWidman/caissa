@@ -229,7 +229,14 @@ function select(band: number): Row[] {
 mkdirSync(SHARDS, { recursive: true });
 for (const name of readdirSync(SHARDS)) if (name.endsWith('.json')) rmSync(join(SHARDS, name));
 
-const bands: { min: number; max: number; file: string; count: number; themes: number[] }[] = [];
+const bands: {
+	min: number;
+	max: number;
+	file: string;
+	count: number;
+	bytes: number;
+	themes: number[];
+}[] = [];
 let sizes = { raw: 0, gzip: 0, brotli: 0, puzzles: 0 };
 const tiersUsed = [0, 0, 0];
 console.log('band   puzzles  tier1 tier2 tier3      raw     gzip   brotli');
@@ -249,8 +256,15 @@ for (const band of BANDS) {
 	writeFileSync(join(SHARDS, file), text);
 	const counts = new Array<number>(themes.length).fill(0);
 	for (const r of rows) for (const t of r.themes) counts[themeIndex.get(t)!]!++;
-	bands.push({ min: band, max: band + BAND_WIDTH, file, count: rows.length, themes: counts });
 	const raw = Buffer.byteLength(text);
+	bands.push({
+		min: band,
+		max: band + BAND_WIDTH,
+		file,
+		count: rows.length,
+		bytes: raw,
+		themes: counts
+	});
 	const gzip = gzipSync(text, { level: 9 }).length;
 	const brotli = brotliCompressSync(text, {
 		params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: raw }

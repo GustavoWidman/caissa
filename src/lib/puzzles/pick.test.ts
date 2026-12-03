@@ -19,6 +19,7 @@ const catalog: Catalog = {
 			max: min + 100,
 			file: `${min}.json`,
 			count: 4,
+			bytes: 1000,
 			themes: [min === 1300 ? 4 : 2, min === 1300 ? 0 : 2, min <= 1100 ? 1 : 0]
 		};
 	})

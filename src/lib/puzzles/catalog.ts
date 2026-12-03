@@ -10,6 +10,8 @@ export interface Band {
 	/** The shard's file name under SHARDS. */
 	readonly file: string;
 	readonly count: number;
+	/** The shard's size as served before compression, as a cache holds it. */
+	readonly bytes: number;
 	/** How many of its puzzles carry each theme, in the order of the catalog's `themes`. */
 	readonly themes: readonly number[];
 }
