@@ -41,19 +41,20 @@ interface Moment {
 	readonly moves: number;
 	/** Whether the board's own badge on the last move shows. */
 	readonly badge: boolean;
-	/** Whether a piece is still sliding into place. */
-	readonly sliding: boolean;
+	/** Whether pieces are still moving: sliding into place, or replaying a jump. */
+	readonly moving: boolean;
 }
 
 /**
  * Records, frame by frame from now on, when a flourish shows and lands and when the move
- * list changes, and counts the frames where a flourish shows over a sliding piece. A
- * flourish has landed once it turns inert on its way out or leaves the page.
+ * list changes. Counts the frames where a flourish shows while pieces move, and those where
+ * the board replays a jump. A flourish has landed once it turns inert on its way out or
+ * leaves the page.
  */
 async function watch(page: Page) {
 	await page.evaluate(() => {
 		const log: Moment[] = [];
-		const seen = { log, overlap: 0 };
+		const seen = { log, overlap: 0, replaying: 0 };
 		(window as unknown as { seen: typeof seen }).seen = seen;
 		const showing = () =>
 			[...document.querySelectorAll('.flourish:not([inert]) > *')].some(
@@ -61,7 +62,8 @@ async function watch(page: Page) {
 			);
 		const live = () => document.querySelector('.flourish:not([inert])') !== null;
 		const moves = () => document.querySelectorAll('.move-list button.move').length;
-		const sliding = () => document.querySelector('cg-board piece.anim') !== null;
+		const replaying = () => document.querySelector('.board-frame.replaying') !== null;
+		const moving = () => replaying() || document.querySelector('cg-board piece.anim') !== null;
 		const note = (kind: Moment['kind']) => {
 			const badge = document.querySelector('.move-badge');
 			log.push({
@@ -69,7 +71,7 @@ async function watch(page: Page) {
 				kind,
 				moves: moves(),
 				badge: badge !== null && getComputedStyle(badge).visibility === 'visible',
-				sliding: sliding()
+				moving: moving()
 			});
 		};
 		let shown = showing();
@@ -77,7 +79,8 @@ async function watch(page: Page) {
 		let count = moves();
 		const frame = () => {
 			const now = showing();
-			if (now && sliding()) seen.overlap++;
+			if (now && moving()) seen.overlap++;
+			if (replaying()) seen.replaying++;
 			if (now && !shown) note('show');
 			shown = now;
 			if (playing && !live()) note('land');
@@ -93,7 +96,10 @@ async function watch(page: Page) {
 }
 
 const seen = (page: Page) =>
-	page.evaluate(() => (window as unknown as { seen: { log: Moment[]; overlap: number } }).seen);
+	page.evaluate(
+		() =>
+			(window as unknown as { seen: { log: Moment[]; overlap: number; replaying: number } }).seen
+	);
 
 /** Opens the review once its analysis is in, on the position before White's sacrifice. */
 async function beforeSacrifice(page: Page) {
@@ -119,6 +125,46 @@ test.describe('the brilliant flourish in a review', () => {
 		const { log, overlap } = await seen(page);
 		expect(log.filter((m) => m.kind === 'show')).toHaveLength(1);
 		expect(overlap).toBe(0);
+		expect(log.find((m) => m.kind === 'land')?.badge).toBe(true);
+	});
+
+	/** Goes back to the start, then jumps three moves at once onto White's sacrifice. */
+	async function jumpOntoSacrifice(page: Page) {
+		await beforeSacrifice(page);
+		await page.getByRole('button', { name: 'First move' }).click();
+		await expect(page.locator('.board-frame')).not.toHaveClass(/replaying/);
+		await expect(page.locator('.move-badge')).toHaveCount(0);
+		await watch(page);
+		await page.locator('.move-list button.move[data-ply="3"]').click();
+	}
+
+	test('waits for a jump onto the brilliant move to settle, then plays once', async ({ page }) => {
+		await jumpOntoSacrifice(page);
+		await expect(page.locator('.flourish')).toHaveCount(1);
+		await expect(page.locator('.flourish')).toHaveCount(0);
+		const { log, overlap, replaying } = await seen(page);
+		expect(replaying).toBeGreaterThan(0);
+		expect(overlap).toBe(0);
+		expect(log.filter((m) => m.kind === 'show')).toHaveLength(1);
+		expect(log.find((m) => m.kind === 'land')?.badge).toBe(true);
+	});
+
+	test('plays in full when a press on the board cuts the replay short', async ({
+		page,
+		isMobile
+	}) => {
+		await jumpOntoSacrifice(page);
+		await expect(page.locator('.board-frame')).toHaveClass(/replaying/);
+		const box = (await page.locator('cg-board').boundingBox())!;
+		const [x, y] = [box.x + box.width * 0.06, box.y + box.height * 0.56];
+		if (isMobile) await page.touchscreen.tap(x, y);
+		else await page.mouse.click(x, y);
+		await expect(page.locator('.board-frame')).not.toHaveClass(/replaying/);
+		await expect(page.locator('.flourish')).toHaveCount(1);
+		await expect(page.locator('.flourish')).toHaveCount(0);
+		const { log, overlap } = await seen(page);
+		expect(overlap).toBe(0);
+		expect(log.filter((m) => m.kind === 'show')).toHaveLength(1);
 		expect(log.find((m) => m.kind === 'land')?.badge).toBe(true);
 	});
 
