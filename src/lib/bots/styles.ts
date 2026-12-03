@@ -411,11 +411,11 @@ interface Tuning extends Flavour {
 /** Per-bot tuning on top of the personality. Bots not listed take the defaults. */
 const TUNING: Readonly<Record<string, Tuning>> = {
 	juniper: {
-		strength: 180,
+		strength: 310,
 		pull: { pawn: 0.5 },
 		repertoire: ['e4 e5 f4', 'e4 c5 c3', 'e4 e6 d4 d5', 'd4 d5 c4', 'd4 Nf6 c4', 'd4 f5', 'e4 c5']
 	},
-	otto: { strength: -160, pull: { capture: 0.4 } },
+	otto: { strength: -260, pull: { capture: 0.4 } },
 	felix: { pull: { check: 0.1 } },
 	wen: {
 		repertoire: [
@@ -427,24 +427,28 @@ const TUNING: Readonly<Record<string, Tuning>> = {
 	pip: { strength: 170 },
 	tobi: { strength: -240 },
 	hana: { strength: 50 },
-	ravi: { strength: 190 },
+	ravi: { strength: 290 },
 	elif: { strength: 310 },
 	chiara: { strength: 40 },
 	rustam: { strength: 270 },
 	mateus: { strength: 230 },
 	henrik: { strength: -80 },
 	marisol: { strength: -90 },
-	kasia: { strength: -120 },
+	kasia: { strength: -230 },
 	bram: { strength: -140 },
 	diego: { strength: -70 },
-	saoirse: { strength: 250 },
+	saoirse: { strength: 100 },
 	bogdan: { strength: -110 },
 	yuki: { strength: -140 },
 	tariq: { strength: -160 },
 	mei: { strength: -50 },
 	oksana: { strength: 60 },
 	lars: { strength: 80 },
-	imani: { strength: 70 }
+	imani: { strength: 70 },
+	zara: { strength: -160 },
+	ingrid: { strength: -130 },
+	anouk: { strength: -90 },
+	esperanza: { strength: -100 }
 };
 
 const FULL: Style = {
