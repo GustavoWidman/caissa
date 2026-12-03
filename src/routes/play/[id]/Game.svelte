@@ -70,6 +70,7 @@
 	let menuOpen = $state(false);
 	let confirmResign = $state(false);
 	let confirmDraw = $state(false);
+	let maiaInfo = $state(false);
 	let now = $state(Date.now());
 
 	const record = $derived(session.record);
@@ -353,6 +354,14 @@
 				session.ply === record.moves.length &&
 				session.fen.split(' ')[1] === color[0]}
 		>
+			{#snippet badge()}
+				{#if p.isBot && session.maiaDown}
+					<button type="button" class="engine-chip" onclick={() => (maiaInfo = true)}>
+						<Icon name="alert" size={14} />
+						Stockfish
+					</button>
+				{/if}
+			{/snippet}
 			{#snippet clock()}
 				{#if ms !== null}
 					<Clock
@@ -687,6 +696,19 @@
 />
 
 <Dialog
+	bind:open={maiaInfo}
+	title="Maia didn’t load"
+	confirmLabel="Reload"
+	cancelLabel="Keep playing"
+	onconfirm={() => location.reload()}
+>
+	<p>
+		{session.bot?.name ?? 'The bot'} plays with Stockfish until Maia loads, so its moves are less like
+		a person’s. A reload tries again, and the game carries on from here.
+	</p>
+</Dialog>
+
+<Dialog
 	bind:open={confirmDraw}
 	title="Offer a draw?"
 	confirmLabel="Offer draw"
@@ -1010,6 +1032,22 @@
 	.strip {
 		border-block: 1px solid var(--border);
 		background: var(--surface);
+	}
+
+	.engine-chip {
+		--icon-stroke: 2.25;
+		align-self: center;
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		padding: 1px var(--space-2) 1px var(--space-1);
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: color-mix(in srgb, var(--warning) 16%, transparent);
+		color: var(--warning);
+		font-size: var(--text-xs);
+		font-weight: 700;
+		cursor: pointer;
 	}
 
 	.phone .coach-area {
