@@ -363,7 +363,8 @@
                   X-Content-Type-Options = "nosniff";
                   X-Frame-Options = "DENY";
                   Referrer-Policy = "no-referrer";
-                  Permissions-Policy = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()";
+                  # The site's own pages may use the camera, to read the QR code that links a device.
+                  Permissions-Policy = "accelerometer=(), camera=(self), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()";
                   Cross-Origin-Opener-Policy = "same-origin";
                 };
 
