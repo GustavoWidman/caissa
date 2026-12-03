@@ -1,4 +1,9 @@
-{ self, bun2nix, ... }:
+{
+  self,
+  bun2nix,
+  crane,
+  ...
+}:
 {
   perSystem =
     {
@@ -88,15 +93,57 @@
           platforms = pkgs.bun.meta.platforms;
         };
       };
+
+      craneLib = crane.mkLib pkgs;
+
+      serverArgs = {
+        src = lib.fileset.toSource {
+          root = ../server;
+          fileset = craneLib.fileset.commonCargoSources ../server;
+        };
+        strictDeps = true;
+      };
+
+      # The crate's own version is fixed at 0.0.0, so a release reuses the dependency build.
+      serverDeps = craneLib.buildDepsOnly serverArgs;
+
+      caissa-server = craneLib.buildPackage (
+        serverArgs
+        // {
+          pname = "caissa-server";
+          inherit version;
+          cargoArtifacts = serverDeps;
+          # what `caissa --version` reports
+          env.CAISSA_VERSION = version;
+          doCheck = false;
+
+          passthru.checks = {
+            server-test = craneLib.cargoTest (serverArgs // { cargoArtifacts = serverDeps; });
+            server-clippy = craneLib.cargoClippy (
+              serverArgs
+              // {
+                cargoArtifacts = serverDeps;
+                cargoClippyExtraArgs = "--all-targets -- --deny warnings";
+              }
+            );
+          };
+
+          meta = {
+            description = "caissa's server, which relays games between two players' browsers";
+            license = lib.licenses.gpl3Plus;
+            mainProgram = "caissa";
+          };
+        }
+      );
     in
     {
       packages = {
-        inherit caissa caissa-relay;
+        inherit caissa caissa-relay caissa-server;
         default = caissa;
       };
 
       checks = {
-        inherit caissa caissa-relay;
+        inherit caissa caissa-relay caissa-server;
 
         caissa-test = bunLib.mkDerivation {
           pname = "caissa-test";
@@ -119,6 +166,7 @@
           dontFixup = true;
         };
       }
+      // caissa-server.passthru.checks
       // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
         relay-vm = pkgs.testers.runNixOSTest (import ./test.nix { inherit self; });
       };

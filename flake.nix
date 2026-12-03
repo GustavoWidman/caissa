@@ -5,6 +5,7 @@
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     flake-parts.url = "github:hercules-ci/flake-parts";
     devshell.url = "github:numtide/devshell";
+    crane.url = "github:ipetkov/crane";
     bun2nix = {
       url = "github:baileyluTCD/bun2nix";
       inputs.nixpkgs.follows = "nixpkgs";
