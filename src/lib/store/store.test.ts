@@ -330,6 +330,46 @@ describe('settings', () => {
 		await second.initSettings();
 		expect(second.settings.current.board).toBe('walnut');
 	});
+
+	/** The app's settings in one tab, and stores that write the same database from elsewhere. */
+	async function tab() {
+		await device();
+		const state = await import('./settings.svelte.ts');
+		await state.initSettings();
+		const own = await (await import('./index.ts')).openStore();
+		const other = (await launch()).store;
+		return {
+			settings: state.settings,
+			writers: { 'a sync in this tab': own, 'another tab': other }
+		};
+	}
+
+	it.each(['a sync in this tab', 'another tab'] as const)(
+		'reloads when %s changes the stored settings',
+		async (writer) => {
+			const { settings, writers } = await tab();
+			await writers[writer].settings.put({ board: 'walnut', assists: { evalBar: true } });
+			await vi.waitFor(() =>
+				expect(settings.current).toMatchObject({ board: 'walnut', assists: { evalBar: true } })
+			);
+		}
+	);
+
+	it.each(['a sync in this tab', 'another tab'] as const)(
+		'keeps what %s wrote to the stored settings through the next update',
+		async (writer) => {
+			const { settings, writers } = await tab();
+			await writers[writer].settings.put({ board: 'walnut', assists: { evalBar: true } });
+			// A screen passes every assist it shows, the stale `evalBar: false` included.
+			settings.update({ theme: 'dark', assists: { ...settings.current.assists, hints: false } });
+
+			const expected = { board: 'walnut', theme: 'dark', assists: { evalBar: true, hints: false } };
+			await vi.waitFor(async () => {
+				expect(await (await launch()).store.settings.get()).toMatchObject(expected);
+				expect(settings.current).toMatchObject(expected);
+			});
+		}
+	);
 });
 
 describe('change tracking', () => {
