@@ -604,8 +604,14 @@
 			display: none;
 		}
 
+		/* The board spans the screen, out past the page's padding, square at the screen's edges. */
+		.board-row {
+			--board-radius: 0;
+			margin-inline: calc(-1 * var(--space-2));
+		}
+
 		.eval {
-			padding-bottom: var(--space-2);
+			padding: 0 var(--space-2) var(--space-2);
 		}
 
 		.coach {
