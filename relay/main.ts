@@ -1,34 +1,75 @@
 import { parseArgs } from 'node:util';
 import { DEFAULTS, startRelay } from './server.ts';
 
-const USAGE = `usage: caissa-relay [options]
+type Limit = keyof typeof DEFAULTS;
 
-  --port <n>             port to listen on (default 8790; 0 picks a free one)
-  --host <address>       address to listen on (default 127.0.0.1)
-  --origin <origin>      an origin whose pages may connect, such as https://caissa.example.com;
-                         repeat for more, or pass * to allow any
-  --max-rooms <n>        rooms open at once (default ${DEFAULTS.maxRooms})
-  --max-frame-bytes <n>  the largest frame a client may send (default ${DEFAULTS.maxFrameBytes})
-  --max-sockets-per-client <n>
-                         sockets one client address may hold (default ${DEFAULTS.maxSocketsPerClient})
-  --max-rooms-per-client <n>
-                         rooms one client address may open (default ${DEFAULTS.maxRoomsPerClient})
-  --client-ip-header <name>
-                         the header a proxy in front writes the client's address into, such
-                         as X-Real-IP; trust it only when nothing but that proxy reaches the
-                         relay. Without it, the client is the socket's peer address
-`;
+/** What each limit sets. Its flag is its name in kebab case, such as `--max-rooms`. */
+const LIMITS: Record<Limit, string> = {
+	maxRooms: 'rooms open at once',
+	maxFrameBytes: 'the largest frame a client may send',
+	maxSocketsPerClient: 'sockets one client address may hold',
+	maxRoomsPerClient: 'rooms one client address may open',
+	ratePerSecond: 'messages a socket may send per second on average; the rest are\ndropped',
+	rateBurst: 'messages a socket may send in one burst',
+	floodMessages:
+		'dropped messages a socket may run up, less the rate for each\n' +
+		'second, before it is closed as a flood',
+	pingMs: 'milliseconds between pings',
+	idleSocketMs: 'milliseconds a socket may stay silent before it is closed',
+	staleSocketMs:
+		'milliseconds a socket may stay silent before a newcomer may take\n' +
+		'its place in a full room; never less than two pings',
+	idleRoomMs: 'milliseconds a room may forward nothing before it expires',
+	loneRoomMs: 'milliseconds a room may hold one socket before it expires',
+	backpressureBytes:
+		'bytes queued for a socket that reads too slowly past which frames for it\nare dropped'
+};
+
+const flagOf = (limit: Limit) => limit.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+
+const COLUMN = 25;
+const indent = (text: string) => text.replaceAll('\n', `\n${' '.repeat(COLUMN)}`);
+const line = (flag: string, help: string) => {
+	const head = `  ${flag}`;
+	const gap =
+		head.length < COLUMN - 1 ? ' '.repeat(COLUMN - head.length) : `\n${' '.repeat(COLUMN)}`;
+	return `${head}${gap}${indent(help)}\n`;
+};
+
+const USAGE =
+	`usage: caissa-relay [options]\n\n` +
+	line('--port <n>', 'port to listen on (default 8790; 0 picks a free one)') +
+	line('--host <address>', 'address to listen on (default 127.0.0.1)') +
+	line(
+		'--origin <origin>',
+		'an origin whose pages may connect, such as https://caissa.example.com;\n' +
+			'repeat for more, or pass * to allow any'
+	) +
+	(Object.keys(LIMITS) as Limit[])
+		.map((limit) => line(`--${flagOf(limit)} <n>`, `${LIMITS[limit]} (default ${DEFAULTS[limit]})`))
+		.join('') +
+	line(
+		'--client-ip-header <name>',
+		"the header a proxy in front writes the client's address into, such\n" +
+			'as X-Real-IP; trust it only when nothing but that proxy reaches the\n' +
+			"relay. Without it, the client is the socket's peer address"
+	) +
+	line(
+		'--stats',
+		'serve the counts of rooms, sockets and dropped frames as JSON at\n' +
+			'/relay/stats, for tests; without it that path answers 404'
+	);
 
 const { values } = parseArgs({
 	options: {
 		port: { type: 'string', default: '8790' },
 		host: { type: 'string', default: '127.0.0.1' },
 		origin: { type: 'string', multiple: true, default: [] },
-		'max-rooms': { type: 'string' },
-		'max-frame-bytes': { type: 'string' },
-		'max-sockets-per-client': { type: 'string' },
-		'max-rooms-per-client': { type: 'string' },
+		...Object.fromEntries(
+			(Object.keys(LIMITS) as Limit[]).map((limit) => [flagOf(limit), { type: 'string' } as const])
+		),
 		'client-ip-header': { type: 'string' },
+		stats: { type: 'boolean', default: false },
 		help: { type: 'boolean', short: 'h' }
 	}
 });
@@ -38,10 +79,10 @@ if (values.help) {
 	process.exit(0);
 }
 
-function whole(name: string, text: string | undefined): number | undefined {
+function whole(name: string, text: unknown): number | undefined {
 	if (text === undefined) return undefined;
 	const n = Number(text);
-	if (!Number.isInteger(n) || n < 0) {
+	if (typeof text !== 'string' || !Number.isInteger(n) || n < 0) {
 		process.stderr.write(`--${name} expects a whole number\n${USAGE}`);
 		process.exit(2);
 	}
@@ -53,15 +94,20 @@ if (values.origin.length === 0) {
 	process.exit(2);
 }
 
+const limits = Object.fromEntries(
+	(Object.keys(LIMITS) as Limit[]).map((limit) => [
+		limit,
+		whole(flagOf(limit), values[flagOf(limit) as keyof typeof values])
+	])
+) as Partial<Record<Limit, number>>;
+
 const relay = startRelay({
+	...limits,
 	port: whole('port', values.port)!,
 	hostname: values.host,
 	allowedOrigins: values.origin,
-	maxRooms: whole('max-rooms', values['max-rooms']),
-	maxFrameBytes: whole('max-frame-bytes', values['max-frame-bytes']),
-	maxSocketsPerClient: whole('max-sockets-per-client', values['max-sockets-per-client']),
-	maxRoomsPerClient: whole('max-rooms-per-client', values['max-rooms-per-client']),
-	clientIpHeader: values['client-ip-header']
+	clientIpHeader: values['client-ip-header'],
+	serveStats: values.stats
 });
 
 console.log(`caissa relay listening on ${relay.url.origin}`);

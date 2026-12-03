@@ -66,6 +66,8 @@ export interface RelayOptions {
 	readonly maxRoomsPerClient?: number;
 	/** The request header a trusted proxy in front writes the client's address into. */
 	readonly clientIpHeader?: string;
+	/** Serve `stats()` as JSON at `/relay/stats`; otherwise that path answers 404. */
+	readonly serveStats?: boolean;
 }
 
 export const DEFAULTS = {
@@ -176,6 +178,7 @@ export function startRelay(options: RelayOptions): Relay {
 	const roomsOf = new Map<string, number>();
 	let sockets = 0;
 	let dropped = 0;
+	const stats = () => ({ rooms: rooms.size, sockets, dropped });
 
 	const allowed = (origin: string | null) => anyOrigin || (origin !== null && origins.has(origin));
 
@@ -237,6 +240,7 @@ export function startRelay(options: RelayOptions): Relay {
 		fetch(request, server) {
 			const url = new URL(request.url);
 			if (url.pathname === '/relay/health') return Response.json({ status: 'ok' });
+			if (url.pathname === '/relay/stats' && o.serveStats) return Response.json(stats());
 			const match = ROOM.exec(url.pathname);
 			if (!match || request.method !== 'GET') return new Response('not found', { status: 404 });
 			if (!allowed(request.headers.get('origin')))
@@ -345,7 +349,7 @@ export function startRelay(options: RelayOptions): Relay {
 	return {
 		url: server.url,
 		port: server.port!,
-		stats: () => ({ rooms: rooms.size, sockets, dropped }),
+		stats,
 		async stop() {
 			clearInterval(sweep);
 			for (const room of rooms.values())
