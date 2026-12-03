@@ -178,10 +178,12 @@
 			display: none;
 		}
 
+		/* Centred while the moves fit, from the start once they scroll. */
 		ol {
 			display: flex;
 			gap: var(--space-1);
 			width: max-content;
+			margin-inline: auto;
 			padding: var(--space-1) var(--space-2);
 		}
 
@@ -195,7 +197,16 @@
 		}
 
 		.number {
+			align-self: center;
 			padding-left: var(--space-1);
+		}
+
+		.move {
+			font-size: var(--text-lg);
+		}
+
+		.move.current {
+			box-shadow: inset 0 -2px 0 var(--text-muted);
 		}
 
 		.move.empty:empty {
