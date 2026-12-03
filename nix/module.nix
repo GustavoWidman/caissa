@@ -36,6 +36,54 @@
           Bytes queued for a socket that reads too slowly past which frames for it are dropped.
         '';
       };
+      # The same for each of sync's limits.
+      syncLimits = {
+        maxAccountBytes = "Bytes of blobs one account may store; a push past it answers 413.";
+        maxBlobBytes = "Bytes one blob may hold.";
+        maxRequestBytes = "Bytes one request's body may hold; never less than one write of the largest blob.";
+        requestsPerSecond = "Requests one client may make per second on average; the rest answer 429.";
+        requestBurst = "Requests one client may make in one burst.";
+        accountsPerHour = "Accounts one client may create per hour with `signup = \"open\"`.";
+      };
+      limitOptions =
+        descriptions:
+        lib.mapAttrs (
+          name: description:
+          lib.mkOption {
+            type = lib.types.nullOr lib.types.ints.unsigned;
+            default = null;
+            description = "${description} Null keeps `caissa serve`'s default, which `--help` shows.";
+          }
+        ) descriptions;
+      limitFlags =
+        values:
+        lib.concatLists (
+          lib.mapAttrsToList (name: value: [
+            "--${kebab name}"
+            (toString value)
+          ]) (lib.filterAttrs (_: value: value != null) values)
+        );
+      syncOn = cfg.server.enable && cfg.server.sync.signup != "off";
+      # The service's state directory, under /var/lib, which holds the sync database.
+      stateDir = "caissa";
+
+      # Runs `caissa` as the service's user against the service's database, for the invite and
+      # restore commands: `sudo caissa-admin invite create`.
+      admin = pkgs.writeShellApplication {
+        name = "caissa-admin";
+        runtimeInputs = [
+          pkgs.coreutils
+          pkgs.util-linux
+        ];
+        text = ''
+          export STATE_DIRECTORY=/var/lib/${stateDir}
+          if [ "$(id -u)" -eq 0 ]; then
+            exec runuser -u caissa -- env STATE_DIRECTORY="$STATE_DIRECTORY" ${lib.getExe cfg.server.package} "$@"
+          fi
+          exec ${lib.getExe cfg.server.package} "$@"
+        '';
+      };
+
       kebab =
         name:
         lib.concatMapStrings (c: if lib.toLower c != c then "-${lib.toLower c}" else c) (
@@ -87,8 +135,9 @@
         server = {
           enable = lib.mkEnableOption ''
             caissa's server, which runs the relay that pairs two players' browsers for games
-            over the network. With `services.caissa.enable`, the site's virtual host proxies
-            `/relay/*` to it, which needs upstreamer with WebSocket upgrade support
+            over the network, and sync when `sync.signup` is not off. With
+            `services.caissa.enable`, the site's virtual host proxies `/relay/*` to it, which
+            needs upstreamer with WebSocket upgrade support, and `/sync/v1/*` when sync is on
           '';
 
           package = lib.mkOption {
@@ -103,7 +152,7 @@
             default = 8790;
             description = ''
               The port the server listens on, on 127.0.0.1 only. Browsers reach it through the
-              virtual host at `/relay/<room>`.
+              virtual host at `/relay/<room>` and `/sync/v1`.
             '';
           };
 
@@ -127,16 +176,7 @@
           };
 
           limits = lib.mkOption {
-            type = lib.types.submodule {
-              options = lib.mapAttrs (
-                name: description:
-                lib.mkOption {
-                  type = lib.types.nullOr lib.types.ints.unsigned;
-                  default = null;
-                  description = "${description} Null keeps `caissa serve`'s default, which `--help` shows.";
-                }
-              ) limits;
-            };
+            type = lib.types.submodule { options = limitOptions limits; };
             default = { };
             example = {
               maxRooms = 5000;
@@ -146,6 +186,40 @@
               The relay's limits. Each one is the `caissa serve` flag of its name in kebab case,
               such as `--max-rooms`.
             '';
+          };
+
+          sync = {
+            signup = lib.mkOption {
+              type = lib.types.enum [
+                "off"
+                "invite"
+                "open"
+              ];
+              default = "off";
+              description = ''
+                Who may create a sync account. With `off`, every `/sync/v1` path answers 404 and
+                the app shows no account screens. With `invite`, a new account needs a code from
+                `sudo caissa-admin invite create`. With `open`, anyone may create one, within
+                `limits.accountsPerHour` per client.
+
+                The database is `/var/lib/caissa/caissa.db`. It holds only blobs the devices
+                encrypted. Back it up with `sqlite3 caissa.db ".backup <file>"`, and put a backup
+                back with `sudo caissa-admin restore <file>` while the service is stopped; the
+                file must be readable by the `caissa` user.
+              '';
+            };
+
+            limits = lib.mkOption {
+              type = lib.types.submodule { options = limitOptions syncLimits; };
+              default = { };
+              example = {
+                maxAccountBytes = 128 * 1024 * 1024;
+              };
+              description = ''
+                Sync's limits. Each one is the `caissa serve` flag of its name in kebab case,
+                such as `--max-account-bytes`.
+              '';
+            };
           };
 
           allowedOrigins = lib.mkOption {
@@ -172,6 +246,15 @@
             }
           ];
 
+          users.users.caissa = {
+            isSystemUser = true;
+            group = "caissa";
+            description = "caissa server";
+          };
+          users.groups.caissa = { };
+
+          environment.systemPackages = [ admin ];
+
           systemd.services.caissa-server = {
             description = "caissa server";
             wantedBy = [ "multi-user.target" ];
@@ -196,12 +279,12 @@
                   "--origin"
                   origin
                 ]) cfg.server.allowedOrigins
-                ++ lib.concatLists (
-                  lib.mapAttrsToList (name: value: [
-                    "--${kebab name}"
-                    (toString value)
-                  ]) (lib.filterAttrs (_: value: value != null) cfg.server.limits)
-                )
+                ++ limitFlags cfg.server.limits
+                ++ [
+                  "--signup"
+                  cfg.server.sync.signup
+                ]
+                ++ limitFlags cfg.server.sync.limits
               );
               Restart = "on-failure";
               RestartSec = "5s";
@@ -213,7 +296,11 @@
               TasksMax = 256;
               LimitNOFILE = 8192;
 
-              DynamicUser = true;
+              # A static user, so that caissa-admin can open the database the service writes.
+              User = "caissa";
+              Group = "caissa";
+              StateDirectory = stateDir;
+              StateDirectoryMode = "0700";
               UMask = "0077";
 
               # The server listens on 127.0.0.1 and talks to nothing else.
@@ -293,6 +380,28 @@
                     };
                   }
                   ++ [
+                    (
+                      {
+                        # The server owns /sync/v1; with sync off, it is a 404 and not the app.
+                        name = "sync";
+                        when.path = [
+                          "/sync/v1"
+                          "/sync/v1/*"
+                        ];
+                      }
+                      // (
+                        if syncOn then
+                          {
+                            proxy = {
+                              to = "http://127.0.0.1:${toString cfg.server.port}";
+                              # Replaces whatever the client sent: sync caps requests per client.
+                              headers.X-Real-IP = "{remote_host}";
+                            };
+                          }
+                        else
+                          { error = 404; }
+                      )
+                    )
                     {
                       name = "immutable";
                       when.path = "/_app/immutable/*";

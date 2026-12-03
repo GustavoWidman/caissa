@@ -130,7 +130,7 @@
           };
 
           meta = {
-            description = "caissa's server, which relays games between two players' browsers";
+            description = "caissa's server, which relays games between two players' browsers and syncs a player's devices";
             license = lib.licenses.gpl3Plus;
             mainProgram = "caissa";
           };
@@ -191,7 +191,7 @@
       }
       // caissa-server.passthru.checks
       // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-        relay-vm = pkgs.testers.runNixOSTest (import ./test.nix { inherit self; });
+        server-vm = pkgs.testers.runNixOSTest (import ./test.nix { inherit self; });
       };
     };
 }
