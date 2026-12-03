@@ -405,23 +405,73 @@
 		api?.state.dom.bounds.clear();
 	}
 
+	/** The squares the queued premoves move from and to, tinted on the board. */
+	const premoveSquares = $derived(
+		new Set(queue.flatMap(({ uci }) => [uci.slice(0, 2), uci.slice(2, 4)]))
+	);
+
 	/**
-	 * Whether a press drops the queued premoves: one that neither picks up a piece of the
-	 * player's nor lands on a square the selected piece can premove to, as a tap off the pieces.
+	 * What a press does to the queued premoves. On a square a premove uses it drops them all:
+	 * at once on an empty square or the opponent's piece, and on the player's piece once let go
+	 * there, a tap, so a drag can still premove that piece again ('tap'). Elsewhere it drops them
+	 * unless it picks up a piece of the player's or lands where the selected piece can premove to,
+	 * as a tap off the pieces ('off').
 	 */
-	function dropsPremoves(at: { clientX: number; clientY: number }): boolean {
-		if (!api || !premoving || !queue.length || drawMode) return false;
-		const square = squareAt(at) as Key;
-		if (readPieces(placement).get(square)?.color === side) return false;
+	function premovePress(at: { clientX: number; clientY: number }): 'used' | 'tap' | 'off' | null {
+		if (!api || !premoving || !queue.length || drawMode) return null;
+		const square = squareAt(at);
+		const own = readPieces(placement).get(square as Key)?.color === side;
+		if (premoveSquares.has(square)) return own ? 'tap' : 'used';
+		if (own) return null;
 		const selected = api.state.selected;
-		return !(selected && api.state.movable.dests?.get(selected)?.includes(square));
+		return selected && api.state.movable.dests?.get(selected)?.includes(square as Key)
+			? null
+			: 'off';
+	}
+
+	function dropPremoves() {
+		api?.selectSquare(null);
+		oncancelpremoves?.();
+	}
+
+	/**
+	 * Acts on a press for the queued premoves, and whether it took the press from chessground,
+	 * which would otherwise premove the selected piece to a square a premove already uses.
+	 */
+	function pressPremoves(
+		event: MouseEvent | TouchEvent,
+		at: { clientX: number; clientY: number }
+	): boolean {
+		const press = premovePress(at);
+		if (press === 'off') dropPremoves();
+		if (press === 'used') {
+			event.stopPropagation();
+			dropPremoves();
+			return true;
+		}
+		if (press === 'tap') {
+			const square = squareAt(at);
+			const pressed = queue;
+			const done = new AbortController();
+			// Some browsers define no TouchEvent for a mouse, so the events are told apart by shape.
+			const release = (end: Event) => {
+				done.abort();
+				const where = 'changedTouches' in end ? (end as TouchEvent).changedTouches[0] : end;
+				if (end.type === 'touchcancel' || !where) return;
+				const point = where as { clientX: number; clientY: number };
+				if (queue === pressed && squareAt(point) === square) dropPremoves();
+			};
+			const ends = 'touches' in event ? ['touchend', 'touchcancel'] : ['mouseup'];
+			for (const type of ends) window.addEventListener(type, release, { signal: done.signal });
+		}
+		return false;
 	}
 
 	function onTouch(event: TouchEvent) {
 		remeasure();
 		settle();
 		const touch = event.touches[0];
-		if (event.touches.length === 1 && touch && dropsPremoves(touch)) oncancelpremoves?.();
+		if (event.touches.length === 1 && touch) pressPremoves(event, touch);
 	}
 
 	function onPress(event: MouseEvent) {
@@ -435,7 +485,10 @@
 			event.preventDefault();
 			return oncancelpremoves();
 		}
-		if (!drawPress && event.button === 0 && dropsPremoves(event)) oncancelpremoves?.();
+		if (!drawPress && event.button === 0 && pressPremoves(event, event)) {
+			event.preventDefault();
+			return;
+		}
 		const relay = relayPress(event, key);
 		if (relay) {
 			event.stopPropagation();
