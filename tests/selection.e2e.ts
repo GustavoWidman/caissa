@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { importGame, open, openGame, REVIEW_GAME_ID } from './app.ts';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -13,7 +14,7 @@ async function selects(page: Page, target: Locator): Promise<string> {
 }
 
 test('a double click on the chrome selects none of its text', async ({ page }) => {
-	await page.goto('/more/appearance');
+	await open(page, 'appearance');
 	const theme = page.getByRole('radiogroup', { name: 'Theme' });
 	await expect(theme).toBeVisible();
 	const appearance: Record<string, Locator> = {
@@ -25,7 +26,7 @@ test('a double click on the chrome selects none of its text', async ({ page }) =
 	for (const [name, target] of Object.entries(appearance))
 		expect(await selects(page, target), name).toBe('');
 
-	await page.goto('/more/gameplay');
+	await open(page, 'gameplay');
 	const gameplay: Record<string, Locator> = {
 		"a toggle's label": page.getByText('Show legal moves'),
 		"a toggle's description": page.getByText('Queue moves during')
@@ -33,11 +34,9 @@ test('a double click on the chrome selects none of its text', async ({ page }) =
 	for (const [name, target] of Object.entries(gameplay))
 		expect(await selects(page, target), name).toBe('');
 
-	await page.goto('/more/data');
+	await importGame(page);
 	expect(await selects(page, page.getByRole('button', { name: 'Export' })), 'a button').toBe('');
-	await page.locator('input[type=file]').setInputFiles('tests/fixtures/review-game.json');
-	await expect(page.getByText('Imported 1 game.')).toBeVisible();
-	await page.goto('/play/e2e-review-game');
+	await openGame(page, REVIEW_GAME_ID);
 	const bar = page.locator('.player').filter({ hasText: 'Bram' });
 	await expect(bar).toBeVisible();
 	const game: Record<string, Locator> = {
@@ -50,14 +49,14 @@ test('a double click on the chrome selects none of its text', async ({ page }) =
 });
 
 test('fields and, with a mouse, prose stay selectable', async ({ page, isMobile }) => {
-	await page.goto('/more/profile');
+	await open(page, 'profile');
 	const name = page.getByRole('textbox', { name: 'Your name' });
 	await name.fill('Magnus');
 	await name.selectText();
 	expect(await name.evaluate((el: HTMLInputElement) => el.selectionEnd)).toBe(6);
 
 	test.skip(isMobile, 'a touch screen selects only in fields');
-	await page.goto('/');
+	await open(page, 'home');
 	const prose = page.getByText('The games you finish show up here');
 	const box = (await prose.boundingBox())!;
 	await page.mouse.dblclick(box.x + 20, box.y + box.height / 2);
@@ -67,7 +66,7 @@ test('fields and, with a mouse, prose stay selectable', async ({ page, isMobile 
 test('a tap on a control neither waits for a double-tap zoom nor flashes grey', async ({
 	page
 }) => {
-	await page.goto('/more/appearance');
+	await open(page, 'appearance');
 	const segment = page
 		.getByRole('radiogroup', { name: 'Theme' })
 		.getByRole('radio', { name: 'Dark' });

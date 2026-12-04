@@ -1,10 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-
-async function importGame(page: Page) {
-	await page.goto('/more/data');
-	await page.locator('input[type=file]').setInputFiles('tests/fixtures/review-game.json');
-	await expect(page.getByText('Imported 1 game.')).toBeVisible();
-}
+import { expect, test } from '@playwright/test';
+import { importGame, open, openReview } from './app.ts';
 
 test('reviews an imported game, then reuses the analysis from the games list', async ({ page }) => {
 	test.setTimeout(240_000);
@@ -23,7 +18,7 @@ test('reviews an imported game, then reuses the analysis from the games list', a
 
 	const workers: string[] = [];
 	page.on('worker', (worker) => workers.push(worker.url()));
-	await page.goto('/review/e2e-review-game');
+	await openReview(page);
 	await expect(page.getByRole('status')).toContainText('Analysing');
 	await expect(page.getByRole('status')).toHaveCount(0, { timeout: 180_000 });
 	expect(workers.length).toBeGreaterThan(0);
@@ -52,7 +47,7 @@ test('reviews an imported game, then reuses the analysis from the games list', a
 	await expect(coach).not.toHaveText(mistake);
 
 	workers.length = 0;
-	await page.goto('/games');
+	await open(page, 'games');
 	await expect(page.getByTitle('Your accuracy')).toHaveText(/^\d+\.\d$/);
 	await page.getByRole('link', { name: 'Review', exact: true }).click();
 	await expect(page.getByLabel('You accuracy')).toHaveText(/^\d+\.\d$/);
@@ -72,7 +67,7 @@ test.describe('before the analysis', () => {
 		await importGame(page);
 		// The engine never loads, so no position is analysed.
 		await page.route('**/engine/**', () => undefined);
-		await page.goto('/review/e2e-review-game');
+		await openReview(page);
 		await expect(page.getByRole('status')).toHaveText('Analysing 0%');
 		const graph = page.getByRole('slider', { name: 'Evaluation graph' });
 		await expect(graph.locator('svg')).toBeVisible();

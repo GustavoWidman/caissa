@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { open } from './app.ts';
 
 test.use({ serviceWorkers: 'block', colorScheme: 'dark' });
 
@@ -39,7 +40,7 @@ const settled = (page: Page) =>
 	);
 
 test('the whole page and the browser bar change theme in the same frame', async ({ page }) => {
-	await page.goto('/more/appearance');
+	await open(page, 'appearance');
 	await expect(page.getByRole('radiogroup', { name: 'Theme' })).toBeVisible();
 	for (const theme of ['Light', 'Dark', 'Light']) {
 		const first = await pick(page, theme);
@@ -50,7 +51,7 @@ test('the whole page and the browser bar change theme in the same frame', async 
 });
 
 test('the browser bar follows the system while the theme does', async ({ page }) => {
-	await page.goto('/more/appearance');
+	await open(page, 'appearance');
 	await expect(page.getByRole('radiogroup', { name: 'Theme' })).toBeVisible();
 	const bar = () =>
 		page.evaluate(() =>
