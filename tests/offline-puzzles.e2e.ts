@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { controlled, open } from './app.ts';
 
 const SHARDS = readdirSync('static/lichess-puzzles')
 	.filter((f) => f.endsWith('.json'))
@@ -16,7 +17,7 @@ async function download(page: Page) {
 		const path = new URL(request.url()).pathname;
 		if (SHARDS.includes(path)) fetched.add(path);
 	});
-	await page.goto('/more/data');
+	await open(page, 'data');
 	const row = page.locator('.row', { hasText: 'Offline puzzles' });
 	await expect(row).toContainText(`${PUZZLES} puzzles,`);
 	await row.getByRole('button', { name: 'Download' }).click();
@@ -45,23 +46,19 @@ test.describe('with no service worker in control', () => {
 	});
 
 	test('the puzzles hub says when every puzzle plays offline', async ({ page }) => {
-		await page.goto('/puzzles');
+		await open(page, 'puzzles');
 		await expect(
 			page.getByRole('link', { name: 'Save every puzzle for offline play' })
 		).toBeVisible();
 		await download(page);
-		await page.goto('/puzzles');
+		await open(page, 'puzzles');
 		await expect(page.getByText(`All ${PUZZLES} puzzles play offline.`)).toBeVisible();
 	});
 });
 
 test('saved puzzle shards stay saved and answer offline', async ({ page, context }) => {
 	await reloadedSaved(page, await download(page));
-	await expect
-		.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), {
-			timeout: 30_000
-		})
-		.toBe(true);
+	await controlled(page);
 	await context.setOffline(true);
 	const answered = await page.evaluate(
 		(paths) =>
