@@ -525,7 +525,8 @@ database alone, such as a backup, hands out no sync key.
 The file is `--passkey-keys`, or `passkey-keys` beside the database. It holds one server key per
 line, 32 bytes in unpadded base64url. The first line seals, and every line opens. When the file
 does not exist, `caissa serve` creates it, readable by its own user only, with one new key.
-`caissa serve` refuses to start when the file is open to group or others.
+`caissa serve` refuses to start when the file is open to others, or to its group anywhere but the
+credentials directory systemd hands the service, which only the service's user can enter.
 
 The key file must never be backed up with the database: whoever holds both holds the sync key of
 every server-held passkey. The default puts the file beside the database, where a backup of the
