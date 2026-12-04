@@ -6,6 +6,7 @@
 	import { keyIn } from '#lib/sync/keys.ts';
 	import { session } from '#lib/sync/session.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
+	import TextField from '#lib/ui/TextField.svelte';
 	import { errorText } from '../../settings/account.ts';
 	import { getStore } from '../../store.ts';
 	import Scanner from '../Scanner.svelte';
@@ -171,8 +172,8 @@
 		</div>
 		<p class="or">or paste a link or key</p>
 		<form class="paste" onsubmit={paste}>
-			<input
-				class="field"
+			<TextField
+				mono
 				type="text"
 				placeholder="Link or key"
 				aria-label="Link or key"
@@ -219,36 +220,6 @@
 	.paste {
 		display: flex;
 		gap: var(--space-2);
-	}
-
-	.field {
-		flex: 1;
-		min-width: 0;
-		height: 2.75rem;
-		padding: 0 var(--space-3);
-		border: 0;
-		border-radius: var(--radius-md);
-		background: var(--surface-3);
-		font-family: var(--font-mono);
-		font-size: var(--text-md);
-	}
-
-	@media (min-width: 760px) {
-		.field {
-			height: 2.5rem;
-		}
-	}
-
-	/* iOS zooms into a focused field set under 16px. */
-	@media (max-width: 759px) {
-		.field {
-			font-size: var(--text-lg);
-		}
-	}
-
-	.field:focus {
-		outline: 2px solid var(--focus);
-		outline-offset: 0;
 	}
 
 	.ask {

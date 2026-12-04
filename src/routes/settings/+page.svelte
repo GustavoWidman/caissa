@@ -25,6 +25,7 @@
 	import Page from '#lib/ui/Page.svelte';
 	import Section from '#lib/ui/Section.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
+	import TextField from '#lib/ui/TextField.svelte';
 	import Toggle from '#lib/ui/Toggle.svelte';
 	import { annotationShape } from '#lib/ui/classes.ts';
 	import { session } from '#lib/sync/session.svelte.ts';
@@ -390,13 +391,13 @@
 				<List>
 					<ListRow title="Your name" label>
 						{#snippet trailing()}
-							<input
-								class="text-input"
+							<TextField
 								type="text"
-								maxlength="24"
+								maxlength={24}
 								autocomplete="nickname"
 								value={s.playerName}
 								onchange={(e) => set({ playerName: e.currentTarget.value.trim() || 'You' })}
+								--field-width="16rem"
 							/>
 						{/snippet}
 					</ListRow>
@@ -824,30 +825,6 @@
 		border-radius: 50%;
 		background: var(--thumb);
 		box-shadow: 0 0 0 1px var(--border-strong);
-	}
-
-	.text-input {
-		flex: 1 1 8rem;
-		max-width: 16rem;
-		min-width: 0;
-		height: 2.25rem;
-		padding: 0 var(--space-3);
-		border: 0;
-		border-radius: var(--radius-sm);
-		background: var(--surface-3);
-		font-size: var(--text-md);
-	}
-
-	/* iOS zooms into a focused field set under 16px. */
-	@media (max-width: 759px) {
-		.text-input {
-			font-size: var(--text-lg);
-		}
-	}
-
-	.text-input:focus {
-		outline: 2px solid var(--focus);
-		outline-offset: 0;
 	}
 
 	.reach {
