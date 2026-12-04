@@ -15,9 +15,6 @@
 	"src/lib/ui/Clock.svelte": {
 		"transition-list": 1
 	},
-	"src/lib/ui/EvalBar.svelte": {
-		"motion": 1
-	},
 	"src/lib/ui/PlayerBar.svelte": {
 		"motion": 1
 	},

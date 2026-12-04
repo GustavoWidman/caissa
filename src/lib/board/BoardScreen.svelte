@@ -143,7 +143,9 @@
 		min-width: 0;
 	}
 
+	/* Positioned, to hold in place what fades out of it as the rest closes up. */
 	.message {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);

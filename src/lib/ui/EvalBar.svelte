@@ -1,7 +1,9 @@
 <script lang="ts">
 	import type { Color, Score } from '#lib/chess/types.ts';
 	import { expectedPoints } from '#lib/review/points.ts';
+	import { fade } from 'svelte/transition';
 	import { formatScore } from './format.ts';
+	import { duration, easeIn, easeOut } from './motion.ts';
 
 	interface Props {
 		/** From White's point of view. Null shows an even bar while the engine starts. */
@@ -36,6 +38,8 @@
 	aria-valuemax={100}
 	aria-valuenow={Math.round(share * 100)}
 	aria-valuetext={label}
+	in:fade={{ duration: duration('base'), easing: easeOut }}
+	out:fade={{ duration: duration('fast'), easing: easeIn }}
 >
 	<div class="white" style:--share={share}></div>
 	{#if label}
@@ -69,7 +73,7 @@
 		position: absolute;
 		inset: 0;
 		background: var(--eval-white);
-		transition: scale 450ms cubic-bezier(0.25, 0.8, 0.3, 1);
+		transition: scale var(--dur-data) var(--ease-out);
 	}
 
 	.vertical .white {
@@ -88,12 +92,6 @@
 
 	.horizontal.flipped .white {
 		transform-origin: right;
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.white {
-			transition: none;
-		}
 	}
 
 	.label {
