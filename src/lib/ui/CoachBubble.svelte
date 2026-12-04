@@ -48,7 +48,7 @@
 
 <!-- A new note rises in over the last as it fades. -->
 {#snippet note()}
-	<Swap key={`${headline}\n${body ?? ''}`}>{@render said()}</Swap>
+	<Swap key={`${headline}\n${body ?? ''}`} sequenced>{@render said()}</Swap>
 {/snippet}
 
 {#snippet said()}

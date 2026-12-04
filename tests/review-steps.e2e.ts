@@ -369,3 +369,29 @@ test.describe('the evaluation graph', () => {
 		await expect(graph.locator('.tip')).toHaveText(/\d/);
 	});
 });
+
+test('a new coach note waits for the last to fade, so the two never print over each other', async ({
+	page
+}) => {
+	await importAnalysed(page);
+	await openSummary(page);
+	await page.getByRole('button', { name: 'Start review' }).click();
+	await expect(page.locator('.coach')).toBeVisible();
+	await page.waitForTimeout(600);
+	await page.evaluate(() => {
+		const frames: number[] = [];
+		(window as unknown as { overlaps: number[] }).overlaps = frames;
+		const tick = () => {
+			const shown = [...document.querySelectorAll('.coach .swap > .content')].filter(
+				(el) => Number(getComputedStyle(el).opacity) > 0.15
+			);
+			frames.push(shown.length);
+			if (frames.length < 90) requestAnimationFrame(tick);
+		};
+		requestAnimationFrame(tick);
+	});
+	await page.getByRole('button', { name: 'Next mistake' }).click();
+	await page.waitForTimeout(1600);
+	const frames = await page.evaluate(() => (window as unknown as { overlaps: number[] }).overlaps);
+	expect(Math.max(...frames)).toBe(1);
+});
