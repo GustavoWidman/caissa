@@ -40,7 +40,7 @@
 		margin: 0;
 		padding: var(--space-2) var(--space-3);
 		font-size: var(--text-sm);
-		line-height: 1.25;
+		line-height: var(--leading-snug);
 	}
 
 	.eco {
