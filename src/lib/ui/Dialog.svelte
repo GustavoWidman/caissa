@@ -10,6 +10,10 @@
 		cancelLabel?: string;
 		/** Colours the confirm button for a destructive action. */
 		danger?: boolean;
+		/**
+		 * Called as the dialog starts to close by its confirm button, so a dialog it opens takes
+		 * over while this one leaves and the page stays dimmed between the two.
+		 */
 		onconfirm: () => void;
 	}
 
@@ -70,6 +74,7 @@
 		if (!confirmLabel) return;
 		confirmed = true;
 		open = false;
+		onconfirm?.();
 	}
 </script>
 
@@ -87,8 +92,7 @@
 		if (dialog.open) return;
 		closing = false;
 		open = false;
-		if (confirmed) onconfirm?.();
-		else oncancel?.();
+		if (!confirmed) oncancel?.();
 	}}
 	oncancel={(e) => {
 		e.preventDefault();
