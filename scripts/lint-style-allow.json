@@ -32,9 +32,6 @@
 	"src/routes/play/+page.svelte": {
 		"z-index": 1
 	},
-	"src/routes/play/[id]/Count.svelte": {
-		"motion": 1
-	},
 	"src/routes/play/[id]/Game.svelte": {
 		"z-index": 1
 	}
