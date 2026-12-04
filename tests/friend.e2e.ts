@@ -121,6 +121,54 @@ test('two friends agree on terms, play, reload and agree a draw', async ({ brows
 	await expect(ana.getByText('Bo').filter({ visible: true }).first()).toBeVisible();
 });
 
+/**
+ * Gives the page's next loads a `closeStore()` that closes every connection they opened to the
+ * store, as WebKit does when its storage process exits.
+ */
+async function closable(page: Page) {
+	await page.context().addInitScript(() => {
+		const opened: IDBDatabase[] = [];
+		const open = indexedDB.open.bind(indexedDB);
+		indexedDB.open = (name, version) => {
+			const request = open(name, version);
+			request.addEventListener('success', () => opened.push(request.result));
+			return request;
+		};
+		Object.assign(window, {
+			closeStore: () => {
+				for (const db of opened) db.close();
+			}
+		});
+	});
+}
+
+test('a friend whose browser closed the store before Ready reloads back into the game', async ({
+	browser
+}) => {
+	test.setTimeout(120_000);
+	const ana = await person(browser, 'Ana');
+	const bo = await person(browser, 'Bo');
+	await closable(bo);
+
+	await ana.goto('/friend');
+	await expect(ana.getByText('Send your friend the link below.')).toBeVisible();
+	await bo.goto(await inviteOf(ana));
+	await expect(bo.getByRole('heading', { name: 'Game with Ana' })).toBeVisible();
+	await bo.evaluate(() => (window as unknown as { closeStore(): void }).closeStore());
+
+	await ana.getByRole('button', { name: 'Ready' }).click();
+	await bo.getByRole('button', { name: 'Ready' }).click();
+	for (const page of [ana, bo]) await expect(page.locator('cg-board')).toBeVisible();
+	const anaWhite = (await ana.locator('.cg-wrap.orientation-white').count()) > 0;
+	const [white, black] = anaWhite ? [ana, bo] : [bo, ana];
+	await play(white, black, 'e2e4');
+	await play(black, white, 'e7e5');
+
+	await bo.reload();
+	await expect(moves(bo)).toHaveCount(2);
+	await play(white, black, 'g1f3');
+});
+
 test('a room open in a second tab waits there until the first lets it go', async ({ browser }) => {
 	const ana = await person(browser, 'Ana');
 	await ana.goto('/friend');
