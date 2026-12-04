@@ -203,9 +203,32 @@
                 `limits.accountsPerHour` per client.
 
                 The database is `/var/lib/caissa/caissa.db`. It holds only blobs the devices
-                encrypted. Back it up with `sqlite3 caissa.db ".backup <file>"`, and put a backup
-                back with `sudo caissa-admin restore <file>` while the service is stopped; the
-                file must be readable by the `caissa` user.
+                encrypted, and the sync keys of server-held passkeys sealed under the server key
+                of `passkeyKeysFile`. Back it up with `sqlite3 caissa.db ".backup <file>"`, and
+                put a backup back with `sudo caissa-admin restore <file>` while the service is
+                stopped; the file must be readable by the `caissa` user.
+              '';
+            };
+
+            passkeyKeysFile = lib.mkOption {
+              type = lib.types.nullOr lib.types.str;
+              default = null;
+              example = "/run/secrets/caissa-passkey-keys";
+              description = ''
+                The file of server keys that seal the sync key of each server-held passkey: one
+                key per line, 32 bytes in unpadded base64url, the first sealing and every one
+                opening. A passkey is server-held when its password manager has no WebAuthn
+                `prf` and the player lets the server keep the key. The service reads the file
+                through systemd's `LoadCredential`, so it may belong to root.
+
+                With null, the server keeps the keys in `/var/lib/caissa/passkey-keys`, which it
+                creates with one new key. Either way, keep the file out of the database's
+                backups, so that a backup alone hands out no sync key.
+
+                To rotate the key, put a new one on the first line, from `head -c 32
+                /dev/urandom | basenc --base64url | tr -d =`, keep the old ones below it, and
+                restart the service. At start it seals every server-held passkey again under the
+                first key, and says so in its log; then the old lines can go.
               '';
             };
 
@@ -284,8 +307,15 @@
                   "--signup"
                   cfg.server.sync.signup
                 ]
+                ++ lib.optionals (cfg.server.sync.passkeyKeysFile != null) [
+                  "--passkey-keys"
+                  "%d/passkey-keys"
+                ]
                 ++ limitFlags cfg.server.sync.limits
               );
+              LoadCredential = lib.optional (
+                cfg.server.sync.passkeyKeysFile != null
+              ) "passkey-keys:${cfg.server.sync.passkeyKeysFile}";
               Restart = "on-failure";
               RestartSec = "5s";
 

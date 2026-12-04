@@ -53,6 +53,8 @@
     listed = machine.succeed("caissa-admin invite list")
     assert "        1  " in listed, listed
     machine.succeed("test $(stat -c %U /var/lib/caissa/caissa.db) = caissa")
+    # the server key for server-held passkeys sits beside the database, for the service alone
+    machine.succeed("test $(stat -c %U:%a /var/lib/caissa/passkey-keys) = caissa:600")
     machine.succeed(f"bun ${./sync-check.ts} http://127.0.0.1:8790 setup {invite}")
 
     # a restore refuses while the service holds the database
