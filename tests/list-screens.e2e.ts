@@ -41,6 +41,34 @@ test.describe('on a wider screen', () => {
 		});
 });
 
+test('the headings over tiles line up with the tiles', async ({ page }) => {
+	for (const [screen, title, group] of [
+		['/play', 'Bots', 'Opponent'],
+		['/puzzles', 'Theme', 'Theme']
+	] as const) {
+		await page.goto(screen);
+		const heading = page.getByRole('heading', { name: title, exact: true });
+		const tile = page.getByRole('radiogroup', { name: group }).getByRole('radio').first();
+		await expect(tile).toBeVisible();
+		const [h, t] = [(await heading.boundingBox())!, (await tile.boundingBox())!];
+		expect(Math.round(h.x), `${title} on ${screen}`).toBe(Math.round(t.x));
+	}
+});
+
+test('every bot tile shows its whole description at desktop widths', async ({ page, isMobile }) => {
+	test.skip(isMobile, 'a phone shows the names only');
+	for (const width of [1440, 1280, 1024]) {
+		await page.setViewportSize({ width, height: 800 });
+		await page.goto('/play');
+		const blurbs = page.getByRole('radiogroup', { name: 'Opponent' }).locator('.blurb');
+		await expect(blurbs.first()).toBeVisible();
+		const cut = await blurbs.evaluateAll((all) =>
+			all.filter((b) => b.scrollHeight > b.clientHeight + 1).map((b) => b.textContent)
+		);
+		expect(cut, `at ${width}`).toEqual([]);
+	}
+});
+
 test('the two link screens name each other by the titles they carry', async ({ page }) => {
 	await page.goto('/account/link');
 	await expect(page.getByText('open More › Account › Link another device.')).toBeVisible();
