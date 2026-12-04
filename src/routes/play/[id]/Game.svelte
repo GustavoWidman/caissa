@@ -616,8 +616,8 @@
 	{/snippet}
 
 	<!--
-		What is said stands at the top: the result once the game is over, else the bot's line on a
-		phone and Caissa's note. What asks for an answer stands at the foot, over the controls.
+		What is said stands at the top: the result once the game is over, else Caissa's note and,
+		on a phone, the bot's line under it. What asks for an answer stands at the foot.
 	-->
 	{#snippet message()}
 		<div class="voices">
@@ -627,8 +627,8 @@
 					{TERMINATION[ended.termination]}
 				</p>
 			{:else}
-				{#if session.bot && !desktop.current}{@render speech('inline')}{/if}
 				{@render coach(desktop.current, desktop.current ? 'card' : 'speech')}
+				{#if session.bot && !desktop.current}{@render speech('inline')}{/if}
 			{/if}
 		</div>
 		<div class="asks">
