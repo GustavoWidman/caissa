@@ -87,7 +87,11 @@ test('two friends agree on terms, play, reload and agree a draw', async ({ brows
 
 	await ana.getByRole('button', { name: 'Ready' }).click();
 	await bo.getByRole('button', { name: 'Ready' }).click();
-	for (const page of [ana, bo]) await expect(page.locator('cg-board')).toBeVisible();
+	for (const page of [ana, bo]) {
+		await expect(page.locator('cg-board')).toBeVisible();
+		// The lobby has stepped into the game, which takes moves from here.
+		await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+	}
 
 	const anaWhite = (await ana.locator('.cg-wrap.orientation-white').count()) > 0;
 	const [white, black] = anaWhite ? [ana, bo] : [bo, ana];
@@ -158,7 +162,11 @@ test('a friend whose browser closed the store before Ready reloads back into the
 
 	await ana.getByRole('button', { name: 'Ready' }).click();
 	await bo.getByRole('button', { name: 'Ready' }).click();
-	for (const page of [ana, bo]) await expect(page.locator('cg-board')).toBeVisible();
+	for (const page of [ana, bo]) {
+		await expect(page.locator('cg-board')).toBeVisible();
+		// The lobby has stepped into the game, which takes moves from here.
+		await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+	}
 	const anaWhite = (await ana.locator('.cg-wrap.orientation-white').count()) > 0;
 	const [white, black] = anaWhite ? [ana, bo] : [bo, ana];
 	await play(white, black, 'e2e4');
@@ -192,7 +200,11 @@ async function seated(browser: Browser): Promise<[Page, Page]> {
 	await expect(bo.getByRole('heading', { name: 'Game with Ana' })).toBeVisible();
 	await ana.getByRole('button', { name: 'Ready' }).click();
 	await bo.getByRole('button', { name: 'Ready' }).click();
-	for (const page of [ana, bo]) await expect(page.locator('cg-board')).toBeVisible();
+	for (const page of [ana, bo]) {
+		await expect(page.locator('cg-board')).toBeVisible();
+		// The lobby has stepped into the game, which takes moves from here.
+		await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+	}
 	return [ana, bo];
 }
 

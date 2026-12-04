@@ -336,7 +336,11 @@ test.describe('back to the game from its history', () => {
 		await expect(ana.getByRole('heading', { name: 'Game with Bo' })).toBeVisible();
 		await ana.getByRole('button', { name: 'Ready' }).click();
 		await bo.getByRole('button', { name: 'Ready' }).click();
-		for (const page of [ana, bo]) await expect(page.locator('cg-board')).toBeVisible();
+		for (const page of [ana, bo]) {
+			await expect(page.locator('cg-board')).toBeVisible();
+			// The lobby has stepped into the game, which takes moves from here.
+			await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+		}
 		const anaWhite = (await ana.locator('.cg-wrap.orientation-white').count()) > 0;
 		const [white, black] = anaWhite ? [ana, bo] : [bo, ana];
 		const plan: [Page, string][] = [

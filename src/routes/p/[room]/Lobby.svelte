@@ -60,7 +60,8 @@
 		const terms = lobby.agreed?.terms;
 		if (!terms) return '';
 		const color = colorOf(terms, role);
-		return color === 'random' ? 'Random side' : color === 'white' ? 'White' : 'Black';
+		// A random side shows in the terms; a seat names only a settled side.
+		return color === 'random' ? '' : color === 'white' ? 'White' : 'Black';
 	}
 
 	async function copy() {
@@ -106,7 +107,7 @@
 		<span class="meta tabular">
 			{[side, rating === null ? '' : String(rating)].filter(Boolean).join(' · ')}
 		</span>
-		{#if mine || lobby.peer}
+		{#if lobby.peer}
 			{@const ready = mine ? readyMe : readyThem}
 			<span class="ready">
 				<Chip tone={ready ? 'positive' : 'neutral'}>{ready ? 'Ready' : 'Not ready'}</Chip>
@@ -115,11 +116,8 @@
 	</div>
 {/snippet}
 
-<section class="lobby card" aria-labelledby="lobby-title">
-	<header>
-		<h2 id="lobby-title">{lobby.peer ? `Game with ${friend}` : 'Play a friend'}</h2>
-		<ConnectionChip state={match.connection} />
-	</header>
+<section class="lobby card" aria-label="Lobby">
+	<div class="connection"><ConnectionChip state={match.connection} /></div>
 
 	<div class="seats">
 		{@render seat(me)}
@@ -137,18 +135,38 @@
 		<p class="notice" role="status">{friend} left. They can come back with the same link.</p>
 	{/if}
 
+	{#if link && (!lobby.peer || left)}
+		<div class="invite">
+			<span class="link">{shownLink}</span>
+			<Button size="sm" icon={copied ? 'check' : 'copy'} onclick={copy}>
+				<!-- Both labels hold the button's width, so it keeps its size as one replaces the other. -->
+				<span class="labels">
+					<span class:shown={!copied}>Copy</span>
+					<span class:shown={copied}>Copied</span>
+				</span>
+			</Button>
+			{#if canShare}
+				<Button size="sm" icon="share" onclick={share}>Share</Button>
+			{/if}
+		</div>
+	{/if}
+
 	{#if rows.length}
-		<div class="terms" aria-label="Terms">
+		<div class="terms" role="group" aria-labelledby="terms-title">
+			<div class="terms-head">
+				<h2 id="terms-title">Terms</h2>
+				{#if view.settled}<Chip tone="positive" icon="check">Both agree</Chip>{/if}
+			</div>
 			{#each rows as row (row.key)}
 				<div class="term" class:changed={row.changed}>
 					<span class="t-label">{row.label}</span>
 					<span class="t-value">{row.value}</span>
 					{#if row.changed}
-						<Chip tone="warning">
-							{view.pending === 'friend' ? `${friend} changed this` : `Waiting for ${friend}`}
-						</Chip>
-					{:else if view.settled}
-						<Chip tone="positive" icon="check">Both agree</Chip>
+						<span class="t-chip">
+							<Chip tone="warning">
+								{view.pending === 'friend' ? `${friend} changed this` : `Waiting for ${friend}`}
+							</Chip>
+						</span>
 					{/if}
 				</div>
 			{/each}
@@ -187,20 +205,9 @@
 			</div>
 		{/if}
 		<p class="lock">
-			<Icon name="lock" size={14} />When you are both ready, these terms lock for the whole game.
+			<Icon name="lock" size={14} />
+			When you are both ready, these terms lock for the whole game.
 		</p>
-	{/if}
-
-	{#if link}
-		<div class="invite">
-			<span class="link">{shownLink}</span>
-			<Button size="sm" icon={copied ? 'check' : 'copy'} onclick={copy}>
-				{copied ? 'Copied' : 'Copy'}
-			</Button>
-			{#if canShare}
-				<Button size="sm" icon="share" onclick={share}>Share</Button>
-			{/if}
-		</div>
 	{/if}
 </section>
 
@@ -216,29 +223,15 @@
 
 <style>
 	.lobby {
-		width: 100%;
-		max-width: 30rem;
-		margin-inline: auto;
-		padding: var(--space-5);
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);
+		padding: var(--space-4);
 	}
 
-	header {
+	.connection {
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-2);
-	}
-
-	h2 {
-		font-size: var(--text-md);
-		font-weight: var(--weight-bold);
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		justify-content: center;
 	}
 
 	.seats {
@@ -250,7 +243,7 @@
 	.seat {
 		display: grid;
 		justify-items: center;
-		gap: 2px;
+		gap: var(--space-half);
 		min-width: 0;
 		text-align: center;
 	}
@@ -292,12 +285,17 @@
 	}
 
 	.ready {
-		margin-top: var(--space-2);
+		margin-top: var(--space-1);
 	}
 
 	.notice {
 		color: var(--text-muted);
 		text-align: center;
+	}
+
+	/* The sentence that sends the link sits right over it. */
+	.notice:has(+ .invite) {
+		margin-bottom: calc(-1 * var(--space-2));
 	}
 
 	.notice.small {
@@ -315,12 +313,28 @@
 		overflow: hidden;
 	}
 
+	.terms-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+		min-height: 2.5rem;
+		padding: var(--space-1) var(--space-3);
+		border-bottom: 1px solid var(--border);
+	}
+
+	h2 {
+		color: var(--text-muted);
+		font-size: var(--text-sm);
+		font-weight: var(--weight-medium);
+	}
+
 	.term {
 		display: grid;
-		grid-template-columns: 7rem 1fr auto;
-		gap: var(--space-2) var(--space-3);
-		align-items: center;
-		padding: var(--space-3);
+		grid-template-columns: 7rem 1fr;
+		gap: var(--space-1) var(--space-3);
+		align-items: baseline;
+		padding: var(--space-2) var(--space-3);
 		font-size: var(--text-sm);
 	}
 
@@ -340,14 +354,9 @@
 		font-weight: var(--weight-medium);
 	}
 
-	@media (max-width: 479px) {
-		.term {
-			grid-template-columns: 1fr auto;
-		}
-
-		.t-label {
-			grid-column: 1 / -1;
-		}
+	.t-chip {
+		grid-column: 2;
+		display: flex;
 	}
 
 	.row {
@@ -357,18 +366,18 @@
 		gap: var(--space-2);
 	}
 
+	/* The lock leads the sentence's first line, wherever the sentence wraps. */
 	.lock {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: var(--space-2);
 		color: var(--text-muted);
 		font-size: var(--text-sm);
 		text-align: center;
+		text-wrap: balance;
 	}
 
 	.lock :global(.icon) {
-		flex: none;
+		display: inline-block;
+		margin-right: var(--space-1);
+		vertical-align: -2px;
 	}
 
 	.invite {
@@ -386,7 +395,27 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		font-family: var(--font-mono);
 		font-size: var(--text-sm);
+		-webkit-user-select: text;
+		user-select: text;
+	}
+
+	.labels {
+		display: grid;
+	}
+
+	.labels > span {
+		grid-area: 1 / 1;
+		visibility: hidden;
+	}
+
+	.labels > .shown {
+		visibility: visible;
+	}
+
+	@media (min-width: 760px) {
+		.lobby {
+			padding: var(--space-5);
+		}
 	}
 </style>

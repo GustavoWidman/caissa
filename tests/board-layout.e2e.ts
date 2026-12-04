@@ -383,7 +383,11 @@ const friendOnline: Flow = async (look, { page, browser }) => {
 		await expect(bo.getByRole('heading', { name: 'Game with Ana' })).toBeVisible();
 		await ana.getByRole('button', { name: 'Ready' }).click();
 		await bo.getByRole('button', { name: 'Ready' }).click();
-		for (const p of [ana, bo]) await expect(p.locator('cg-board')).toBeVisible();
+		for (const p of [ana, bo]) {
+			await expect(p.locator('cg-board')).toBeVisible();
+			// The lobby has stepped into the game, which takes moves from here.
+			await expect(p.locator('html')).not.toHaveAttribute('data-navigation');
+		}
 		const anaWhite = (await ana.locator('.cg-wrap.orientation-white').count()) > 0;
 		const [white, black] = anaWhite ? [ana, bo] : [bo, ana];
 		await look(white, 'start');
