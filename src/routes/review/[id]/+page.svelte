@@ -606,6 +606,20 @@
 		min-height: 0;
 	}
 
+	/* On a phone it is as tall as it needs, so the message area knows when it runs longer. */
+	@media (max-width: 759px) {
+		.summary-pane {
+			flex: 1 0 auto;
+		}
+	}
+
+	/* On a short phone its parts close up, so it all still shows. */
+	@media (max-width: 759px) and (max-height: 700px) {
+		.summary-pane {
+			gap: var(--space-2);
+		}
+	}
+
 	.analysis {
 		flex: none;
 		display: grid;

@@ -209,6 +209,19 @@
 		padding: var(--space-half) var(--space-1);
 	}
 
+	/* On a short phone the rows close up and the graph gives up height, so it all still shows. */
+	@media (max-width: 759px) and (max-height: 700px) {
+		.counts td,
+		.counts th {
+			padding-block: 1px;
+		}
+
+		.summary > .graph {
+			flex-basis: 3rem;
+			min-height: 3rem;
+		}
+	}
+
 	.count,
 	.rating {
 		width: 2.5rem;
