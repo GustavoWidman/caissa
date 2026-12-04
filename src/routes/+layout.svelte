@@ -35,7 +35,11 @@
 	/** A screen pushed over a tab, which takes the whole phone screen under a nav bar of its own. */
 	const pushed = $derived(screen.depth > 0);
 	const phone = new MediaQuery('(max-width: 759px)');
-	const nav = $derived<NavItem[]>(TABS.map((t) => ({ ...t, current: t.tab === screen.tab })));
+	/** Play and a game started from it, where the sidebar's Play button is the current place. */
+	const playing = $derived(['/play', '/play/[id]', '/p/[room]'].includes(screen.route));
+	const nav = $derived<NavItem[]>(
+		TABS.map((t) => ({ ...t, current: !playing && t.tab === screen.tab }))
+	);
 
 	/** A tap on the tab of the screen already at its root scrolls it back to the top. */
 	function retap(event: MouseEvent, href: string) {
@@ -206,6 +210,7 @@
 				{variant}
 				home={resolve('/')}
 				play={resolve('/play')}
+				{playing}
 				profile={resolve('/more/profile')}
 				{nav}
 				{you}

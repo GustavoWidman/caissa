@@ -31,7 +31,13 @@
 </script>
 
 {#if href}
-	<a class="button {variant} {size}" class:block class:hit-area={size === 'sm'} {href}>
+	<a
+		class="button {variant} {size}"
+		class:block
+		class:hit-area={size === 'sm'}
+		{href}
+		aria-current={rest['aria-current']}
+	>
 		{#if icon}<Icon name={icon} size={size === 'sm' ? 16 : 20} />{/if}
 		{@render children()}
 	</a>
