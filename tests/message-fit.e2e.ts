@@ -95,7 +95,7 @@ for (const phone of PHONES)
 			for (const [file, rank] of [
 				[4, 2],
 				[4, 4]
-			])
+			] as const)
 				await page.mouse.click(board.x + (file + 0.5) * cell, board.y + (8.5 - rank) * cell);
 			await expect(page.locator('.move-list button.move')).toHaveCount(2, { timeout: 15_000 });
 			await page.getByRole('button', { name: 'Hint' }).click();
