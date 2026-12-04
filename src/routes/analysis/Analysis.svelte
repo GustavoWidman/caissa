@@ -32,6 +32,7 @@
 	import { START_FEN, isUci, parseFenText } from '#lib/chess/position.ts';
 	import type { Color, Evaluation, Fen, SquareName, Uci } from '#lib/chess/types.ts';
 	import { createEngine, type Engine } from '#lib/engine/index.ts';
+	import { steadyLines } from '#lib/engine/steady.ts';
 	import TypedMove from '#lib/keys/TypedMove.svelte';
 	import { MoveTyping, useShortcuts } from '#lib/keys/shortcuts.svelte.ts';
 	import { judgeMove, type MoveClass } from '#lib/review/index.ts';
@@ -109,6 +110,19 @@
 	const node = $derived(nodeOf(tree, selected));
 	const line = $derived(pathTo(tree, selected).map((n) => n.fen));
 	const evaluation = $derived(live?.fen === node.fen ? live : (evals.get(node.fen) ?? null));
+	/** The lines as shown, which keep their order while the engine flips between near-equal moves. */
+	let lastShown: Evaluation | null = null;
+	const shown = $derived.by(() => {
+		lastShown = evaluation && steadyLines(lastShown, evaluation);
+		return lastShown;
+	});
+	/** How the game stands when the position on the board ends it, which leaves no line to show. */
+	const ended = $derived.by(() => {
+		if (!evaluation || evaluation.lines.length) return null;
+		const { score } = evaluation;
+		if (score.kind !== 'mate') return 'Stalemate';
+		return `Checkmate. ${score.winner === 'white' ? 'White' : 'Black'} wins.`;
+	});
 	const lastMove = $derived(
 		node.move
 			? ([node.move.uci.slice(0, 2), node.move.uci.slice(2, 4)] as [SquareName, SquareName])
@@ -270,7 +284,7 @@
 	const moveClass = $derived(node.move ? (classOf(node) ?? null) : null);
 	const shapes = $derived.by((): DrawShape[] => {
 		const out = marksToShapes(marks);
-		const best = engineOn ? evaluation?.lines[0]?.pv[0] : undefined;
+		const best = engineOn ? shown?.lines[0]?.pv[0] : undefined;
 		if (best)
 			out.push({ orig: best.slice(0, 2) as Key, dest: best.slice(2, 4) as Key, brush: 'best' });
 		if (moveClass && node.move)
@@ -348,7 +362,7 @@
 
 {#snippet depth()}
 	<span class="depth tabular">
-		{#if engineOn}{evaluation ? `Depth ${evaluation.depth}` : 'Starting…'}{/if}
+		{#if engineOn}{ended ?? (evaluation ? `Depth ${evaluation.depth}` : 'Starting…')}{/if}
 	</span>
 {/snippet}
 
@@ -356,7 +370,7 @@
 {#snippet engineLines()}
 	<ol class="lines" aria-label="Engine lines">
 		<!-- Each line fades in as it comes and out as it goes, the engine turned off included. -->
-		{#each engineOn ? (evaluation?.lines ?? []) : [] as pv, i (i)}
+		{#each engineOn ? (shown?.lines ?? []) : [] as pv, i (i)}
 			<li
 				in:fade={{ duration: duration('base'), easing: easeOut }}
 				out:fade={{ duration: duration('fast'), easing: easeIn }}
@@ -389,7 +403,7 @@
 			direction={desktop.current ? 'vertical' : 'horizontal'}
 		/>
 	{:else if !desktop.current}
-		<div class="track" aria-hidden="true"></div>
+		<div class="track">Engine off</div>
 	{/if}
 {/snippet}
 
@@ -577,11 +591,16 @@
 <style>
 	/* An evaluation bar's track, empty, holding its row while the engine is off. */
 	.track {
+		display: flex;
+		align-items: center;
+		justify-content: center;
 		height: 18px;
 		border-radius: var(--radius-sm);
 		background: var(--surface-2);
 		outline: 1px solid var(--border);
 		outline-offset: -1px;
+		color: var(--text-faint);
+		font-size: var(--text-xs);
 	}
 
 	.steps {

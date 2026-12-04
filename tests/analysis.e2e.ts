@@ -171,3 +171,35 @@ test('a drag lands on the right squares after the engine is turned off and on', 
 	await drag(page, 'e2', 'e4');
 	await expect.poll(() => pieceOn(page, 'e4')).toMatch(/white pawn/);
 });
+
+test('on a position nobody touches, the lines keep their order and the label its place', async ({
+	page
+}) => {
+	test.setTimeout(60_000);
+	await page.addInitScript(() => {
+		const seen: { first: string; label: string }[] = [];
+		(window as unknown as { seen: typeof seen }).seen = seen;
+		const look = () => {
+			const first = document.querySelector('[aria-label="Engine lines"] li .pv span')?.textContent;
+			const bar = document.querySelector('[role="meter"]')?.getBoundingClientRect();
+			const label = document.querySelector('[role="meter"] .label')?.getBoundingClientRect();
+			if (first && bar && label)
+				seen.push({
+					first,
+					label: [Math.round(label.left - bar.left), Math.round(label.top - bar.top)].join(',')
+				});
+			requestAnimationFrame(look);
+		};
+		requestAnimationFrame(look);
+	});
+	await page.goto('/analysis');
+	await expect(page.getByText(/^Depth (1[6-9]|[2-9]\d)$/)).toBeVisible({ timeout: 45_000 });
+	const seen = await page.evaluate(
+		() => (window as unknown as { seen: { first: string; label: string }[] }).seen
+	);
+	const changes = (key: 'first' | 'label') =>
+		seen.filter((frame, i) => i > 0 && frame[key] !== seen[i - 1]![key]).length;
+	expect(seen.length).toBeGreaterThan(10);
+	expect(changes('first')).toBeLessThanOrEqual(1);
+	expect(changes('label')).toBe(0);
+});
