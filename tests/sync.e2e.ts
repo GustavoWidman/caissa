@@ -24,13 +24,19 @@ interface RecordSync {
 const movesOf = async (page: Page, id: string) =>
 	(await stored<{ moves: string[] }>(page, 'games', id))?.moves ?? null;
 
-/** Waits until the device holds `key` and has pushed every change it made. */
+/**
+ * Waits until the device holds `key` and has pushed every change it made. A device pushes 3 s
+ * after its last write, so the wait allows for that and for the push itself.
+ */
 async function pushed(page: Page, key: string) {
 	await expect
-		.poll(async () => {
-			const states = await storedAll<RecordSync>(page, 'sync');
-			return states.some((s) => s.key === key) && states.every((s) => s.change <= s.pushed);
-		})
+		.poll(
+			async () => {
+				const states = await storedAll<RecordSync>(page, 'sync');
+				return states.some((s) => s.key === key) && states.every((s) => s.change <= s.pushed);
+			},
+			{ timeout: 15_000 }
+		)
 		.toBe(true);
 }
 
@@ -71,11 +77,14 @@ async function pair(browser: Browser): Promise<[Page, Page]> {
 	return [phone, laptop];
 }
 
-/** Starts a game against Pip as White and plays a move. Resolves to the game's id. */
+/**
+ * Starts a game against Pip as White, plays a move and waits for Pip's reply, the game's last
+ * write for now. Resolves to the game's id.
+ */
 async function playOne(page: Page): Promise<string> {
-	await startBotGame(page, 'Pip', { preset: 'Challenge' });
+	await startBotGame(page, 'Pip', { colour: 'White', preset: 'Challenge' });
 	await drag(page, 'g1f3');
-	await expect(moves(page)).not.toHaveCount(0);
+	await expect(moves(page)).toHaveCount(2, { timeout: 15_000 });
 	return new URL(page.url()).pathname.split('/').pop()!;
 }
 
