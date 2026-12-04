@@ -174,6 +174,9 @@
 		return () => clearTimeout(timer);
 	});
 	const ended = $derived(over && revealed ? over : null);
+	/** Whether the result card has closed, so its choices move to the controls. */
+	let cardClosed = $state(false);
+	const ending = $derived(ended && (endedBefore || cardClosed) ? 'choices' : ended ? 'card' : null);
 
 	function player(color: Color) {
 		const p = record[color];
@@ -548,7 +551,7 @@
 	>
 		{rematchLabel}
 	</Button>
-	<Button {size} onclick={() => goto(resolve('/play'))} icon={icons ? 'pawn' : undefined}>
+	<Button {size} href={resolve('/play')} icon={icons ? 'pawn' : undefined}>
 		{session.bot ? 'New bot' : 'New game'}
 	</Button>
 {/snippet}
@@ -565,6 +568,9 @@
 {#snippet endChoice()}
 	<div class="end-actions">{@render endActions('md', desktop.current)}</div>
 {/snippet}
+
+<!-- While the result card is open, its choices are the card's alone. -->
+{#snippet cardChoice()}{/snippet}
 
 {#snippet coachChoice()}
 	{@render coachActions('lg')}
@@ -671,12 +677,14 @@
 			label="Game controls"
 			tools={desktop.current ? tools : phoneTools}
 			variant={desktop.current ? 'tile' : 'bar'}
-			decision={ended
+			decision={ending === 'choices'
 				? endChoice
-				: !desktop.current && phase.kind === 'coach'
-					? coachChoice
-					: undefined}
-			decisionKey={ended ? 'end' : 'coach'}
+				: ending === 'card'
+					? cardChoice
+					: !desktop.current && phase.kind === 'coach'
+						? coachChoice
+						: undefined}
+			decisionKey={ending ?? 'coach'}
 			after={desktop.current ? underTools : undefined}
 		/>
 	{/snippet}
@@ -761,6 +769,7 @@
 		onrematch={rematch}
 		{rematchLabel}
 		rematchDisabled={online?.offers.rematch === 'me'}
+		onclose={() => (cardClosed = true)}
 	/>
 {/if}
 

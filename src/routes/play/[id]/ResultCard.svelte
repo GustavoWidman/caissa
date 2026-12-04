@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { fade } from 'svelte/transition';
 	import { resolve } from '$app/paths';
 	import { ReviewSession } from '#lib/analysis/session.svelte.ts';
 	import type { Color } from '#lib/chess/types.ts';
@@ -12,13 +13,13 @@
 	import type { GameRecord } from '#lib/store/index.ts';
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import { playerRating, type PlayerRating } from '#lib/store/rating.ts';
-	import Avatar from '#lib/ui/Avatar.svelte';
 	import Bubble from '#lib/ui/Bubble.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ClassBadge from '#lib/ui/ClassBadge.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
 	import { MOVE_CLASSES } from '#lib/ui/classes.ts';
+	import { duration, easeIn } from '#lib/ui/motion.ts';
 	import { getStore } from '../../store.ts';
 
 	interface Props {
@@ -31,6 +32,8 @@
 		rematchLabel?: string;
 		/** As while a rematch offer waits for its answer. */
 		rematchDisabled?: boolean;
+		/** Called as the card starts to close. */
+		onclose?: () => void;
 	}
 
 	let {
@@ -39,10 +42,12 @@
 		how,
 		onrematch,
 		rematchLabel = 'Rematch',
-		rematchDisabled = false
+		rematchDisabled = false,
+		onclose
 	}: Props = $props();
 
-	const MIN_PLIES = 4;
+	/** The fewest plies, ten moves each, whose accuracy and game rating say anything. */
+	const MIN_PLIES = 20;
 	const SIDES: readonly Color[] = ['white', 'black'];
 	const ROWS: readonly MoveClass[] = ['brilliant', 'great', 'best', 'mistake', 'miss', 'blunder'];
 
@@ -124,10 +129,21 @@
 </script>
 
 {#if shown}
-	<Shell bind:open title={headline}>
+	<Shell
+		bind:open={
+			() => open,
+			(next) => {
+				open = next;
+				if (!next) onclose?.();
+			}
+		}
+		title={headline}
+	>
 		{#snippet header()}
 			<div class="head" class:reacting={reaction}>
-				{#if reaction}<Face spec={reaction.face} mood={reaction.mood} size={72} />{/if}
+				{#if reaction}<span class="face">
+						<Face spec={reaction.face} mood={reaction.mood} size={64} />
+					</span>{/if}
 				<div class="title">
 					<h2>{headline}</h2>
 					{#if how}<p class="how">{how}</p>{/if}
@@ -137,119 +153,132 @@
 		<div class="result">
 			{#if reaction}
 				<div class="said">
-					<Bubble tail="top" tailAt="1.75rem" fill="surface-2">
+					<Bubble tail="top" tailAt="1.5rem" fill="surface-2">
 						<span class="visually-hidden">{bot?.name} says:</span>
 						{reaction.line}
 					</Bubble>
 				</div>
 			{/if}
 
-			<table class="sheet" aria-busy={summarised && analysing}>
-				<thead>
-					<tr>
-						{#each SIDES as color, i (color)}
-							{@const p = side(color)}
-							{#if i === 1}<td class="vs" aria-hidden="true">vs</td>{/if}
-							<th scope="col" class="player">
-								<Avatar name={p.name} face={p.face} size={48} />
-								<span class="name">{p.name}</span>
-								<span class="rating tabular">
-									{p.rating ?? ''}
-									{#if color === you && change !== null}
-										<span
-											class="change"
-											class:up={change > 0}
-											class:down={change < 0}
-											aria-label="Rating change {signed(change)}"
-										>
-											{signed(change)}
-										</span>
-									{/if}
-								</span>
-							</th>
-						{/each}
-					</tr>
-				</thead>
-				{#if summarised && !failed}
-					<tbody>
-						<tr class="accuracy-row">
+			<!-- The figures keep their room while the analysis runs, and show once, final. -->
+			<div class="figures">
+				<table class="sheet" aria-busy={summarised && analysing}>
+					<thead>
+						<tr>
 							{#each SIDES as color, i (color)}
-								{#if i === 1}<th scope="row">Accuracy</th>{/if}
-								<td>
-									<span class="accuracy {color} tabular" aria-label="{record[color].name} accuracy">
-										{#if review}<span class="settle">
-												{review.accuracy[color].toFixed(1)}
-											</span>{:else}<span class="skeleton"></span>{/if}
+								{@const p = side(color)}
+								{#if i === 1}<td class="vs" aria-hidden="true">vs</td>{/if}
+								<th scope="col" class="player">
+									<span class="name">{p.name}</span>
+									<span class="rating tabular">
+										{p.rating ?? ''}
+										{#if color === you && change !== null}
+											<span
+												class="change"
+												class:up={change > 0}
+												class:down={change < 0}
+												aria-label="Rating change {signed(change)}"
+											>
+												{signed(change)}
+											</span>
+										{/if}
 									</span>
-								</td>
+								</th>
 							{/each}
 						</tr>
-						{#each ROWS as moveClass (moveClass)}
-							{@const zero =
-								review !== null &&
-								review.counts.white[moveClass] + review.counts.black[moveClass] === 0}
-							<tr class="class-row" class:zero>
+					</thead>
+					{#if summarised && !failed}
+						<tbody class:pending={!review}>
+							<tr class="accuracy-row">
 								{#each SIDES as color, i (color)}
-									{#if i === 1}
-										<th scope="row">
-											<span class="label">
-												<span class="badge" aria-hidden="true">
-													<ClassBadge {moveClass} size={18} />
-												</span>
-												{MOVE_CLASSES[moveClass].label}
-											</span>
-										</th>
-									{/if}
-									<td class="count tabular" style:color={MOVE_CLASSES[moveClass].color}>
-										{#if review}<span class="settle">
-												{review.counts[color][moveClass]}
-											</span>{:else}<span class="skeleton small"></span>{/if}
+									{#if i === 1}<th scope="row">Accuracy</th>{/if}
+									<td>
+										<span
+											class="accuracy {color} tabular"
+											aria-label="{record[color].name} accuracy"
+										>
+											{#if review}<span class="settle">
+													{review.accuracy[color].toFixed(1)}
+												</span>{/if}
+										</span>
 									</td>
 								{/each}
 							</tr>
-						{/each}
-					</tbody>
-					<tfoot>
-						<tr>
-							{#each SIDES as color, i (color)}
-								{#if i === 1}<th scope="row">Game rating</th>{/if}
-								<td class="performance tabular">
-									{#if review}<span class="settle">{review.performance[color]}</span>{:else}<span
-											class="skeleton small"
-										></span>{/if}
-								</td>
+							{#each ROWS as moveClass (moveClass)}
+								{@const zero =
+									review !== null &&
+									review.counts.white[moveClass] + review.counts.black[moveClass] === 0}
+								<tr class="class-row" class:zero>
+									{#each SIDES as color, i (color)}
+										{#if i === 1}
+											<th scope="row">
+												<span class="label">
+													<span class="badge" aria-hidden="true">
+														<ClassBadge {moveClass} size={16} />
+													</span>
+													{MOVE_CLASSES[moveClass].label}
+												</span>
+											</th>
+										{/if}
+										<td class="count tabular" style:color={MOVE_CLASSES[moveClass].color}>
+											{#if review}<span class="settle">
+													{review.counts[color][moveClass]}
+												</span>{:else}&nbsp;{/if}
+										</td>
+									{/each}
+								</tr>
 							{/each}
-						</tr>
-					</tfoot>
+						</tbody>
+						<tfoot class:pending={!review}>
+							<tr>
+								{#each SIDES as color, i (color)}
+									{#if i === 1}<th scope="row">Game rating</th>{/if}
+									<td class="performance tabular">
+										{#if review}<span class="settle">
+												{review.performance[color]}
+											</span>{:else}&nbsp;{/if}
+									</td>
+								{/each}
+							</tr>
+						</tfoot>
+					{/if}
+				</table>
+				{#if summarised && !failed && !review}
+					<div class="analysing" out:fade={{ duration: duration('fast'), easing: easeIn }}>
+						<span>Analysing the game</span>
+						<span class="progress" aria-hidden="true">
+							<span style:scale="{progress} 1"></span>
+						</span>
+					</div>
 				{/if}
-			</table>
-			{#if summarised}
-				<!-- Kept once the analysis is done, so the card keeps its height. -->
-				<div class="progress" class:done={!analysing} aria-hidden="true">
-					<span style:scale="{progress} 1"></span>
-				</div>
+			</div>
+			{#if !summarised && !aborted}
+				<p class="short">Too short for an accuracy or a game rating.</p>
 			{/if}
 
 			<div class="actions">
 				{#if !aborted}
 					<Button
 						variant="primary"
-						size="lg"
+						size={wide.current ? 'lg' : 'md'}
 						block
 						href={resolve('/review/[id]', { id: record.id })}
-						icon="analysis"
+						icon={wide.current ? 'analysis' : undefined}
 					>
 						Game review
 					</Button>
 				{/if}
-				<div class="more">
-					<Button onclick={onrematch} icon="flip" block disabled={rematchDisabled}>
-						{rematchLabel}
-					</Button>
-					<Button href={resolve('/play')} icon="pawn" block>
-						{session.bot ? 'New bot' : 'New game'}
-					</Button>
-				</div>
+				<Button
+					onclick={onrematch}
+					icon={wide.current ? 'flip' : undefined}
+					block
+					disabled={rematchDisabled}
+				>
+					{rematchLabel}
+				</Button>
+				<Button href={resolve('/play')} icon={wide.current ? 'pawn' : undefined} block>
+					{session.bot ? 'New bot' : 'New game'}
+				</Button>
 			</div>
 		</div>
 	</Shell>
@@ -270,8 +299,12 @@
 		text-align: left;
 	}
 
+	.face {
+		display: flex;
+	}
+
 	.said {
-		margin-top: var(--space-3);
+		margin-top: var(--space-2);
 	}
 
 	h2 {
@@ -285,27 +318,29 @@
 		color: var(--text-muted);
 	}
 
+	.figures {
+		--players: 2.75rem;
+		position: relative;
+	}
+
 	.sheet {
 		width: 100%;
-		margin-top: var(--space-4);
+		margin-top: var(--space-3);
 		border-collapse: collapse;
 		table-layout: fixed;
 	}
 
 	.sheet th,
 	.sheet td {
-		padding: 0.3rem var(--space-1);
+		padding: 0.125rem var(--space-1);
 		text-align: center;
 	}
 
 	.player {
 		width: 32%;
+		height: var(--players);
 		vertical-align: top;
 		font-weight: var(--weight-regular);
-	}
-
-	.player :global(:is(.avatar, .face)) {
-		margin-inline: auto;
 	}
 
 	.vs {
@@ -313,12 +348,10 @@
 		font-size: var(--text-sm);
 		font-weight: var(--weight-medium);
 		vertical-align: middle;
-		padding-bottom: var(--space-6);
 	}
 
 	.name {
 		display: block;
-		margin-top: var(--space-2);
 		font-weight: var(--weight-medium);
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -346,6 +379,40 @@
 		color: var(--danger);
 	}
 
+	/* Until the analysis is done its rows keep their room, and one line stands over them. */
+	.pending {
+		visibility: hidden;
+	}
+
+	.analysing {
+		position: absolute;
+		inset: calc(var(--players) + var(--space-3)) 0 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-3);
+		color: var(--text-muted);
+		font-size: var(--text-sm);
+		font-weight: var(--weight-medium);
+	}
+
+	.progress {
+		width: 50%;
+		height: 2px;
+		border-radius: 1px;
+		background: var(--surface-3);
+		overflow: hidden;
+	}
+
+	.progress span {
+		display: block;
+		height: 100%;
+		background: var(--primary);
+		transform-origin: left;
+		transition: scale var(--dur-data) var(--ease-out);
+	}
+
 	tbody th,
 	tfoot th {
 		color: var(--text-muted);
@@ -356,18 +423,19 @@
 
 	.accuracy-row td,
 	.accuracy-row th {
-		padding-block: var(--space-3) var(--space-2);
+		padding-block: var(--space-1) var(--space-2);
 	}
 
 	.accuracy {
 		display: inline-grid;
 		place-items: center;
-		min-width: 5.5rem;
-		height: 2.75rem;
+		min-width: 5rem;
+		height: 2.5rem;
+		vertical-align: middle;
 		padding: 0 var(--space-3);
 		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-md);
-		font-size: var(--text-2xl);
+		font-size: var(--text-xl);
 		font-weight: var(--weight-heavy);
 	}
 
@@ -400,7 +468,6 @@
 	}
 
 	.count {
-		font-size: var(--text-lg);
 		font-weight: var(--weight-heavy);
 	}
 
@@ -415,7 +482,7 @@
 	tfoot th,
 	tfoot td {
 		border-top: 1px solid var(--border);
-		padding-top: var(--space-3);
+		padding-top: var(--space-2);
 	}
 
 	tfoot th {
@@ -423,7 +490,6 @@
 	}
 
 	.performance {
-		font-size: var(--text-lg);
 		font-weight: var(--weight-heavy);
 	}
 
@@ -432,61 +498,29 @@
 		animation: settle var(--dur-slow) var(--ease) both;
 	}
 
-	.skeleton {
-		display: inline-block;
-		width: 3rem;
-		height: 1rem;
-		border-radius: var(--radius-sm);
-		background: var(--surface-3);
-		vertical-align: middle;
-		animation: breathe 1.4s var(--ease) infinite alternate;
+	.short {
+		margin-top: var(--space-3);
+		color: var(--text-muted);
+		font-size: var(--text-sm);
+		text-align: center;
 	}
 
-	.accuracy.black .skeleton {
-		background: color-mix(in srgb, var(--white-side) 18%, transparent);
-	}
-
-	.accuracy.white .skeleton {
-		background: color-mix(in srgb, var(--black-side) 14%, transparent);
-	}
-
-	.skeleton.small {
-		width: 1.25rem;
-		height: 0.875rem;
-	}
-
-	.progress {
-		height: 2px;
-		margin-top: var(--space-2);
-		border-radius: 1px;
-		background: var(--surface-3);
-		overflow: hidden;
-	}
-
-	.progress.done {
-		opacity: 0;
-		transition: opacity var(--dur) var(--ease);
-	}
-
-	.progress span {
-		display: block;
-		height: 100%;
-		background: var(--primary);
-		transform-origin: left;
-		transition: scale var(--dur-data) var(--ease-out);
-	}
-
+	/* A phone's three choices share one row, as the game's controls show them. */
 	.actions {
-		display: flex;
-		flex-direction: column;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: var(--space-2);
 		margin-top: var(--space-4);
 	}
 
-	.more {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: var(--space-2);
+	@media (min-width: 760px) {
+		.actions {
+			grid-template-columns: 1fr 1fr;
+		}
+
+		.actions > :global(:first-child:nth-last-child(3)) {
+			grid-column: 1 / -1;
+		}
 	}
 
 	@media (max-height: 700px) {
@@ -498,24 +532,8 @@
 			margin-top: var(--space-2);
 		}
 
-		.sheet th,
-		.sheet td {
-			padding-block: 0.15rem;
-		}
-
-		.accuracy-row td,
-		.accuracy-row th {
-			padding-block: var(--space-2) var(--space-1);
-		}
-
 		.actions {
 			margin-top: var(--space-3);
-		}
-	}
-
-	@keyframes breathe {
-		to {
-			opacity: 0.45;
 		}
 	}
 
