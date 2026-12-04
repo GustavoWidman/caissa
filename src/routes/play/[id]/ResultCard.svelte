@@ -17,7 +17,6 @@
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import { MOVE_CLASSES } from '#lib/ui/classes.ts';
 	import { getStore } from '../../store.ts';
-	import Count from './Count.svelte';
 
 	interface Props {
 		session: GameSession;
@@ -70,9 +69,8 @@
 	let open = $state(false);
 	let ratings = $state.raw<{ before: PlayerRating; after: PlayerRating } | null>(null);
 
-	const review = $derived(
-		analysis.evals.length === record.moves.length + 1 ? analysis.review : null
-	);
+	/** The review once its analysis is done: its figures show only when they are final. */
+	const review = $derived(analysis.phase.kind === 'ready' ? analysis.review : null);
 	const analysing = $derived(
 		analysis.phase.kind === 'loading' || analysis.phase.kind === 'analysing'
 	);
@@ -178,9 +176,9 @@
 								{#if i === 1}<th scope="row">Accuracy</th>{/if}
 								<td>
 									<span class="accuracy {color} tabular" aria-label="{record[color].name} accuracy">
-										{#if review}<Count value={review.accuracy[color]} decimals={1} />{:else}<span
-												class="skeleton"
-											></span>{/if}
+										{#if review}<span class="settle">
+												{review.accuracy[color].toFixed(1)}
+											</span>{:else}<span class="skeleton"></span>{/if}
 									</span>
 								</td>
 							{/each}
@@ -202,9 +200,9 @@
 										</th>
 									{/if}
 									<td class="count tabular" style:color={MOVE_CLASSES[moveClass].color}>
-										{#if review}<Count value={review.counts[color][moveClass]} />{:else}<span
-												class="skeleton small"
-											></span>{/if}
+										{#if review}<span class="settle">
+												{review.counts[color][moveClass]}
+											</span>{:else}<span class="skeleton small"></span>{/if}
 									</td>
 								{/each}
 							</tr>
@@ -215,7 +213,7 @@
 							{#each SIDES as color, i (color)}
 								{#if i === 1}<th scope="row">Game rating</th>{/if}
 								<td class="performance tabular">
-									{#if review}<Count value={review.performance[color]} />{:else}<span
+									{#if review}<span class="settle">{review.performance[color]}</span>{:else}<span
 											class="skeleton small"
 										></span>{/if}
 								</td>
@@ -486,6 +484,11 @@
 		font-weight: 800;
 	}
 
+	.settle {
+		display: inline-block;
+		animation: settle var(--dur-slow) var(--ease) both;
+	}
+
 	.skeleton {
 		display: inline-block;
 		width: 3rem;
@@ -602,6 +605,13 @@
 	@keyframes breathe {
 		to {
 			opacity: 0.45;
+		}
+	}
+
+	@keyframes settle {
+		from {
+			opacity: 0;
+			translate: 0 0.25em;
 		}
 	}
 </style>
