@@ -19,7 +19,7 @@
 	import { arrowPath } from './arrows.ts';
 	import { ANIMATION_MS } from './motion.ts';
 	import { draws, relayPress } from './drawing.ts';
-	import { premoveDests, virtualPlacement, type Premoves } from './premoves.ts';
+	import { premoveDests, premovePress, virtualPlacement, type Premoves } from './premoves.ts';
 	import {
 		placementOf,
 		replaySchedule,
@@ -51,8 +51,8 @@
 		/** Takes a move made during the other colour's turn. Without it, that turn blocks moves. */
 		onpremove?: (uci: Uci) => void;
 		/**
-		 * Called when a press drops the queued premoves: a right-click, which then does nothing
-		 * else, or a press that neither picks up a piece of the player's nor lands on a premove.
+		 * Called when a right-click, or a press with the draw key, drops the queued premoves. It
+		 * then does nothing else. No other press on the board drops them.
 		 */
 		oncancelpremoves?: () => void;
 		/**
@@ -408,66 +408,22 @@
 		api?.state.dom.bounds.clear();
 	}
 
-	/** The squares the queued premoves move from and to, tinted on the board. */
-	const premoveSquares = $derived(
-		new Set(queue.flatMap(({ uci }) => [uci.slice(0, 2), uci.slice(2, 4)]))
-	);
-
 	/**
-	 * What a press does to the queued premoves. On a square a premove uses it drops them all:
-	 * at once on an empty square or the opponent's piece, and on the player's piece once let go
-	 * there, a tap, so a drag can still premove that piece again ('tap'). Elsewhere it drops them
-	 * unless it picks up a piece of the player's or lands where the selected piece can premove to,
-	 * as a tap off the pieces ('off').
+	 * Acts on a press while the player premoves, and whether it took the press from chessground,
+	 * which keeps only picking up the player's pieces, so a drag still starts there. The press
+	 * never drops the queued premoves.
 	 */
-	function premovePress(at: { clientX: number; clientY: number }): 'used' | 'tap' | 'off' | null {
-		if (!api || !premoving || !queue.length || drawMode) return null;
-		const square = squareAt(at);
-		const own = readPieces(placement).get(square as Key)?.color === side;
-		if (premoveSquares.has(square)) return own ? 'tap' : 'used';
-		if (own) return null;
-		const selected = api.state.selected;
-		return selected && api.state.movable.dests?.get(selected)?.includes(square as Key)
-			? null
-			: 'off';
-	}
-
-	function dropPremoves() {
-		api?.selectSquare(null);
-		oncancelpremoves?.();
-	}
-
-	/**
-	 * Acts on a press for the queued premoves, and whether it took the press from chessground,
-	 * which would otherwise premove the selected piece to a square a premove already uses.
-	 */
-	function pressPremoves(
-		event: MouseEvent | TouchEvent,
-		at: { clientX: number; clientY: number }
-	): boolean {
-		const press = premovePress(at);
-		if (press === 'off') dropPremoves();
-		if (press === 'used') {
-			event.stopPropagation();
-			dropPremoves();
-			return true;
-		}
-		if (press === 'tap') {
-			const square = squareAt(at);
-			const pressed = queue;
-			const done = new AbortController();
-			// Some browsers define no TouchEvent for a mouse, so the events are told apart by shape.
-			const release = (end: Event) => {
-				done.abort();
-				const where = 'changedTouches' in end ? (end as TouchEvent).changedTouches[0] : end;
-				if (end.type === 'touchcancel' || !where) return;
-				const point = where as { clientX: number; clientY: number };
-				if (queue === pressed && squareAt(point) === square) dropPremoves();
-			};
-			const ends = 'touches' in event ? ['touchend', 'touchcancel'] : ['mouseup'];
-			for (const type of ends) window.addEventListener(type, release, { signal: done.signal });
-		}
-		return false;
+	function pressPremoves(event: MouseEvent | TouchEvent, at: { clientX: number; clientY: number }) {
+		if (!api || !premoving || drawMode) return false;
+		const selected = (api.state.selected as SquareName | undefined) ?? null;
+		const press = premovePress(fen, side!, queue, selected, squareAt(at));
+		if (press.kind === 'select') return false;
+		event.stopPropagation();
+		// Also keeps a touch from sending the press again as a mouse press.
+		event.preventDefault();
+		api.selectSquare(null);
+		if (press.kind === 'premove') onpremove?.(press.uci);
+		return true;
 	}
 
 	function onTouch(event: TouchEvent) {
@@ -476,6 +432,12 @@
 		const touch = event.touches[0];
 		if (event.touches.length === 1 && touch) pressPremoves(event, touch);
 	}
+
+	$effect(() => {
+		// Svelte binds a touchstart attribute as passive, which could not cancel the press.
+		el.addEventListener('touchstart', onTouch, { capture: true, passive: false });
+		return () => el.removeEventListener('touchstart', onTouch, { capture: true });
+	});
 
 	function onPress(event: MouseEvent) {
 		remeasure();
@@ -488,10 +450,7 @@
 			event.preventDefault();
 			return oncancelpremoves();
 		}
-		if (!drawPress && event.button === 0 && pressPremoves(event, event)) {
-			event.preventDefault();
-			return;
-		}
+		if (!drawPress && event.button === 0 && pressPremoves(event, event)) return;
 		const relay = relayPress(event, key);
 		if (relay) {
 			event.stopPropagation();
@@ -526,12 +485,7 @@
 	style={boardStyle(settings.current.board, settings.current.pieces)}
 	style:--move-class={lastMoveClass && MOVE_CLASSES[lastMoveClass].color}
 >
-	<div
-		class="board"
-		bind:this={el}
-		onmousedowncapture={onPress}
-		ontouchstartcapture={onTouch}
-	></div>
+	<div class="board" bind:this={el} onmousedowncapture={onPress}></div>
 	<svg class="arrows" viewBox="0 0 8 8" aria-hidden="true">
 		{#each arrows as arrow}
 			<path

@@ -140,6 +140,38 @@ export function enqueue(fen: Fen, color: Color, queue: Premoves, uci: string): P
 	return premove ? [...queue, premove] : queue;
 }
 
+/**
+ * What a press on a square does while the player premoves. None drops the queue: that takes an
+ * explicit cancel.
+ */
+export type PremovePress =
+	/** The selected piece premoves there. */
+	| { readonly kind: 'premove'; readonly uci: Uci }
+	/** It picks up the player's piece there, where the queued premoves leave it. */
+	| { readonly kind: 'select'; readonly square: SquareName }
+	/** It puts down whatever piece was picked up. */
+	| { readonly kind: 'deselect' };
+
+/**
+ * What a press on `square` means with `queue` queued and the piece on `selected` picked up. A
+ * square the selected piece can premove to takes the premove even when one of the player's
+ * pieces stands there, to recapture on it. A selection that no longer holds a piece of the
+ * player's counts as none.
+ */
+export function premovePress(
+	fen: Fen,
+	color: Color,
+	queue: Premoves,
+	selected: SquareName | null,
+	square: SquareName
+): PremovePress {
+	const v = replay(fen, color, queue);
+	const premove = selected && premoveOf(v, color, `${selected}${square}`);
+	if (premove) return { kind: 'premove', uci: premove.uci };
+	const at = v.board.get(parseSquare(square)!);
+	return at?.color === color ? { kind: 'select', square } : { kind: 'deselect' };
+}
+
 /** Whether `uci`, legal in `fen`, takes a piece: one stands on its square, or a pawn changes file. */
 function takes(fen: Fen, uci: Uci): boolean {
 	const board = parseFen(fen).unwrap().board;
