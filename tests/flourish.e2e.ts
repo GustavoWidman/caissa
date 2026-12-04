@@ -1,35 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { MOVE_CLASSES } from '#lib/ui/classes.ts';
+import { importGame, open, openGame, openReview, settled, storedSetting } from './app.ts';
 
 /** In both fixtures White's Qg8+ sacrifices the queen into smothered mate: a brilliant move. */
 const REVIEW = 'tests/fixtures/brilliant-review.json';
 const LIVE = 'tests/fixtures/brilliant-live.json';
-
-async function importGames(page: Page, file: string) {
-	await page.goto('/more/data');
-	await page.locator('input[type=file]').setInputFiles(file);
-	await expect(page.getByText('Imported 1 game.')).toBeVisible();
-}
-
-/** A field of the settings record IndexedDB holds, once its write has committed. */
-function stored(page: Page, key: string): Promise<unknown> {
-	return page.evaluate(
-		(key) =>
-			new Promise<unknown>((done) => {
-				const open = indexedDB.open('caissa');
-				open.onsuccess = () => {
-					const get = open.result.transaction('settings').objectStore('settings').get('settings');
-					get.onsuccess = () => {
-						done(get.result?.[key]);
-						open.result.close();
-					};
-					get.onerror = () => done(undefined);
-				};
-				open.onerror = () => done(undefined);
-			}),
-		key
-	);
-}
 
 interface Moment {
 	readonly at: number;
@@ -117,7 +92,7 @@ const seen = (page: Page) =>
 
 /** Opens the review once its analysis is in, on the position before White's sacrifice. */
 async function beforeSacrifice(page: Page) {
-	await page.goto('/review/e2e-brilliant-review');
+	await openReview(page, 'e2e-brilliant-review');
 	await expect(page.getByRole('status')).toHaveCount(0, { timeout: 120_000 });
 	await page.getByRole('button', { name: 'Start review' }).click();
 	await page.getByRole('button', { name: 'Next move' }).click();
@@ -127,7 +102,7 @@ async function beforeSacrifice(page: Page) {
 
 test.describe('the brilliant flourish in a review', () => {
 	test.setTimeout(180_000);
-	test.beforeEach(({ page }) => importGames(page, REVIEW));
+	test.beforeEach(({ page }) => importGame(page, REVIEW));
 
 	test('plays once on the brilliant move and settles into the badge', async ({ page }) => {
 		await beforeSacrifice(page);
@@ -214,9 +189,9 @@ test.describe('the brilliant flourish in a review', () => {
 		]
 	] as const)
 		test(`stays off ${name}`, async ({ page }) => {
-			await page.goto('/more/gameplay');
+			await open(page, 'gameplay');
 			await change(page);
-			await expect.poll(() => stored(page, key)).toBe(value);
+			await expect.poll(() => storedSetting(page, key)).toBe(value);
 			await beforeSacrifice(page);
 			await watch(page);
 			await page.getByRole('button', { name: 'Next move' }).click();
@@ -228,10 +203,10 @@ test.describe('the brilliant flourish in a review', () => {
 
 test('a live game holds the bot’s reply until the flourish settles', async ({ page, isMobile }) => {
 	test.setTimeout(60_000);
-	await importGames(page, LIVE);
-	await page.goto('/play/e2e-brilliant-live');
+	await importGame(page, LIVE);
+	await openGame(page, 'e2e-brilliant-live');
 	await expect(page.locator('cg-board')).toBeVisible();
-	await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+	await settled(page);
 	await watch(page);
 	const box = (await page.locator('cg-board').boundingBox())!;
 	const at = (square: string) => ({
