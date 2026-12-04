@@ -226,11 +226,19 @@ test.describe('Home', () => {
 	});
 
 	test('lists a finished game and offers the unfinished one to continue', async ({ page }) => {
+		test.setTimeout(240_000);
 		await importGame(page);
 		await page.goto('/');
 		const recent = page.getByRole('region', { name: 'Recent games' });
 		await expect(recent).toContainText('Bram');
 		await expect(recent).toContainText('Lost');
+		await expect(recent.getByTitle('Your accuracy')).toHaveCount(0);
+		await page.goto('/review/e2e-review-game');
+		await expect(page.getByLabel('You accuracy')).toHaveText(/^\d+\.\d$/, { timeout: 180_000 });
+		await expect(page.getByRole('status')).toHaveCount(0, { timeout: 60_000 });
+		await page.goBack();
+		await expect(page).toHaveURL(/\/$/);
+		await expect(recent.getByTitle('Your accuracy')).toHaveText(/^\d+\.\d$/);
 
 		await page.goto('/play?opponent=pip&step=options');
 		await page.getByRole('button', { name: 'Play Pip' }).click();
