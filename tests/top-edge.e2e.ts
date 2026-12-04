@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { importGame, REVIEW_GAME_ID, SCREENS } from './app.ts';
 
 /**
  * iOS blurs the top of a home screen app unless the status bar is opaque and WebKit finds a
@@ -49,9 +50,7 @@ test.describe('the top edge on a phone', () => {
 			const body = (await response.text()).replace(/\(display-mode: *standalone\)/g, 'all');
 			await route.fulfill({ response, body });
 		});
-		await page.goto('/more/data');
-		await page.locator('input[type=file]').setInputFiles('tests/fixtures/review-game.json');
-		await expect(page.getByText('Imported 1 game.')).toBeVisible();
+		await importGame(page);
 	});
 
 	test('keeps the status bar opaque', async ({ page }) => {
@@ -61,16 +60,11 @@ test.describe('the top edge on a phone', () => {
 	});
 
 	for (const path of [
-		'/',
-		'/play',
-		'/puzzles',
-		'/puzzles/solve',
-		'/analysis',
-		'/games',
-		'/more',
-		'/more/appearance',
-		'/play/e2e-review-game',
-		'/review/e2e-review-game'
+		...(
+			['home', 'play', 'puzzles', 'solve', 'analysis', 'games', 'more', 'appearance'] as const
+		).map((screen) => SCREENS[screen]),
+		`/play/${REVIEW_GAME_ID}`,
+		`/review/${REVIEW_GAME_ID}`
 	]) {
 		test(`${path} gives WebKit a solid fixed container`, async ({ page }) => {
 			await page.goto(path);
