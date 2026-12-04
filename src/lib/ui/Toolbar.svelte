@@ -23,8 +23,7 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { fade, fly } from 'svelte/transition';
-	import { duration, easeIn, easeOut } from './motion.ts';
+	import Swap from './Swap.svelte';
 	import ToolButton from './ToolButton.svelte';
 
 	interface Props {
@@ -54,13 +53,8 @@
 </script>
 
 <div class="toolbar {variant}">
-	{#key shown}
-		<div
-			class="set"
-			in:fly={{ y: 4, duration: duration('base'), easing: easeOut }}
-			out:fade={{ duration: duration('fast'), easing: easeIn }}
-			onoutrostart={(event) => (event.currentTarget.inert = true)}
-		>
+	<Swap key={shown}>
+		<div class="set">
 			{#if decision}
 				<div class="decision">{@render decision()}</div>
 			{:else}
@@ -81,7 +75,7 @@
 				{@render after?.()}
 			{/if}
 		</div>
-	{/key}
+	</Swap>
 </div>
 
 <style>
@@ -91,12 +85,8 @@
 		min-width: 0;
 	}
 
-	/*
-	 * The set leaving and the set coming share the box while one fades into the other; the one
-	 * leaving takes no input.
-	 */
 	.set {
-		grid-area: 1 / 1;
+		height: 100%;
 		display: flex;
 		flex-direction: column;
 		justify-content: center;

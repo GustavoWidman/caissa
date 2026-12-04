@@ -157,8 +157,8 @@ function changes(layout: Layout): Change[] {
 			watch: { message: '[data-region=message]', controls: '[data-region=controls]' }
 		},
 		{
-			name: 'review next move (coach line)',
-			act: click('button', 'Next move'),
+			name: 'review next mistake (coach line)',
+			act: click('button', 'Next mistake'),
 			watch: { message: '[data-region=message]' }
 		},
 		{

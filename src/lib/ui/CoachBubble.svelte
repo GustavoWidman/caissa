@@ -8,6 +8,7 @@
 	import Bubble from './Bubble.svelte';
 	import ClassBadge from './ClassBadge.svelte';
 	import { MOVE_CLASSES } from './classes.ts';
+	import Swap from './Swap.svelte';
 
 	interface Props {
 		/** Who speaks: Caissa, the coach, unless a bot speaks for itself. */
@@ -45,13 +46,20 @@
 	const shownMood = $derived(mood ?? (tone === 'praise' ? 'pleased' : 'neutral'));
 </script>
 
+<!-- A new note rises in over the last as it fades. -->
 {#snippet note()}
-	<p class="headline">
-		{#if variant === 'speech' && moveClass}<ClassBadge {moveClass} size={16} />{/if}
-		<span>{headline}</span>
-	</p>
-	{#if body}<p class="body">{body}</p>{/if}
-	{#if actions}<div class="actions">{@render actions()}</div>{/if}
+	<Swap key={`${headline}\n${body ?? ''}`}>{@render said()}</Swap>
+{/snippet}
+
+{#snippet said()}
+	<div class="note">
+		<p class="headline">
+			{#if variant === 'speech' && moveClass}<ClassBadge {moveClass} size={16} />{/if}
+			<span>{headline}</span>
+		</p>
+		{#if body}<p class="body">{body}</p>{/if}
+		{#if actions}<div class="actions">{@render actions()}</div>{/if}
+	</div>
 {/snippet}
 
 {#if variant === 'speech'}
@@ -95,6 +103,12 @@
 		align-items: flex-end;
 		justify-content: flex-end;
 		gap: var(--space-3);
+	}
+
+	.card .note {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
 	}
 
 	.spoken :global(.bubble) {
