@@ -8,7 +8,10 @@
 
 	export interface Tool {
 		readonly icon: IconName;
+		/** The tool's name, shown under it unless `caption` is given. */
 		readonly label: string;
+		/** A shorter word shown in place of the label, which stays the tool's name. */
+		readonly caption?: string;
 		readonly onclick?: () => void;
 		/** Renders a link. */
 		readonly href?: string;
@@ -66,7 +69,8 @@
 						<ToolButton
 							{variant}
 							icon={tool.icon}
-							label={tool.label}
+							label={tool.caption ?? tool.label}
+							aria-label={tool.caption ? tool.label : undefined}
 							on={tool.on}
 							href={tool.disabled ? undefined : tool.href}
 							disabled={tool.disabled}

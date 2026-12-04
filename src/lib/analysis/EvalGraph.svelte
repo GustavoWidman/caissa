@@ -127,9 +127,10 @@
 </div>
 
 <style>
+	/* `--graph-height` fits the graph to a row of a given height, such as a phone's strip. */
 	.graph {
 		position: relative;
-		height: 5.5rem;
+		height: var(--graph-height, 5.5rem);
 		border-radius: var(--radius-sm);
 		background: var(--black-side);
 		overflow: hidden;

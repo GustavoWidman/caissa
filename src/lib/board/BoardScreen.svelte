@@ -13,12 +13,13 @@
 	- `message`: whatever the height left is, at least `--message-min`, holding what is said
 	  (the coach, the bot, a prompt); it scrolls inside itself when that runs long;
 	- `controls`: the toolbar, or the choice that stands in for it, `--controls` tall;
-	then the home indicator, or the tab bar on a tab's screen.
+	then the home indicator, or the tab bar on a tab's screen. Without `phoneBoard`, only the
+	message area and the controls.
 
 	On a wider screen the board stands between the two bars, with room over the upper bar for
 	what the opponent says and a gutter to its left for the evaluation bar. Beside it a card as
 	tall holds `head`, then `panel` filling the height left, then `message` and `controls`, each
-	of a fixed height.
+	of a fixed height: `--desk-message` and `--desk-controls`, set by the screen.
 
 	The board's size comes from the space left once every other region has its height, so the
 	same screen at the same size always draws the same board in the same place.
@@ -34,6 +35,11 @@
 		nav?: boolean;
 		/** Whether a phone shows the player bars; a wider screen always keeps their rows. */
 		phoneBars?: boolean;
+		/**
+		 * Whether a phone shows the board, with its bars, evaluation and strip. Without it the
+		 * message area takes the height over the controls, as a review's summary does.
+		 */
+		phoneBoard?: boolean;
 		opponent?: Snippet;
 		own?: Snippet;
 		/** The evaluation bar, when the screen shows one. */
@@ -55,6 +61,7 @@
 		screen,
 		nav = true,
 		phoneBars = true,
+		phoneBoard = true,
 		opponent,
 		own,
 		evaluation,
@@ -96,15 +103,17 @@
 			class:with-eval={!!evaluation}
 			class:with-strip={!!strip}
 		>
-			{#if phoneBars && opponent}
-				<div class="bar" data-region="opponent">{@render opponent()}</div>
+			{#if phoneBoard}
+				{#if phoneBars && opponent}
+					<div class="bar" data-region="opponent">{@render opponent()}</div>
+				{/if}
+				{#if evaluation}<div class="evaluation">{@render evaluation()}</div>{/if}
+				<div class="board-row" data-region="board">{@render board()}</div>
+				{#if phoneBars && own}
+					<div class="bar" data-region="own">{@render own()}</div>
+				{/if}
+				{#if strip}<div class="strip" data-region="strip">{@render strip()}</div>{/if}
 			{/if}
-			{#if evaluation}<div class="evaluation">{@render evaluation()}</div>{/if}
-			<div class="board-row" data-region="board">{@render board()}</div>
-			{#if phoneBars && own}
-				<div class="bar" data-region="own">{@render own()}</div>
-			{/if}
-			{#if strip}<div class="strip" data-region="strip">{@render strip()}</div>{/if}
 			<div class="message" data-region="message">{@render message()}</div>
 			<div class="controls" data-region="controls">{@render controls()}</div>
 		</div>
@@ -247,7 +256,7 @@
 			100cqw - var(--side) - var(--gap) - 2 * var(--gutter),
 			var(--app-height) - 2 * var(--pad) - var(--say) - 2 * var(--bar) - 2 * var(--space-2)
 		);
-		--message: 10rem;
+		--message: var(--desk-message, 10rem);
 		display: grid;
 		grid-template-columns: var(--size) var(--side);
 		justify-content: center;
