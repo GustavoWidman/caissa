@@ -511,6 +511,28 @@ mod tests {
     }
 
     #[test]
+    fn refuses_a_key_file_open_to_group_or_others() {
+        let dir = std::env::temp_dir().join(format!(
+            "caissa-keys-{}",
+            URL_SAFE_NO_PAD.encode(store::random::<8>())
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("passkey-keys");
+        let line = format!("{}\n", URL_SAFE_NO_PAD.encode(store::random::<32>()));
+        std::fs::write(&path, &line).unwrap();
+        for mode in [0o640, 0o604, 0o620, 0o644] {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+            let error = ServerKeys::load(&path).err().unwrap_or_default();
+            assert!(error.contains("chmod 600"), "{mode:o}: {error}");
+        }
+        for mode in [0o600, 0o400] {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+            assert!(ServerKeys::load(&path).is_ok(), "{mode:o}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn derives_the_account_id_as_the_app_does() {
         // What the app's deriveKeys gives for a key of 32 zero bytes.
         assert_eq!(account_of(&[0; 32]), "j1pAMjaOB9aFTJb88W8rzw");
