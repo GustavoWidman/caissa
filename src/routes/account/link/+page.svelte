@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { goto, replaceState } from '$app/navigation';
+	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { keyIn } from '#lib/sync/keys.ts';
 	import { session } from '#lib/sync/session.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
-	import { errorText } from '../../settings/account.ts';
+	import { errorText } from '../account.ts';
 	import { getStore } from '../../store.ts';
 	import Scanner from '../Scanner.svelte';
 	import Screen from '../Screen.svelte';
@@ -72,7 +72,7 @@
 		phase = { kind: 'linking' };
 		try {
 			await session.join(key);
-			await goto(resolve('/settings'), { replaceState: true });
+			done();
 		} catch (failure) {
 			error = errorText(failure);
 			phase = { kind: 'choose' };
@@ -107,7 +107,17 @@
 		}
 	}
 
-	const done = () => goto(resolve('/settings'), { replaceState: true });
+	/** Whether a page of the app opened this one, so leaving can step back to it. */
+	let returnable = false;
+	afterNavigate(({ from }) => {
+		returnable = from !== null;
+	});
+
+	/** Back to where the person came from, or to Account when a link opened this screen. */
+	function done() {
+		if (returnable) history.back();
+		else void goto(resolve('/account'), { replaceState: true });
+	}
 </script>
 
 <Screen title="Link this device">

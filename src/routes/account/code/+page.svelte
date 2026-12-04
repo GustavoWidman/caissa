@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import { syncLink } from '#lib/sync/keys.ts';
 	import { session } from '#lib/sync/session.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
@@ -37,8 +36,7 @@
 <Screen title="Link a device">
 	{#if key && link && code}
 		<p class="lead">
-			On the other device, open caissa, go to Settings › Account › Link this device, and scan this
-			code.
+			On the other device, open caissa, go to More › Account › Link this device, and scan this code.
 		</p>
 		<figure class="code">
 			<svg
@@ -79,7 +77,6 @@
 		<p class="note">Anyone with this code, link or key can open and change your games.</p>
 	{:else if session.account.kind === 'signed-out'}
 		<p class="lead">This device does not sync.</p>
-		<Button href={resolve('/settings')}>Settings</Button>
 	{/if}
 </Screen>
 

@@ -6,8 +6,9 @@
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import List from '#lib/ui/List.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
-	import Section from '#lib/ui/Section.svelte';
+	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
+	import Screen from '../more/Screen.svelte';
 	import { accountView, errorText } from './account.ts';
 
 	let now = $state(Date.now());
@@ -96,8 +97,15 @@
 	/>
 {/snippet}
 
-{#if view.kind !== 'hidden'}
-	<Section title="Account">
+<Screen title="Account">
+	{#if view.kind === 'hidden'}
+		{#if session.mode === 'off' && session.account.kind === 'signed-out'}
+			<EmptyState
+				icon="sync"
+				text="This server does not sync, so this device keeps its games to itself."
+			/>
+		{/if}
+	{:else}
 		<List>
 			{#if view.kind === 'signed-out'}
 				<form onsubmit={turnOn}>
@@ -209,8 +217,8 @@
 		</List>
 		{#if error}<p class="note warn" role="alert">{error}</p>{/if}
 		{#if note}<p class="note" role="status">{note}</p>{/if}
-	</Section>
-{/if}
+	{/if}
+</Screen>
 
 <Dialog
 	bind:open={confirmSignOut}
