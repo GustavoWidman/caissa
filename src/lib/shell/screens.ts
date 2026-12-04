@@ -36,6 +36,7 @@ const SCREENS: Readonly<Record<string, Entry>> = {
 	'/review/[id]': at('home', 2),
 	'/puzzles': at('puzzles', 0),
 	'/puzzles/solve': at('puzzles', 1),
+	'/puzzles/analysis': at('puzzles', 2),
 	'/analysis': at('analysis', 0, true),
 	'/more': at('more', 0),
 	'/settings': at('more', 0),

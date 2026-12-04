@@ -92,13 +92,21 @@ export class PuzzleTrainer {
 
 	/**
 	 * Trains `theme`, or a mix for null: resumes the puzzle left unfinished in it, or deals one.
-	 * A puzzle left unfinished in another theme is left over, as `next` leaves it.
+	 * A puzzle left unfinished in another theme is left over, as `next` leaves it. A `named`
+	 * puzzle the store holds shows instead, as it was left, finished or not.
 	 */
-	async start(theme: string | null): Promise<void> {
+	async start(theme: string | null, named: string | null = null): Promise<void> {
 		this.#store = await this.#deps.store;
-		const [open, ...older] = (await this.#store?.puzzles.list().catch(() => undefined)) ?? [];
+		const list = (await this.#store?.puzzles.list().catch(() => undefined)) ?? [];
+		const [open, ...older] = list;
 		this.theme = theme;
 		this.known = true;
+		const kept = named === null ? undefined : list.find((r) => r.puzzle.id === named);
+		if (kept) {
+			this.records = list;
+			this.#show(kept);
+			return;
+		}
 		if (open && !open.done && open.theme === theme) {
 			this.records = [open, ...older];
 			this.#show(open);
@@ -170,7 +178,7 @@ export class PuzzleTrainer {
 		this.record = record;
 		this.extra = null;
 		this.hint = 0;
-		this.feedback = record.result ? 'retry' : 'start';
+		this.feedback = record.done ? 'solved' : record.result ? 'retry' : 'start';
 		this.phase = { kind: 'playing' };
 		if (!record.done && record.progress % 2 === 0)
 			this.#after(record.progress === 0 ? SETUP_MS : REPLY_MS, () => this.#reply());
