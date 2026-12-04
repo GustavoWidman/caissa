@@ -24,11 +24,6 @@
 	"src/lib/ui/Toggle.svelte": {
 		"transition-list": 1
 	},
-	"src/routes/+page.svelte": {
-		"leading": 2,
-		"transition-list": 2,
-		"weight": 8
-	},
 	"src/routes/play/+page.svelte": {
 		"z-index": 1
 	},

@@ -1,41 +1,25 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { accuracyOf } from '#lib/analysis/accuracy.ts';
 	import { downloadPgn } from '#lib/analysis/files.ts';
-	import { REVIEW_DEPTH, covers } from '#lib/analysis/runner.ts';
-	import { studentOf } from '#lib/analysis/session.svelte.ts';
 	import { CAISSA_FACE } from '#lib/bots/faces.ts';
-	import type { GameId, GameRecord } from '#lib/store/index.ts';
+	import type { GameRecord } from '#lib/store/index.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import GameRow from '#lib/ui/GameRow.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
-	import Page from '#lib/ui/Page.svelte';
+	import PushedPage from '#lib/ui/PushedPage.svelte';
 	import Result from '#lib/ui/Result.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { summarize } from '#lib/ui/games.ts';
 	import { library } from '../library.svelte.ts';
-	import { getStore } from '../store.ts';
+	import { accuracies } from '../accuracy.svelte.ts';
 
 	const games = $derived(library.games);
-	let accuracy = $state<Record<GameId, number>>({});
-	const read = new Set<GameId>();
-
-	/** Each game's accuracy where a review covers it, read once per game the list shows. */
+	const accuracy = $derived(accuracies.byGame);
 	$effect(() => {
-		if (games) void readAccuracy(games.filter((game) => !read.has(game.id)));
+		if (games) void accuracies.read(games);
 	});
-
-	async function readAccuracy(list: readonly GameRecord[]) {
-		for (const game of list) read.add(game.id);
-		const store = await getStore();
-		for (const game of list) {
-			const analysis = await store?.analyses.get(game.id);
-			if (!covers(analysis, game, REVIEW_DEPTH)) continue;
-			accuracy[game.id] = accuracyOf(game.startFen, game.moves, analysis.evals)[studentOf(game)];
-		}
-	}
 
 	const analyse = (game: GameRecord) =>
 		`${resolve('/analysis')}?game=${game.id}&ply=${game.moves.length}`;
@@ -43,7 +27,7 @@
 	const rows = $derived((games ?? []).map((game) => ({ game, ...summarize(game) })));
 </script>
 
-<Page title="Games">
+<PushedPage title="Games" parent={resolve('/')}>
 	{#if !games}
 		<ul class="card list loading" aria-hidden="true">
 			{#each { length: 3 }, i (i)}
@@ -139,7 +123,7 @@
 			{/each}
 		</ul>
 	{/if}
-</Page>
+</PushedPage>
 
 <style>
 	.list {
