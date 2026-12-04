@@ -9,7 +9,11 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use super::*;
+use crate::held::{Held, ServerKeys};
 use crate::store::{self, Store};
+
+mod authenticator;
+mod server_held;
 
 /// A directory of its own under the system's temporary directory, removed when dropped.
 struct Scratch(PathBuf);
@@ -44,6 +48,19 @@ fn limits() -> Limits {
     }
 }
 
+/// The site the test server's pages come from.
+const ORIGIN: &str = "https://caissa.test";
+
+/// One server key, in the key file's format.
+fn server_key() -> String {
+    encode(&store::random::<32>())
+}
+
+/// Sync's passkeys for [`ORIGIN`], sealed under `keys`.
+fn held(keys: &str) -> Held {
+    Held::new(&[ORIGIN.into()], ServerKeys::parse(keys).unwrap())
+}
+
 struct Server {
     app: Router,
     db: PathBuf,
@@ -59,6 +76,7 @@ fn server(signup: Signup, limits: Limits) -> Server {
             signup,
             limits,
             client_ip_header: Some(HeaderName::from_static("x-real-ip")),
+            held: held(&server_key()),
         },
         store,
         None,
@@ -102,6 +120,8 @@ struct Call<'a> {
     bearer: Option<String>,
     body: Option<Vec<u8>>,
     client: &'a str,
+    /// The page's origin, which a browser sends with every POST.
+    origin: Option<&'a str>,
 }
 
 impl Server {
@@ -112,6 +132,9 @@ impl Server {
             .header("x-real-ip", call.client);
         if let Some(bearer) = call.bearer {
             request = request.header(header::AUTHORIZATION, bearer);
+        }
+        if let Some(origin) = call.origin {
+            request = request.header(header::ORIGIN, origin);
         }
         let request = request
             .body(call.body.map(Body::from).unwrap_or_default())
@@ -146,6 +169,7 @@ impl Server {
                 bearer: who.map(Account::bearer),
                 body: body.map(|b| b.to_string().into_bytes()),
                 client: "198.51.100.1",
+                origin: Some(ORIGIN),
             })
             .await;
         (status, value)
@@ -319,6 +343,7 @@ async fn caps_the_accounts_one_address_creates_in_open_mode() {
             bearer: None,
             body: Some(body.into_bytes()),
             client,
+            origin: None,
         })
     };
     assert_eq!(create("198.51.100.7").await.0, StatusCode::CREATED);
@@ -372,6 +397,7 @@ async fn answers_401_to_an_unknown_account_or_a_wrong_token() {
                 bearer: Some(bearer.to_owned()),
                 body: None,
                 client: "198.51.100.1",
+                origin: None,
             })
             .await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{bearer}");
@@ -647,6 +673,7 @@ async fn lets_a_push_through_that_shrinks_an_account_already_over_its_cap() {
                 ..limits()
             },
             client_ip_header: None,
+            held: held(&server_key()),
         },
         Store::open(&s.db).unwrap(),
         None,
@@ -733,6 +760,7 @@ async fn answers_429_past_the_request_rate_of_one_address() {
             bearer: None,
             body: None,
             client,
+            origin: None,
         })
     };
     for _ in 0..3 {

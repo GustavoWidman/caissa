@@ -1,0 +1,463 @@
+//! Server-held passkeys, for password managers without WebAuthn's `prf` extension. The server
+//! verifies such a passkey with `webauthn-rs` and keeps the sync key for it, sealed under a
+//! server key that lives outside the database. `docs/sync.md` lays out the trade under
+//! "Server-held passkeys" and the key file under "The server key".
+
+use std::collections::HashMap;
+use std::fs::OpenOptions;
+use std::io::{self, Write as _};
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard};
+
+use aes_gcm::aead::{Aead, KeyInit, Payload};
+use aes_gcm::{Aes256Gcm, Nonce};
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use hkdf::Hkdf;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use tokio::time::{Duration, Instant};
+use webauthn_rs::prelude::{
+    DiscoverableAuthentication, Passkey, PasskeyRegistration, PublicKeyCredential,
+    RegisterPublicKeyCredential, Url, Uuid, Webauthn, WebauthnBuilder,
+};
+
+use crate::store::{self, Hash, Kept, KeyId, SealedPasskey, Store};
+
+/// How long a challenge stays good: the WebAuthn default timeout for one ceremony.
+pub const CHALLENGE_TTL: Duration = Duration::from_secs(5 * 60);
+/// The most challenges open at once, so that asking for them cannot fill the server's memory.
+pub const MAX_OPEN: usize = 100_000;
+const NONCE_BYTES: usize = 12;
+
+/// A challenge the server issued, 32 random bytes from `webauthn-rs`.
+pub type Challenge = Vec<u8>;
+
+/// The site an origin names: `webauthn-rs` checks a ceremony against it, with the origin's host
+/// as the RP ID, as a browser takes it when the page names none.
+struct Party {
+    origin: String,
+    webauthn: Webauthn,
+}
+
+/// What a challenge was issued for.
+enum Step {
+    Register {
+        account: String,
+        state: PasskeyRegistration,
+    },
+    SignIn(DiscoverableAuthentication),
+}
+
+struct Open {
+    party: usize,
+    step: Step,
+    expires: Instant,
+}
+
+/// Why a ceremony could not start.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Unstarted {
+    /// The request's origin is none of the server's `--origin`s.
+    Origin,
+    /// [`MAX_OPEN`] challenges are open.
+    Full,
+}
+
+/// A ceremony that did not verify, for whatever reason, which the answer does not tell.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Refused;
+
+pub struct Held {
+    parties: Vec<Party>,
+    keys: ServerKeys,
+    open: Mutex<HashMap<Challenge, Open>>,
+}
+
+/// What a server-held passkey's row seals: the sync key and the credential, so that neither can
+/// be swapped for another row's.
+#[derive(Serialize, Deserialize)]
+struct Sealed {
+    key: [u8; 32],
+    passkey: Passkey,
+}
+
+impl Held {
+    /// Takes the server's `--origin`s. An origin that cannot be a WebAuthn site, such as `*` or
+    /// an IP address, holds no passkeys.
+    pub fn new(origins: &[String], keys: ServerKeys) -> Held {
+        let parties = origins
+            .iter()
+            .filter(|origin| origin.as_str() != "*")
+            .filter_map(|origin| {
+                let party = Url::parse(origin).ok().and_then(|url| {
+                    let rp_id = url.host_str()?.to_owned();
+                    let webauthn = WebauthnBuilder::new(&rp_id, &url)
+                        .ok()?
+                        .rp_name("caissa")
+                        .build()
+                        .ok()?;
+                    Some(Party {
+                        origin: origin.clone(),
+                        webauthn,
+                    })
+                });
+                if party.is_none() {
+                    eprintln!("caissa: {origin} is not a site a passkey can belong to");
+                }
+                party
+            })
+            .collect();
+        Held {
+            parties,
+            keys,
+            open: Mutex::default(),
+        }
+    }
+
+    fn open(&self) -> MutexGuard<'_, HashMap<Challenge, Open>> {
+        self.open.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn party(&self, origin: Option<&str>) -> Result<usize, Unstarted> {
+        let origin = origin.ok_or(Unstarted::Origin)?;
+        (self.parties.iter())
+            .position(|party| party.origin == origin)
+            .ok_or(Unstarted::Origin)
+    }
+
+    fn remember(&self, challenge: Challenge, open: Open, now: Instant) -> Result<(), Unstarted> {
+        let mut pending = self.open();
+        if pending.len() >= MAX_OPEN {
+            pending.retain(|_, open| open.expires > now);
+            if pending.len() >= MAX_OPEN {
+                return Err(Unstarted::Full);
+            }
+        }
+        pending.insert(challenge, open);
+        Ok(())
+    }
+
+    /// Takes the challenge's ceremony, so that a challenge works once whatever comes of it.
+    fn take(&self, challenge: &[u8], now: Instant) -> Option<Open> {
+        self.open()
+            .remove(challenge)
+            .filter(|open| open.expires > now)
+    }
+
+    /// Forgets every challenge past its time.
+    pub fn sweep(&self, now: Instant) {
+        self.open().retain(|_, open| open.expires > now);
+    }
+
+    /// A challenge for adding a passkey to `account`, from a page of `origin`.
+    pub fn start_registration(
+        &self,
+        origin: Option<&str>,
+        account: &str,
+        now: Instant,
+    ) -> Result<Challenge, Unstarted> {
+        let party = self.party(origin)?;
+        let user = account_uuid(account);
+        let (options, state) = self.parties[party]
+            .webauthn
+            .start_passkey_registration(user, "caissa", "caissa", None)
+            .expect("a registration starts for any user");
+        let challenge = options.public_key.challenge.to_vec();
+        let step = Step::Register {
+            account: account.to_owned(),
+            state,
+        };
+        self.remember(
+            challenge.clone(),
+            Open {
+                party,
+                step,
+                expires: now + CHALLENGE_TTL,
+            },
+            now,
+        )?;
+        Ok(challenge)
+    }
+
+    /// A challenge for signing in with a passkey, from a page of `origin`.
+    pub fn start_sign_in(
+        &self,
+        origin: Option<&str>,
+        now: Instant,
+    ) -> Result<Challenge, Unstarted> {
+        let party = self.party(origin)?;
+        let (options, state) = self.parties[party]
+            .webauthn
+            .start_discoverable_authentication()
+            .expect("a sign-in starts with no credentials");
+        let challenge = options.public_key.challenge.to_vec();
+        self.remember(
+            challenge.clone(),
+            Open {
+                party,
+                step: Step::SignIn(state),
+                expires: now + CHALLENGE_TTL,
+            },
+            now,
+        )?;
+        Ok(challenge)
+    }
+
+    /// Verifies a new passkey of `account` against the challenge it answers, and seals the sync
+    /// key with it. The key must derive the account, so a key the server hands out later always
+    /// opens the account it was filed under.
+    pub fn register(
+        &self,
+        challenge: &[u8],
+        account: &str,
+        key: &[u8; 32],
+        credential: &RegisterPublicKeyCredential,
+        now: Instant,
+    ) -> Result<(Hash, Kept), Refused> {
+        let open = self.take(challenge, now).ok_or(Refused)?;
+        let Step::Register {
+            account: owner,
+            state,
+        } = open.step
+        else {
+            return Err(Refused);
+        };
+        if owner != account || account_of(key) != account {
+            return Err(Refused);
+        }
+        let passkey = self.parties[open.party]
+            .webauthn
+            .finish_passkey_registration(credential, &state)
+            .map_err(|error| {
+                eprintln!("caissa: a passkey did not verify: {error}");
+                Refused
+            })?;
+        let hash: Hash = Sha256::digest(passkey.cred_id().as_slice()).into();
+        let (key_id, sealed) = self.keys.seal(&hash, account, key, passkey);
+        Ok((hash, Kept::Sealed { key_id, sealed }))
+    }
+
+    /// Verifies an assertion against the challenge it answers and the passkey the store keeps
+    /// for its credential, and answers the sync key. The store keeps the new sign count.
+    pub fn sign_in(
+        &self,
+        store: &mut Store,
+        challenge: &[u8],
+        credential: &PublicKeyCredential,
+        now: Instant,
+    ) -> store::Result<Result<[u8; 32], Refused>> {
+        let Some(Open {
+            party,
+            step: Step::SignIn(state),
+            ..
+        }) = self.take(challenge, now)
+        else {
+            return Ok(Err(Refused));
+        };
+        let webauthn = &self.parties[party].webauthn;
+        let Ok((user, credential_id)) = webauthn.identify_discoverable_authentication(credential)
+        else {
+            return Ok(Err(Refused));
+        };
+        let hash: Hash = Sha256::digest(credential_id).into();
+        let Some(row) = store.sealed_passkey(&hash)? else {
+            return Ok(Err(Refused));
+        };
+        let Some(Sealed { key, mut passkey }) = self.keys.open(&row) else {
+            return Ok(Err(Refused));
+        };
+        let account = row.account;
+        if account_uuid(&account) != user {
+            return Ok(Err(Refused));
+        }
+        let Ok(result) =
+            webauthn.finish_discoverable_authentication_v2(credential, state, &passkey)
+        else {
+            return Ok(Err(Refused));
+        };
+        if passkey.update_credential(&result) == Some(true) {
+            let (key_id, sealed) = self.keys.seal(&hash, &account, &key, passkey);
+            store.reseal_passkey(&hash, &key_id, &sealed)?;
+        }
+        Ok(Ok(key))
+    }
+
+    /// Seals every server-held passkey again under the first server key. Returns how many it
+    /// sealed again, and how many no server key opens.
+    pub fn reseal(&self, store: &mut Store) -> store::Result<(usize, usize)> {
+        let current = self.keys.current();
+        let (mut resealed, mut lost) = (0, 0);
+        for row in store.sealed_passkeys()? {
+            if row.key_id == current {
+                continue;
+            }
+            let Some(Sealed { key, passkey }) = self.keys.open(&row) else {
+                lost += 1;
+                continue;
+            };
+            let (key_id, sealed) = self.keys.seal(&row.hash, &row.account, &key, passkey);
+            store.reseal_passkey(&row.hash, &key_id, &sealed)?;
+            resealed += 1;
+        }
+        Ok((resealed, lost))
+    }
+}
+
+/// The account id a sync key derives: HKDF-SHA-256 with the info `caissa sync id`, as the app
+/// derives it.
+pub fn account_of(key: &[u8; 32]) -> String {
+    let mut id = [0; 16];
+    Hkdf::<Sha256>::new(None, key)
+        .expand(b"caissa sync id", &mut id)
+        .expect("16 bytes is a valid HKDF output");
+    URL_SAFE_NO_PAD.encode(id)
+}
+
+/// The account id as the WebAuthn user handle the app gives a passkey: its 16 bytes.
+fn account_uuid(account: &str) -> Uuid {
+    Uuid::from_bytes(decode(account).unwrap_or_default())
+}
+
+fn decode<const N: usize>(text: &str) -> Option<[u8; N]> {
+    URL_SAFE_NO_PAD.decode(text).ok()?.try_into().ok()
+}
+
+/// The keys that seal server-held passkeys. The first seals; every one opens.
+pub struct ServerKeys {
+    keys: Vec<(KeyId, Aes256Gcm)>,
+}
+
+impl ServerKeys {
+    /// Reads the key file, or creates it with one new key, readable by this user only, when
+    /// there is none.
+    pub fn load(path: &Path) -> Result<ServerKeys, String> {
+        let shown = path.display();
+        match std::fs::read_to_string(path) {
+            Ok(text) => ServerKeys::parse(&text).map_err(|e| format!("{shown}: {e}")),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                let line = format!("{}\n", URL_SAFE_NO_PAD.encode(store::random::<32>()));
+                let created = OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .mode(0o600)
+                    .open(path)
+                    .and_then(|mut file| {
+                        file.write_all(line.as_bytes())?;
+                        file.sync_all()
+                    });
+                match created {
+                    Ok(()) => ServerKeys::parse(&line).map_err(|e| format!("{shown}: {e}")),
+                    // Another process created it first.
+                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists => ServerKeys::load(path),
+                    Err(e) => Err(format!("{shown}: {e}")),
+                }
+            }
+            Err(e) => Err(format!("{shown}: {e}")),
+        }
+    }
+
+    /// One key per line, 32 bytes in unpadded base64url; blank lines are skipped.
+    pub fn parse(text: &str) -> Result<ServerKeys, String> {
+        let keys = text
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(|line| {
+                let key: [u8; 32] =
+                    decode(line).ok_or("each line must be 32 bytes of unpadded base64url")?;
+                let id: [u8; 32] = Sha256::digest(key).into();
+                let id: KeyId = id[..8].try_into().expect("8 of 32 bytes");
+                Ok((id, Aes256Gcm::new(&key.into())))
+            })
+            .collect::<Result<Vec<_>, &str>>()?;
+        if keys.is_empty() {
+            return Err("holds no key".into());
+        }
+        Ok(ServerKeys { keys })
+    }
+
+    fn current(&self) -> KeyId {
+        self.keys[0].0
+    }
+
+    /// `nonce ‖ AES-256-GCM(first key, {sync key, passkey})`, bound to the row by its hash and
+    /// account, with the id of the key that sealed it.
+    fn seal(
+        &self,
+        hash: &Hash,
+        account: &str,
+        key: &[u8; 32],
+        passkey: Passkey,
+    ) -> (KeyId, Vec<u8>) {
+        let (key_id, cipher) = &self.keys[0];
+        let plain =
+            serde_json::to_vec(&Sealed { key: *key, passkey }).expect("a passkey serializes");
+        let nonce: [u8; NONCE_BYTES] = store::random();
+        let aad = [&hash[..], account.as_bytes()].concat();
+        let sealed = cipher
+            .encrypt(
+                &Nonce::from(nonce),
+                Payload {
+                    msg: &plain,
+                    aad: &aad,
+                },
+            )
+            .expect("AES-GCM seals a short message");
+        (*key_id, [&nonce[..], &sealed].concat())
+    }
+
+    fn open(&self, row: &SealedPasskey) -> Option<Sealed> {
+        let (_, cipher) = self.keys.iter().find(|(id, _)| *id == row.key_id)?;
+        let (nonce, body) = row.sealed.split_at_checked(NONCE_BYTES)?;
+        let nonce: [u8; NONCE_BYTES] = nonce.try_into().ok()?;
+        let aad = [&row.hash[..], row.account.as_bytes()].concat();
+        let plain = cipher
+            .decrypt(
+                &Nonce::from(nonce),
+                Payload {
+                    msg: body,
+                    aad: &aad,
+                },
+            )
+            .ok()?;
+        serde_json::from_slice(&plain).ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    #[test]
+    fn creates_a_key_file_only_its_user_reads_and_reads_it_back() {
+        let dir = std::env::temp_dir().join(format!(
+            "caissa-keys-{}",
+            URL_SAFE_NO_PAD.encode(store::random::<8>())
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("passkey-keys");
+        let created = ServerKeys::load(&path).unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        assert_eq!(
+            ServerKeys::load(&path).unwrap().current(),
+            created.current()
+        );
+
+        std::fs::write(&path, "not a key\n").unwrap();
+        assert!(ServerKeys::load(&path).is_err());
+        std::fs::write(&path, "\n").unwrap();
+        assert!(ServerKeys::load(&path).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn derives_the_account_id_as_the_app_does() {
+        // What the app's deriveKeys gives for a key of 32 zero bytes.
+        assert_eq!(account_of(&[0; 32]), "j1pAMjaOB9aFTJb88W8rzw");
+    }
+}

@@ -1,6 +1,7 @@
-//! The sync store: accounts, their records, wrapped passkey keys and invites, in one SQLite
-//! database. The devices encrypt every record and every wrapped key, so the store holds only
-//! opaque blobs and the counters that order them.
+//! The sync store: accounts, their records, passkeys and invites, in one SQLite database. The
+//! devices encrypt every record and every end-to-end passkey's wrapped key, and the server seals
+//! a server-held passkey's sync key under a key the database does not hold, so the store holds
+//! only opaque blobs and the counters that order them.
 //!
 //! Each account has a counter, `seq`, that every accepted write increments and stamps on the
 //! record it writes, so the records written after a given `seq` are what a device has not seen.
@@ -21,10 +22,13 @@ pub type Name = [u8; 16];
 pub type Epoch = [u8; 16];
 /// A SHA-256 digest: of an auth token, an invite code or a passkey's credential id.
 pub type Hash = [u8; 32];
+/// Names the server key that sealed a server-held passkey: the first 8 bytes of its SHA-256.
+pub type KeyId = [u8; 8];
 
 /// Each step takes the schema from the version before it to its own, which is its index plus
 /// one. A step is never edited once released: a change to the schema is a new step.
-const MIGRATIONS: &[&str] = &[r#"
+const MIGRATIONS: &[&str] = &[
+    r#"
     CREATE TABLE accounts (
         id TEXT PRIMARY KEY,
         auth_hash BLOB NOT NULL,
@@ -55,7 +59,24 @@ const MIGRATIONS: &[&str] = &[r#"
         expires_at INTEGER,
         created_at INTEGER NOT NULL
     );
-"#];
+"#,
+    r#"
+    CREATE TABLE passkeys_held (
+        hash BLOB PRIMARY KEY,
+        account TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        wrapped BLOB,
+        sealed BLOB,
+        key_id BLOB,
+        CHECK ((wrapped IS NULL) <> (sealed IS NULL) AND (sealed IS NULL) = (key_id IS NULL))
+    );
+    INSERT INTO passkeys_held (hash, account, created_at, wrapped)
+        SELECT hash, account, created_at, wrapped FROM passkeys;
+    DROP TABLE passkeys;
+    ALTER TABLE passkeys_held RENAME TO passkeys;
+    CREATE INDEX passkeys_by_account ON passkeys (account);
+"#,
+];
 
 #[derive(Debug)]
 pub enum Error {
@@ -210,6 +231,45 @@ pub enum Created {
     Taken,
     /// The invite is unknown, used up or expired.
     BadInvite,
+}
+
+/// What the store keeps for a passkey.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Kept {
+    /// An end-to-end passkey: the sync key wrapped under its PRF output, which only the
+    /// authenticator computes.
+    Wrapped(Vec<u8>),
+    /// A server-held passkey: its credential and the sync key, sealed under the server key
+    /// `key_id` names.
+    Sealed { key_id: KeyId, sealed: Vec<u8> },
+}
+
+/// A server-held passkey's row.
+#[derive(Debug, PartialEq, Eq)]
+pub struct SealedPasskey {
+    pub hash: Hash,
+    pub account: String,
+    pub key_id: KeyId,
+    pub sealed: Vec<u8>,
+}
+
+impl SealedPasskey {
+    fn of(row: &rusqlite::Row) -> rusqlite::Result<SealedPasskey> {
+        Ok(SealedPasskey {
+            hash: row.get(0)?,
+            account: row.get(1)?,
+            key_id: row.get(2)?,
+            sealed: row.get(3)?,
+        })
+    }
+}
+
+/// A passkey as the account's list shows it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Listed {
+    pub hash: Hash,
+    pub held: bool,
+    pub created_at: i64,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -494,13 +554,13 @@ impl Store {
         }))
     }
 
-    /// Stores a wrapped sync key under the hash of a passkey's credential id, replacing the
-    /// account's own key there.
+    /// Stores a passkey under the hash of its credential id, replacing the account's own
+    /// passkey there.
     pub fn put_passkey(
         &mut self,
         account: &str,
         hash: &Hash,
-        wrapped: &[u8],
+        kept: &Kept,
         max_per_account: usize,
         now: i64,
     ) -> Result<PasskeyPut> {
@@ -528,27 +588,86 @@ impl Store {
                 }
             }
         }
+        let (wrapped, sealed, key_id) = match kept {
+            Kept::Wrapped(wrapped) => (Some(wrapped), None, None),
+            Kept::Sealed { key_id, sealed } => (None, Some(sealed), Some(key_id)),
+        };
         tx.execute(
-            "INSERT INTO passkeys (hash, account, wrapped, created_at) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT (hash) DO UPDATE SET wrapped = excluded.wrapped",
-            params![hash, account, wrapped, now],
+            "INSERT INTO passkeys (hash, account, created_at, wrapped, sealed, key_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (hash) DO UPDATE SET
+                wrapped = excluded.wrapped, sealed = excluded.sealed, key_id = excluded.key_id",
+            params![hash, account, now, wrapped, sealed, key_id],
         )?;
         tx.commit()?;
         Ok(PasskeyPut::Stored)
     }
 
+    /// The wrapped key of the end-to-end passkey under `hash`.
     pub fn passkey(&self, hash: &Hash) -> Result<Option<Vec<u8>>> {
         Ok(self
             .conn
             .query_row(
-                "SELECT wrapped FROM passkeys WHERE hash = ?1",
+                "SELECT wrapped FROM passkeys WHERE hash = ?1 AND wrapped IS NOT NULL",
                 [hash],
                 |row| row.get(0),
             )
             .optional()?)
     }
 
-    /// Removes the account's key under `hash`; false when the account stores none there.
+    /// The server-held passkey under `hash`.
+    pub fn sealed_passkey(&self, hash: &Hash) -> Result<Option<SealedPasskey>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT hash, account, key_id, sealed FROM passkeys
+                 WHERE hash = ?1 AND sealed IS NOT NULL",
+                [hash],
+                SealedPasskey::of,
+            )
+            .optional()?)
+    }
+
+    /// Every server-held passkey.
+    pub fn sealed_passkeys(&self) -> Result<Vec<SealedPasskey>> {
+        let mut select = self.conn.prepare(
+            "SELECT hash, account, key_id, sealed FROM passkeys WHERE sealed IS NOT NULL",
+        )?;
+        let rows = select
+            .query_map([], SealedPasskey::of)?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// Replaces a server-held passkey's sealed value, as after a sign-in moved its sign count.
+    pub fn reseal_passkey(&mut self, hash: &Hash, key_id: &KeyId, sealed: &[u8]) -> Result<()> {
+        self.conn.execute(
+            "UPDATE passkeys SET key_id = ?2, sealed = ?3 WHERE hash = ?1 AND sealed IS NOT NULL",
+            params![hash, key_id, sealed],
+        )?;
+        Ok(())
+    }
+
+    /// The account's passkeys, newest first.
+    pub fn passkeys(&self, account: &str) -> Result<Vec<Listed>> {
+        let mut select = self.conn.prepare_cached(
+            "SELECT hash, sealed IS NOT NULL, created_at FROM passkeys WHERE account = ?1
+             ORDER BY created_at DESC, hash",
+        )?;
+        let listed = select
+            .query_map([account], |row| {
+                Ok(Listed {
+                    hash: row.get(0)?,
+                    held: row.get(1)?,
+                    created_at: row.get(2)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(listed)
+    }
+
+    /// Removes the account's passkey under `hash`, of either kind; false when the account stores
+    /// none there.
     pub fn delete_passkey(&mut self, account: &str, hash: &Hash) -> Result<bool> {
         let removed = self.conn.execute(
             "DELETE FROM passkeys WHERE hash = ?1 AND account = ?2",
@@ -795,6 +914,39 @@ mod tests {
         assert!(matches!(restore(&foreign, &db), Err(Error::Foreign(_))));
         assert!(!db.exists());
         assert!(!dir.0.join("caissa.db.restoring").exists());
+    }
+
+    #[test]
+    fn keeps_end_to_end_passkeys_through_the_migration_to_server_held_ones() {
+        let dir = scratch();
+        let db = dir.0.join("caissa.db");
+        {
+            let conn = Connection::open(&db).unwrap();
+            conn.execute_batch(MIGRATIONS[0]).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+                 INSERT INTO migrations VALUES (1, 0);
+                 INSERT INTO passkeys VALUES (x'0707070707070707070707070707070707070707070707070707070707070707', 'a', x'09', 0);",
+            )
+            .unwrap();
+        }
+        let mut store = Store::open(&db).unwrap();
+        assert_eq!(store.passkey(&[7; 32]).unwrap(), Some(vec![9]));
+        // A row is one kind or the other, never both and never neither.
+        let held = Kept::Sealed {
+            key_id: [1; 8],
+            sealed: vec![2],
+        };
+        assert_eq!(
+            store.put_passkey("a", &[8; 32], &held, 20, 0).unwrap(),
+            PasskeyPut::Stored
+        );
+        let both = "UPDATE passkeys SET wrapped = x'01' WHERE sealed IS NOT NULL";
+        assert!(store.conn.execute(both, []).is_err());
+        let neither = "UPDATE passkeys SET wrapped = NULL";
+        assert!(store.conn.execute(neither, []).is_err());
+        assert_eq!(store.passkey(&[8; 32]).unwrap(), None);
+        assert_eq!(store.passkeys("a").unwrap().len(), 2);
     }
 
     #[test]
