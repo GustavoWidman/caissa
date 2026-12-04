@@ -11,7 +11,7 @@
 	import ListRow from '#lib/ui/ListRow.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import Section from '#lib/ui/Section.svelte';
-	import { summarize } from '#lib/ui/games.ts';
+	import { NO_GAMES, summarize } from '#lib/ui/games.ts';
 	import { accuracies } from './accuracy.svelte.ts';
 	import { library } from './library.svelte.ts';
 
@@ -75,10 +75,7 @@
 			<Section title="Recent games">
 				{#if finished.length === 0}
 					<div class="card padded">
-						<EmptyState
-							face={CAISSA_FACE}
-							text="The games you finish show up here, ready for a review with me."
-						/>
+						<EmptyState face={CAISSA_FACE} text={NO_GAMES} />
 					</div>
 				{:else}
 					<div class="recent">

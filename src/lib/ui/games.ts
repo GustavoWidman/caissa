@@ -7,6 +7,9 @@ import type { GameRecord, Player } from '#lib/store/index.ts';
 
 export type Outcome = 'won' | 'lost' | 'draw' | 'unfinished';
 
+/** What a list of games says while there is none yet, on Home and on Games alike. */
+export const NO_GAMES = 'The games you finish show up here, ready for a review with me.';
+
 /** What a list of games shows for one game, from the person's side of the board. */
 export interface GameSummary {
 	/** The side the person played: the human one, or White in a game between two people. */
