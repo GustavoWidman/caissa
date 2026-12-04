@@ -186,11 +186,11 @@
 		font-size: var(--text-sm);
 	}
 
+	/* A long name, as Round glasses, takes a second line rather than losing its end. */
 	.name {
 		max-width: 100%;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		line-height: var(--leading-snug);
+		text-align: center;
 	}
 
 	.hues {
