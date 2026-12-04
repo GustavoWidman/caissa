@@ -1,6 +1,6 @@
 <script lang="ts">
 	import '../app.css';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { on } from 'svelte/events';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -147,12 +147,26 @@
 		narrowed = document.documentElement.dataset.sidebar === 'rail';
 	});
 
+	/**
+	 * Narrows the sidebar to the rail, or widens it back. The sidebar eases to its new width while
+	 * the screen beside it cross-fades, and a board keeps its place and grows or shrinks with it.
+	 */
 	function toggleSidebar() {
-		narrowed = !narrowed;
 		const root = document.documentElement;
-		if (narrowed) root.dataset.sidebar = 'rail';
-		else delete root.dataset.sidebar;
-		writeLocal('caissa.sidebar', narrowed ? 'rail' : null);
+		const toggle = () => {
+			narrowed = !narrowed;
+			if (narrowed) root.dataset.sidebar = 'rail';
+			else delete root.dataset.sidebar;
+			writeLocal('caissa.sidebar', narrowed ? 'rail' : null);
+		};
+		if (!document.startViewTransition || prefersReducedMotion.current || root.dataset.navigation)
+			return toggle();
+		root.dataset.navigation = 'sidebar';
+		const transition = document.startViewTransition(async () => {
+			toggle();
+			await tick();
+		});
+		void transition.finished.finally(() => delete root.dataset.navigation);
 	}
 
 	onMount(() => update.watch());

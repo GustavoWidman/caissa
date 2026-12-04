@@ -411,6 +411,33 @@ a {
 }
 
 /*
+ * The sidebar narrowing to its rail or widening back: it eases to its new width, showing its
+ * two looks at their own size from its left edge, while the screen beside it cross-fades and a
+ * board moves and resizes in one piece.
+ */
+:root[data-navigation='sidebar']::view-transition-group(*),
+:root[data-navigation='sidebar']::view-transition-old(*),
+:root[data-navigation='sidebar']::view-transition-new(*) {
+	animation-duration: var(--dur);
+	animation-timing-function: var(--ease-in-out);
+}
+
+:root[data-navigation='sidebar']::view-transition-old(sidebar),
+:root[data-navigation='sidebar']::view-transition-new(sidebar) {
+	block-size: 100%;
+	object-fit: none;
+	object-position: left top;
+}
+
+/* A page keeps its text at its size, centred where it moves. */
+:root[data-navigation='sidebar']::view-transition-old(page),
+:root[data-navigation='sidebar']::view-transition-new(page) {
+	block-size: 100%;
+	object-fit: none;
+	object-position: center top;
+}
+
+/*
  * A phone's push: the new screen slides in over the old one, which drifts left behind it. The
  * way back has keyframes of its own rather than the push's in reverse, which would reverse the
  * curve too: the screen would creep off and leave in a few long jumps.

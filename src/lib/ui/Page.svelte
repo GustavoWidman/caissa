@@ -66,4 +66,9 @@
 			font-size: var(--text-2xl);
 		}
 	}
+
+	/* The page moves as one beside the sidebar while the sidebar changes width. */
+	:global(:root[data-navigation='sidebar']) .page {
+		view-transition-name: page;
+	}
 </style>
