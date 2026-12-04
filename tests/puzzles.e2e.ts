@@ -209,7 +209,7 @@ test.describe('puzzles', () => {
 		await expect(tools).toHaveCount(0);
 		await expect(page.getByRole('link', { name: 'Analyse' })).toHaveAttribute(
 			'href',
-			new RegExp(`^/analysis\\?fen=.+&moves=${puzzle.moves.join('%2C')}&`)
+			new RegExp(`^/puzzles/analysis\\?fen=.+&moves=${puzzle.moves.join('%2C')}&`)
 		);
 	});
 
@@ -275,7 +275,7 @@ test.describe('puzzles', () => {
 		await expect(themes.getByRole('radio', { name: 'Healthy mix' })).toBeChecked();
 		await themes.getByRole('radio', { name: 'Fork' }).click();
 		await page.getByRole('link', { name: 'Solve puzzles' }).click();
-		await expect(page).toHaveURL(/\/puzzles\/solve\?theme=fork$/);
+		await expect(page).toHaveURL(/\/puzzles\/solve\?theme=fork(&puzzle=\w+)?$/);
 		await expect(page).toHaveTitle(/^Fork · Puzzles/);
 		const fork = await dealt(page);
 		expect(fork.themes).toContain('fork');
@@ -346,6 +346,8 @@ test('deals puzzles offline from the shards fetched before', async ({ page, cont
 
 	await context.setOffline(true);
 	await page.reload();
+	// The reload shows the puzzle the address names, finished; the next one comes from the shards.
+	await page.getByRole('button', { name: 'Next puzzle' }).click();
 	const next = await dealt(page);
 	expect(next.id).not.toBe(first.id);
 });
@@ -424,5 +426,32 @@ test.describe('the puzzle rating', () => {
 		await dealt(page);
 		await page.waitForTimeout(800);
 		expect(await seen()).toEqual([after]);
+	});
+});
+
+test.describe('analysing a puzzle', () => {
+	test.use({ serviceWorkers: 'block' });
+
+	test('opens over the puzzle, and Back returns to it as it was left', async ({
+		page,
+		isMobile
+	}) => {
+		await page.goto(SOLVE);
+		const puzzle = await dealt(page);
+		await page.getByRole('button', { name: 'Solution' }).click();
+		await expect(page.getByText('Solution shown')).toBeVisible();
+		await page.getByRole('link', { name: 'Analyse' }).click();
+		await expect(page).toHaveURL(/\/puzzles\/analysis\?/);
+		await expect(page.locator('cg-board')).toBeVisible();
+		// Pushed over the puzzle: a Back of its own, and no tab bar.
+		await expect(
+			page.getByRole('navigation', { name: 'Main' }).filter({ visible: true })
+		).toHaveCount(isMobile ? 0 : 1);
+		if (isMobile) await page.locator('.navbar').getByRole('button', { name: 'Back' }).click();
+		else await page.goBack();
+		await expect(page).toHaveURL(new RegExp(`/puzzles/solve\\?puzzle=${puzzle.id}$`));
+		await expect(stage(page)).toHaveAttribute('data-puzzle', puzzle.id);
+		await expect(page.getByRole('button', { name: 'Next puzzle' })).toBeVisible();
+		await expect(page.getByText('Puzzle complete')).toBeVisible();
 	});
 });

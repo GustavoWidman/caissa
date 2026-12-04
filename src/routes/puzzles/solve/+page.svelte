@@ -6,7 +6,7 @@
 </script>
 
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import type { DrawShape } from '@lichess-org/chessground/draw';
 	import { parseSquare } from 'chessops/util';
@@ -46,6 +46,8 @@
 
 	/** The theme the address asks for: none, or one the catalog lacks, is the mix. */
 	const asked = page.url.searchParams.get('theme');
+	/** The puzzle the address names, which shows as it was left: the one on the board, kept there. */
+	const named = new URL(location.href).searchParams.get('puzzle');
 
 	const trainer = new PuzzleTrainer({
 		store: getStore(),
@@ -58,8 +60,20 @@
 	});
 
 	onMount(() => {
-		void trainer.start(asked && countOf(CATALOG, asked) > 0 ? asked : null);
+		void trainer.start(asked && countOf(CATALOG, asked) > 0 ? asked : null, named);
 		return () => trainer.dispose();
+	});
+
+	// The address names the puzzle on the board, so Back from its analysis and a reload return to it.
+	$effect(() => {
+		const id = trainer.record?.puzzle.id;
+		if (!id) return;
+		untrack(() => {
+			const url = new URL(location.href);
+			if (url.searchParams.get('puzzle') === id) return;
+			url.searchParams.set('puzzle', id);
+			replaceState(url, page.state);
+		});
 	});
 
 	/** The puzzle the player turned the board around on, away from the solver's side. */
@@ -189,15 +203,16 @@
 
 	/** The analysis board on the puzzle, from before the opponent's first move to the board. */
 	const analyse = $derived.by(() => {
-		if (!record) return resolve('/analysis');
+		if (!record) return resolve('/puzzles/analysis');
 		const moves = [...record.puzzle.moves.slice(0, record.progress)];
 		if (trainer.extra) moves.push(trainer.extra);
 		const query = new URLSearchParams({
 			fen: record.puzzle.fen,
 			moves: moves.join(','),
-			orientation: solver
+			orientation: solver,
+			puzzle: record.puzzle.id
 		});
-		return `${resolve('/analysis')}?${query}`;
+		return `${resolve('/puzzles/analysis')}?${query}`;
 	});
 
 	/** Analysis shows the engine's best move, so it waits until the puzzle no longer counts. */
@@ -232,7 +247,7 @@
 
 	/** Trains the mix from the next puzzle on, and says so in the address for a reload. */
 	function mix() {
-		replaceState(resolve('/puzzles/solve'), {});
+		replaceState(resolve('/puzzles/solve'), page.state);
 		void trainer.train(null);
 	}
 
