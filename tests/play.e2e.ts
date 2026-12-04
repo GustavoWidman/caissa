@@ -131,9 +131,9 @@ test('a rematch from the result card opens a new game against the same bot', asy
 	await expect(page).toHaveURL(/\/play\/[^/]+$/);
 	await expect(page.getByText('Internal Error')).toHaveCount(0);
 	await expect(page.locator('cg-board')).toBeVisible();
-	await expect(page.locator('.move-list button.move')).toHaveCount(0);
-	await playOne(page, KNIGHT_SHUFFLE, 0);
-	await botReplies(page, 1);
+	// The colours swap, so the bot opens the new game.
+	await expect(page.locator('.cg-wrap.orientation-black')).toBeVisible();
+	await botReplies(page, 0);
 });
 
 test('a rematch of a timed game opens a new game on the same clock', async ({ page }) => {
@@ -154,7 +154,6 @@ test('a rematch of a timed game opens a new game on the same clock', async ({ pa
 	const card = page.getByRole('dialog', { name: 'Pip won' });
 	await card.getByRole('button', { name: /Rematch/ }).click();
 	await expect(page).not.toHaveURL(finished);
-	await expect(page.locator('.move-list button.move')).toHaveCount(0);
 	await expect(page.getByRole('timer').filter({ visible: true })).toHaveText(['5:00', '5:00']);
 	expect(errors).toEqual([]);
 });
