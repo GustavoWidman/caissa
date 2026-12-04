@@ -169,26 +169,26 @@ export async function addPasskey(options: {
 		})
 	);
 	if (created === 'cancelled') return created;
-	if (created.getClientExtensionResults().prf?.enabled) {
-		const asserted = await ceremony(async () =>
-			options.credentials.get({
-				publicKey: {
-					challenge: randomBytes(32),
-					allowCredentials: [{ type: 'public-key', id: created.rawId }],
-					userVerification: 'required',
-					extensions: { prf: { eval: { first: await salt() } } }
-				}
-			})
-		);
-		if (asserted === 'cancelled') {
-			forget(created);
-			return asserted;
-		}
-		const prf = prfOf(asserted);
-		if (prf) {
-			await options.client.putPasskey(await hashOf(created), await wrap(prf, options.key));
-			return 'added';
-		}
+	// Some password managers leave `prf` out of a new passkey's results yet run it on an
+	// assertion, so only an assertion tells.
+	const asserted = await ceremony(async () =>
+		options.credentials.get({
+			publicKey: {
+				challenge: randomBytes(32),
+				allowCredentials: [{ type: 'public-key', id: created.rawId }],
+				userVerification: 'required',
+				extensions: { prf: { eval: { first: await salt() } } }
+			}
+		})
+	);
+	if (asserted === 'cancelled') {
+		forget(created);
+		return asserted;
+	}
+	const prf = prfOf(asserted);
+	if (prf) {
+		await options.client.putPasskey(await hashOf(created), await wrap(prf, options.key));
+		return 'added';
 	}
 	if (!challenge) {
 		forget(created);

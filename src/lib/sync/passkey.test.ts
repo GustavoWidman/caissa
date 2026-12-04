@@ -321,11 +321,14 @@ describe('a passkey without prf', () => {
 
 		// A ceremony with a challenge of the client's own would come to nothing here.
 		expect(await signIn(server, manager)).toEqual({ kind: 'key', key });
-		const [create, signedIn] = manager.seen as [
+		const [create, check, signedIn] = manager.seen as [
 			CredentialCreationOptions,
+			CredentialRequestOptions,
 			CredentialRequestOptions
 		];
 		expect(create.publicKey?.extensions?.prf).toEqual({});
+		expect(check.publicKey?.extensions?.prf?.eval?.first).toEqual(SALT);
+		expect(signedIn.publicKey?.allowCredentials).toBeUndefined();
 		expect(signedIn.publicKey?.extensions?.prf?.eval?.first).toEqual(SALT);
 	});
 
