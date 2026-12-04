@@ -249,7 +249,7 @@
 				bot: session.bot ?? null,
 				color: home,
 				timeControl: record.timeControl,
-				assists: $state.snapshot(session.active),
+				assists: session.active,
 				playerName: settings.current.playerName
 			}),
 			{ replace: true }
