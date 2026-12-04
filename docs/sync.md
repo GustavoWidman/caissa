@@ -124,9 +124,13 @@ and the sync key, sealed together under a server key (see [The server key](#the-
 A sign-in is checked the same way against the stored credential: a challenge issued for sign-in
 in the last 5 minutes and not yet used, the type `webauthn.get`, the origin, the RP ID hash, both
 flags, the signature over the authenticator data and the client data's hash, and the sign
-count, which must be above the stored one unless both are zero. The user handle must be the account id the passkey
-was added for. When every check passes, the server answers the sync key and stores the new
-sign count. Any failure answers the same `passkey_refused`, so a guesser cannot tell an unknown
+count, which must be above the stored one unless both are zero. The signature is what ties the
+assertion to the passkey: it covers neither the credential id nor the user handle, but it only
+verifies under the public key stored for that credential. The server also refuses a user handle
+other than the account id the passkey was added for, as WebAuthn's ceremony asks. That check
+guards nothing on its own, since anyone who sends the assertion can change the user handle; it
+keeps the server from answering a key the app would refuse. When every check passes, the server
+answers the sync key and stores the new sign count. Any failure answers the same `passkey_refused`, so a guesser cannot tell an unknown
 credential from a bad signature, and every request counts against the address's request rate.
 
 So a server-held passkey trades away what end-to-end encryption gives that account: the server,
