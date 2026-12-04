@@ -121,8 +121,10 @@
 		flex: none;
 	}
 
+	/* Set close, so a long note fits whole in a phone's message area. */
 	.spoken .body {
 		margin-top: var(--space-half);
+		line-height: var(--leading-snug);
 	}
 
 	.praise {
