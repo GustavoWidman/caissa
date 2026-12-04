@@ -56,6 +56,7 @@
 			class="set"
 			in:fly={{ y: 4, duration: duration('base'), easing: easeOut }}
 			out:fade={{ duration: duration('fast'), easing: easeIn }}
+			onoutrostart={(event) => (event.currentTarget.inert = true)}
 		>
 			{#if decision}
 				<div class="decision">{@render decision()}</div>
@@ -86,7 +87,10 @@
 		min-width: 0;
 	}
 
-	/* The set leaving and the set coming share the box while one fades into the other. */
+	/*
+	 * The set leaving and the set coming share the box while one fades into the other; the one
+	 * leaving takes no input.
+	 */
 	.set {
 		grid-area: 1 / 1;
 		display: flex;
