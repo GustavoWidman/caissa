@@ -143,8 +143,8 @@
 	 * at --dur-loop.
 	 */
 	--dur-fast: 120ms;
-	--dur: 160ms;
-	--dur-slow: 220ms;
+	--dur: 200ms;
+	--dur-slow: 280ms;
 	--dur-data: 450ms;
 	--dur-loop: 1.4s;
 	/* Enters and state changes. */
@@ -356,11 +356,11 @@ a {
 	transition: none !important;
 }
 
-/* The screen transitions the layout starts on a phone, about 250ms with the app's easing. */
+/* The screen transitions the layout starts on a phone. */
 :root[data-navigation]::view-transition-group(*),
 :root[data-navigation]::view-transition-old(*),
 :root[data-navigation]::view-transition-new(*) {
-	animation-duration: 250ms;
+	animation-duration: var(--dur-slow);
 	animation-timing-function: var(--ease);
 }
 

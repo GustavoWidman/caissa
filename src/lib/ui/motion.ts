@@ -5,7 +5,7 @@ import { prefersReducedMotion } from 'svelte/motion';
  * The app's durations in milliseconds, for Svelte transitions, tweens and scripts: the same as
  * the `--dur-*` tokens in src/app.css, which style sheets use.
  */
-export const DURATIONS = { fast: 120, base: 160, slow: 220, data: 450 } as const;
+export const DURATIONS = { fast: 120, base: 200, slow: 280, data: 450 } as const;
 
 /** A duration by name, or 0 while the system asks for reduced motion. */
 export function duration(name: keyof typeof DURATIONS): number {
