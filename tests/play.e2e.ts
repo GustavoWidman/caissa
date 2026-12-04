@@ -14,12 +14,16 @@ async function settle(page: Page) {
 		.toBe(true);
 }
 
-async function startAgainst(page: Page, bot: string) {
+async function startAgainst(page: Page, bot: string, time = 'None') {
 	await page.goto('/play');
 	await page.getByRole('radio', { name: new RegExp(`^${bot}\\b`) }).click();
 	const choose = page.getByRole('button', { name: 'Choose' });
 	if (await choose.isVisible()) await choose.click();
 	await page.getByRole('radio', { name: 'Challenge' }).click();
+	await page
+		.getByRole('radiogroup', { name: 'Time' })
+		.getByRole('radio', { name: time, exact: true })
+		.click();
 	await page.getByRole('button', { name: `Play ${bot}` }).click();
 	await expect(page).toHaveURL(/\/play\/[^/]+$/);
 	await expect(page.locator('cg-board')).toBeVisible();
@@ -114,6 +118,29 @@ test('a rematch from the result card opens a new game against the same bot', asy
 	await expect(page.locator('.move-list button.move')).toHaveCount(0);
 	await playOne(page, KNIGHT_SHUFFLE, 0);
 	await botReplies(page, 1);
+});
+
+test('a rematch of a timed game opens a new game on the same clock', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	await settle(page);
+	await startAgainst(page, 'Pip', '5 min');
+	let next = 0;
+	for (let i = 0; i < 2; i++) {
+		next = await playOne(page, KNIGHT_SHUFFLE, next);
+		await botReplies(page, await moveCount(page));
+	}
+	const finished = page.url();
+	const narrow = (page.viewportSize()?.width ?? 0) < 760;
+	if (narrow) await page.getByRole('button', { name: 'More' }).click();
+	await page.getByRole('button', { name: 'Resign' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Resign' }).click();
+	const card = page.getByRole('dialog', { name: 'Pip won' });
+	await card.getByRole('button', { name: /Rematch/ }).click();
+	await expect(page).not.toHaveURL(finished);
+	await expect(page.locator('.move-list button.move')).toHaveCount(0);
+	await expect(page.getByRole('timer').filter({ visible: true })).toHaveText(['5:00', '5:00']);
+	expect(errors).toEqual([]);
 });
 
 test('the result card sums up the game and hands its analysis to the review', async ({ page }) => {
