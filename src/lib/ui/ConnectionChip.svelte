@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { LinkState } from '#lib/online/index.ts';
+	import Chip from './Chip.svelte';
 
 	interface Props {
 		state: LinkState;
@@ -7,60 +8,16 @@
 
 	let { state }: Props = $props();
 
-	const LABEL: Readonly<Record<LinkState, string>> = {
-		connecting: 'Connecting',
-		relayed: 'Relayed connection',
-		direct: 'Direct connection',
-		reconnecting: 'Reconnecting',
-		closed: 'Disconnected'
+	const LOOK: Readonly<
+		Record<LinkState, { label: string; tone: 'positive' | 'warning' | 'danger'; busy?: true }>
+	> = {
+		connecting: { label: 'Connecting', tone: 'warning', busy: true },
+		relayed: { label: 'Relayed connection', tone: 'positive' },
+		direct: { label: 'Direct connection', tone: 'positive' },
+		reconnecting: { label: 'Reconnecting', tone: 'warning', busy: true },
+		closed: { label: 'Disconnected', tone: 'danger' }
 	};
+	const look = $derived(LOOK[state]);
 </script>
 
-<span class="chip {state}" role="status">{LABEL[state]}</span>
-
-<style>
-	.chip {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-		font-size: var(--text-xs);
-		font-weight: 650;
-		white-space: nowrap;
-		color: var(--text-muted);
-	}
-
-	.chip::before {
-		content: '';
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		background: currentColor;
-	}
-
-	.relayed,
-	.direct {
-		color: var(--primary-text);
-	}
-
-	.connecting,
-	.reconnecting {
-		color: var(--warning);
-	}
-
-	.closed {
-		color: var(--danger);
-	}
-
-	@media (prefers-reduced-motion: no-preference) {
-		.connecting::before,
-		.reconnecting::before {
-			animation: pulse 1.2s var(--ease) infinite alternate;
-		}
-	}
-
-	@keyframes pulse {
-		to {
-			opacity: 0.3;
-		}
-	}
-</style>
+<Chip tone={look.tone} dot={look.busy ? 'pulse' : true} role="status">{look.label}</Chip>

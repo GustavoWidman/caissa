@@ -38,6 +38,7 @@
 	import Board from '#lib/board/Board.svelte';
 	import Face from '#lib/faces/Face.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import Chip from '#lib/ui/Chip.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import Logo from '#lib/ui/Logo.svelte';
@@ -96,7 +97,7 @@
 	<nav class="full" aria-label="Main">
 		<div class="brand">
 			<a href={home} aria-label="caissa home"><Logo size={28} /></a>
-			{#if offline}<span class="ready">Offline ready</span>{/if}
+			{#if offline}<Chip tone="positive" dot>Offline ready</Chip>{/if}
 		</div>
 
 		<Button variant="primary" href={newGame} icon="plus" block>New game</Button>
@@ -293,31 +294,13 @@
 	.brand {
 		display: flex;
 		align-items: center;
+		justify-content: space-between;
 		gap: var(--space-2);
 		padding: var(--space-1) var(--space-1) var(--space-2);
 	}
 
 	.brand a {
 		text-decoration: none;
-	}
-
-	.ready {
-		margin-left: auto;
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-		color: light-dark(var(--primary-edge), var(--primary));
-		font-size: var(--text-xs);
-		font-weight: var(--weight-medium);
-		white-space: nowrap;
-	}
-
-	.ready::before {
-		content: '';
-		width: 6px;
-		height: 6px;
-		border-radius: 50%;
-		background: currentColor;
 	}
 
 	.links {

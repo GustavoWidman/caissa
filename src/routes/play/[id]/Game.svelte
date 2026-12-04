@@ -22,6 +22,7 @@
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Clock from '#lib/ui/Clock.svelte';
+	import Chip from '#lib/ui/Chip.svelte';
 	import CoachBubble from '#lib/ui/CoachBubble.svelte';
 	import ConnectionChip from '#lib/ui/ConnectionChip.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
@@ -357,16 +358,10 @@
 		>
 			{#snippet badge()}
 				{#if p.isBot && session.maiaDown}
-					<button type="button" class="bar-chip warning" onclick={() => (maiaInfo = true)}>
-						<Icon name="alert" size={14} />
-						Stockfish
-					</button>
+					<Chip tone="warning" icon="alert" onclick={() => (maiaInfo = true)}>Stockfish</Chip>
 				{/if}
 				{#if color === session.humanColor && session.premoves.length}
-					<button type="button" class="bar-chip" onclick={() => session.cancelPremoves()}>
-						<Icon name="close" size={14} />
-						Cancel premoves
-					</button>
+					<Chip icon="close" onclick={() => session.cancelPremoves()}>Cancel premoves</Chip>
 				{/if}
 			{/snippet}
 			{#snippet clock()}
@@ -409,10 +404,11 @@
 		/>
 		<TypedMove {typing} />
 		{#if !session.isLive}
-			<button class="live-chip" type="button" onclick={() => session.view(record.moves.length)}>
-				<Icon name="last" size={16} />
-				Back to game
-			</button>
+			<div class="live">
+				<Chip solid icon="last" onclick={() => session.view(record.moves.length)}>
+					Back to game
+				</Chip>
+			</div>
 		{/if}
 	</div>
 {/snippet}
@@ -606,10 +602,7 @@
 				{#if online}
 					<div class="online-status">
 						<ConnectionChip state={online.connection} />
-						<button type="button" class="lock-chip" onclick={() => (aidsOpen = true)}>
-							<Icon name="lock" size={14} />
-							Terms locked
-						</button>
+						<Chip icon="lock" onclick={() => (aidsOpen = true)}>Terms locked</Chip>
 					</div>
 				{/if}
 				<div class="moves">
@@ -787,23 +780,12 @@
 		min-width: 0;
 	}
 
-	.live-chip {
+	.live {
 		position: absolute;
 		left: 50%;
 		bottom: var(--space-3);
 		z-index: var(--z-board-overlay);
 		translate: -50% 0;
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-		padding: var(--space-2) var(--space-3);
-		border: 0;
-		border-radius: var(--radius-sm);
-		background: var(--text);
-		color: var(--bg);
-		font-weight: var(--weight-bold);
-		font-size: var(--text-sm);
-		cursor: pointer;
 	}
 
 	.result-line {
@@ -994,29 +976,6 @@
 	}
 
 	/* A small button beside a player's name, big enough for a thumb. */
-	.bar-chip {
-		--icon-stroke: 2.25;
-		align-self: center;
-		display: inline-flex;
-		align-items: center;
-		gap: 3px;
-		min-height: 1.75rem;
-		padding: 0 var(--space-2) 0 var(--space-1);
-		border: 0;
-		border-radius: var(--radius-sm);
-		background: var(--surface-3);
-		color: var(--text);
-		font-size: var(--text-xs);
-		font-weight: var(--weight-bold);
-		white-space: nowrap;
-		cursor: pointer;
-	}
-
-	.bar-chip.warning {
-		background: color-mix(in srgb, var(--warning) 16%, transparent);
-		color: var(--warning);
-	}
-
 	.phone .coach-area {
 		padding: var(--space-3);
 	}
@@ -1060,26 +1019,6 @@
 		gap: var(--space-2);
 		padding: var(--space-2) var(--space-3);
 		border-bottom: 1px solid var(--border);
-	}
-
-	.lock-chip {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-		padding: 2px var(--space-2);
-		border: 0;
-		border-radius: var(--radius-sm);
-		background: var(--surface-2);
-		color: var(--text-muted);
-		font-size: var(--text-xs);
-		font-weight: 650;
-		cursor: pointer;
-	}
-
-	@media (hover: hover) {
-		.lock-chip:hover {
-			color: var(--text);
-		}
 	}
 
 	.prompt {
