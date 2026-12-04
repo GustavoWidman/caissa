@@ -379,6 +379,19 @@ fn decode<const N: usize>(text: &str) -> Option<[u8; N]> {
     URL_SAFE_NO_PAD.decode(text).ok()?.try_into().ok()
 }
 
+/// Whether a key file with permission bits `mode` keeps the keys to its owner. Others may never
+/// open it. In systemd's credentials directory, which only the service's user can enter, the
+/// group bits systemd's access control shows on a credential are allowed.
+fn private_enough(mode: u32, credential: bool) -> bool {
+    let open = if credential { 0o007 } else { 0o077 };
+    mode & open == 0
+}
+
+/// Whether `path` lies in the credentials directory systemd hands this service.
+fn is_credential(path: &Path) -> bool {
+    std::env::var_os("CREDENTIALS_DIRECTORY").is_some_and(|dir| path.starts_with(dir))
+}
+
 /// The keys that seal server-held passkeys. The first seals; every one opens.
 pub struct ServerKeys {
     keys: Vec<(KeyId, Aes256Gcm)>,
@@ -386,7 +399,8 @@ pub struct ServerKeys {
 
 impl ServerKeys {
     /// Reads the key file, or creates it with one new key, readable by this user only, when
-    /// there is none. Refuses a file that group or others may open.
+    /// there is none. Refuses a file others may open, or one its group may open outside the
+    /// credentials directory systemd hands the service.
     pub fn load(path: &Path) -> Result<ServerKeys, String> {
         let shown = path.display();
         match File::open(path) {
@@ -398,7 +412,7 @@ impl ServerKeys {
                     .map_err(|e| format!("{shown}: {e}"))?
                     .permissions()
                     .mode();
-                if mode & 0o077 != 0 {
+                if !private_enough(mode, is_credential(path)) {
                     return Err(format!(
                         "{shown} is open to group or others, mode {:o}; make it its owner's alone \
                          with chmod 600 {shown}",
@@ -546,6 +560,18 @@ mod tests {
             assert!(ServerKeys::load(&path).is_ok(), "{mode:o}");
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn takes_a_systemd_credential_its_group_may_read_but_never_others() {
+        // systemd shows a credential handed to the service's user as mode 440.
+        for mode in [0o440, 0o400, 0o600, 0o640] {
+            assert!(private_enough(mode, true), "{mode:o}");
+        }
+        for mode in [0o444, 0o604, 0o644] {
+            assert!(!private_enough(mode, true), "{mode:o}");
+        }
+        assert!(!private_enough(0o440, false));
     }
 
     #[test]

@@ -226,7 +226,8 @@
                 `/var/lib/caissa`, such as one from agenix or sops-nix. With null, the server
                 keeps the keys in `/var/lib/caissa/passkey-keys`, beside the database, which it
                 creates with one new key; then a backup of `/var/lib/caissa` must leave that
-                file out. The server refuses to start when the file is open to group or others.
+                file out. The server refuses to start when the file is open to others, or to
+                its group outside systemd's credentials directory.
 
                 To rotate the key, put a new one on the first line, from `head -c 32
                 /dev/urandom | basenc --base64url | tr -d =`, keep the old ones below it, and
