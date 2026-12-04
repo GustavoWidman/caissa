@@ -122,7 +122,8 @@ async function loadAnalysis(page: Page, pgn: string) {
 	const sheet = page.getByRole('dialog');
 	await sheet.getByLabel('PGN or FEN').fill(pgn);
 	await sheet.getByRole('button', { name: 'Load', exact: true }).click();
-	await expect(sheet).toBeHidden();
+	// The board is measured next, so the sheet has to have finished sliding away.
+	await expect(page.locator('dialog[open]')).toHaveCount(0);
 }
 
 /** The main-line move that leads to `ply`. */
