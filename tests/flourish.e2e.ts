@@ -6,7 +6,7 @@ const REVIEW = 'tests/fixtures/brilliant-review.json';
 const LIVE = 'tests/fixtures/brilliant-live.json';
 
 async function importGames(page: Page, file: string) {
-	await page.goto('/settings');
+	await page.goto('/more/data');
 	await page.locator('input[type=file]').setInputFiles(file);
 	await expect(page.getByText('Imported 1 game.')).toBeVisible();
 }
@@ -204,6 +204,7 @@ test.describe('the brilliant flourish in a review', () => {
 		]
 	] as const)
 		test(`stays off ${name}`, async ({ page }) => {
+			await page.goto('/more/gameplay');
 			await change(page);
 			await expect.poll(() => stored(page, key)).toBe(value);
 			await beforeSacrifice(page);

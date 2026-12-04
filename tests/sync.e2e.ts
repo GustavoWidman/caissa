@@ -62,12 +62,11 @@ async function device(browser: Browser): Promise<Page> {
 	return page;
 }
 
-const syncStatus = (page: Page) =>
-	page.getByRole('region', { name: 'Account' }).getByRole('status');
+const syncStatus = (page: Page) => page.getByRole('main').getByRole('status');
 
-/** Turns sync on in Settings, and resolves to the link Link a device shows. */
+/** Turns sync on in Account, and resolves to the link Link a device shows. */
 async function turnOn(page: Page): Promise<string> {
-	await page.goto('/settings');
+	await page.goto('/account');
 	await page.getByRole('button', { name: 'Turn on' }).click();
 	await expect(syncStatus(page)).toHaveText(/^Synced /);
 	await page.getByRole('link', { name: 'Link a device' }).click();
@@ -77,11 +76,11 @@ async function turnOn(page: Page): Promise<string> {
 
 /** Pastes another device's link into Link this device. */
 async function join(page: Page, link: string) {
-	await page.goto('/settings');
+	await page.goto('/account');
 	await page.getByRole('link', { name: /^Link this device/ }).click();
 	await page.getByLabel('Link or key').fill(link);
 	await page.getByRole('button', { name: 'Link', exact: true }).click();
-	await expect(page).toHaveURL(/\/settings$/);
+	await expect(page).toHaveURL(/\/account$/);
 	await expect(syncStatus(page)).toHaveText(/^Synced /);
 }
 
@@ -157,14 +156,14 @@ test('two devices with one key each play a game while the other is offline, and 
 test('a setting changed on one device reaches the other', async ({ browser }) => {
 	test.setTimeout(90_000);
 	const [phone, laptop] = await pair(browser);
-	await laptop.goto('/settings');
+	await laptop.goto('/more/appearance');
 	await expect(laptop.getByRole('radio', { name: 'Green' })).toHaveAttribute(
 		'aria-checked',
 		'true'
 	);
 	await laptop.context().setOffline(true);
 
-	await phone.goto('/settings');
+	await phone.goto('/more/appearance');
 	await phone.getByRole('radio', { name: 'Brown' }).click();
 	await pushed(phone, 'settings:settings');
 	await laptop.context().setOffline(false);
@@ -187,24 +186,22 @@ test('a device linked through the screens shows the account’s games, and erasi
 
 	const laptop = await device(browser);
 	await join(laptop, link);
-	// The sidebar counts the game the sync wrote, with no navigation to read the games again.
-	if (test.info().project.name === 'desktop')
-		await expect(laptop.getByRole('link', { name: /^Games\s*1$/ }).first()).toBeVisible();
 	await laptop.goto('/games');
 	await expect(played(laptop)).toBeAttached();
 
-	await laptop.goto('/settings');
+	await laptop.goto('/more/data');
 	await laptop.getByRole('button', { name: 'Erase', exact: true }).click();
 	const dialog = laptop.getByRole('dialog', { name: 'Erase all data?' });
 	await expect(dialog.getByRole('radio', { name: /^This device only/ })).toBeChecked();
 	await dialog.getByRole('button', { name: 'Erase' }).click();
 	await expect(laptop.getByText('This device is erased and signed out.')).toBeVisible();
+	await laptop.goto('/account');
 	await expect(laptop.getByRole('button', { name: 'Turn on' })).toBeVisible();
 	await laptop.goto('/games');
 	await expect(laptop.getByText(/^No games yet/)).toBeVisible();
 
 	// The account still holds the game: the phone keeps it, and a new device gets it.
-	await phone.goto('/settings');
+	await phone.goto('/account');
 	await phone.getByRole('button', { name: 'Sync now' }).click();
 	await expect(syncStatus(phone)).toHaveText(/^Synced /);
 	await phone.goto('/games');
@@ -215,9 +212,9 @@ test('a device linked through the screens shows the account’s games, and erasi
 	await expect(played(tablet)).toBeAttached();
 });
 
-/** Syncs from Settings and waits for the run to end. */
+/** Syncs from Account and waits for the run to end. */
 async function syncNow(page: Page) {
-	await page.goto('/settings');
+	await page.goto('/account');
 	await page.getByRole('button', { name: 'Sync now' }).click();
 	await expect(syncStatus(page)).toHaveText(/^Synced /);
 }
@@ -257,7 +254,7 @@ for (const [keep, side] of [
 		await phone.context().setOffline(false);
 		await pushed(phone, `game:${game}`);
 		await laptop.context().setOffline(false);
-		await laptop.goto('/settings');
+		await laptop.goto('/account');
 		const row = laptop.getByRole('link', { name: /^1 game differs between devices/ });
 		await expect(row).toBeVisible();
 
@@ -275,7 +272,7 @@ for (const [keep, side] of [
 		await syncNow(phone);
 		for (const page of [phone, laptop]) {
 			expect(await movesOf(page, game)).toEqual(versions[side]);
-			await page.goto('/settings');
+			await page.goto('/account');
 			await expect(syncStatus(page)).toHaveText(/^Synced /);
 			await expect(page.getByRole('link', { name: /differs? between devices/ })).toHaveCount(0);
 		}
@@ -292,7 +289,7 @@ test('a device offers to restore the account a server lost, from its own games',
 	const keys = await deriveKeys(keyIn(link)!);
 	await syncClient({ origin: baseURL!, credentials: keys }).deleteAccount();
 
-	await phone.goto('/settings');
+	await phone.goto('/account');
 	await phone.getByRole('button', { name: 'Sync now' }).click();
 	await expect(syncStatus(phone)).toHaveText('The server has no account for this device');
 	await phone.getByRole('button', { name: 'Restore' }).click();
@@ -304,11 +301,11 @@ test('a device offers to restore the account a server lost, from its own games',
 	await expect(laptop.locator(`a[href$="/play/${game}"]`).first()).toBeAttached();
 });
 
-test('a server without sync shows no account', async ({ page }) => {
+test('a server without sync offers no sign-up', async ({ page }) => {
 	await page.route('**/sync/v1', (route) => route.fulfill({ status: 404, body: 'not found' }));
 	const asked = page.waitForResponse('**/sync/v1');
-	await page.goto('/settings');
+	await page.goto('/account');
 	await asked;
-	await expect(page.getByRole('heading', { name: 'Data' })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Account' })).toHaveCount(0);
+	await expect(page.getByText(/^This server does not sync/)).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Turn on' })).toHaveCount(0);
 });

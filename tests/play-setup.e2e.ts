@@ -44,6 +44,18 @@ test.describe('on a phone', () => {
 		await expect(opponent(page, 'Felix')).toHaveAttribute('aria-checked', 'true');
 	});
 
+	test('a friend on this device opens their options, and Back returns to Play', async ({
+		page
+	}) => {
+		await page.goto('/play');
+		await page.getByRole('button', { name: /^A friend on this device/ }).click();
+		await expect(page).toHaveURL(/[?&]opponent=friend&step=options$/);
+		await expect(page.getByRole('heading', { name: 'New game' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Start' })).toBeInViewport();
+		await page.getByRole('button', { name: 'Back' }).click();
+		await expect(page.getByRole('heading', { name: 'Play' })).toBeVisible();
+	});
+
 	test('Play on the options starts a game', async ({ page }) => {
 		await page.goto('/play?opponent=pip&step=options');
 		await page.getByRole('button', { name: 'Play Pip' }).click();
@@ -105,9 +117,7 @@ test('arrow keys move through the bots and Enter goes on', async ({ page }) => {
 	await expect(opponent(page, 'Tobi')).toBeFocused();
 	await expect(opponent(page, 'Tobi')).toHaveAttribute('aria-checked', 'true');
 	await page.keyboard.press('ArrowLeft');
-	await page.keyboard.press('ArrowLeft');
-	await expect(page.getByRole('radio', { name: 'A friend on this device' })).toBeFocused();
-	await page.keyboard.press('ArrowRight');
+	await expect(opponent(page, 'Pip')).toBeFocused();
 	await page.keyboard.press('Enter');
 	if (isPhone(page)) await expect(page).toHaveURL(/opponent=pip&step=options$/);
 	else await expect(page).toHaveURL(/\/play\/[^/?]+$/);
@@ -127,7 +137,7 @@ test('the bots come grouped by rating band', async ({ page }) => {
 		'2400–2700',
 		'2800+'
 	]);
-	await expect(grid.getByRole('radio')).toHaveCount(50);
+	await expect(grid.getByRole('radio')).toHaveCount(49);
 });
 
 test('the Rated badge shows beside unaided assists against a bot', async ({ page }) => {

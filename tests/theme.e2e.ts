@@ -17,7 +17,7 @@ function pick(page: Page, theme: string) {
 				radio.click();
 				requestAnimationFrame(() =>
 					done({
-						controls: [...document.querySelectorAll('.segmented button, .swatch')].flatMap((el) => {
+						controls: [...document.querySelectorAll('.segmented button, .choice')].flatMap((el) => {
 							const style = getComputedStyle(el);
 							return [style.color, style.backgroundColor];
 						}),
@@ -32,14 +32,14 @@ function pick(page: Page, theme: string) {
 
 const settled = (page: Page) =>
 	page.evaluate(() =>
-		[...document.querySelectorAll('.segmented button, .swatch')].flatMap((el) => {
+		[...document.querySelectorAll('.segmented button, .choice')].flatMap((el) => {
 			const style = getComputedStyle(el);
 			return [style.color, style.backgroundColor];
 		})
 	);
 
 test('the whole page and the browser bar change theme in the same frame', async ({ page }) => {
-	await page.goto('/settings');
+	await page.goto('/more/appearance');
 	await expect(page.getByRole('radiogroup', { name: 'Theme' })).toBeVisible();
 	for (const theme of ['Light', 'Dark', 'Light']) {
 		const first = await pick(page, theme);
@@ -50,7 +50,7 @@ test('the whole page and the browser bar change theme in the same frame', async 
 });
 
 test('the browser bar follows the system while the theme does', async ({ page }) => {
-	await page.goto('/settings');
+	await page.goto('/more/appearance');
 	await expect(page.getByRole('radiogroup', { name: 'Theme' })).toBeVisible();
 	const bar = () =>
 		page.evaluate(() =>

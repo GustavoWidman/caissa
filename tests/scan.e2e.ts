@@ -73,7 +73,7 @@ test('the QR decoder loads only once the player scans, and the code it reads lin
 		if (request.resourceType() === 'script') scripts.add(new URL(request.url()).pathname);
 	});
 
-	await page.goto('/settings');
+	await page.goto('/account');
 	await expect(page.getByRole('button', { name: 'Turn on' })).toBeVisible();
 	await page.waitForLoadState('networkidle');
 	const settings = [...scripts];
@@ -87,7 +87,7 @@ test('the QR decoder loads only once the player scans, and the code it reads lin
 	const [raw, gzip] = bytes(settings);
 	const [decoder, decoderGzip] = bytes([DECODER]);
 	console.log(
-		`Settings loads ${settings.length} scripts, ${raw} bytes (${gzip} gzipped), without ` +
+		`Account loads ${settings.length} scripts, ${raw} bytes (${gzip} gzipped), without ` +
 			`the decoder's ${decoder} bytes (${decoderGzip} gzipped).`
 	);
 
@@ -97,9 +97,7 @@ test('the QR decoder loads only once the player scans, and the code it reads lin
 	expect([...scripts]).not.toContain(DECODER);
 
 	await page.getByRole('button', { name: 'Scan a code' }).click();
-	await expect(page).toHaveURL(/\/settings$/);
+	await expect(page).toHaveURL(/\/account$/);
 	expect([...scripts]).toContain(DECODER);
-	await expect(page.getByRole('region', { name: 'Account' }).getByRole('status')).toHaveText(
-		/^Synced /
-	);
+	await expect(page.getByRole('main').getByRole('status')).toHaveText(/^Synced /);
 });

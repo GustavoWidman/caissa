@@ -5,7 +5,7 @@ async function person(browser: Browser, name: string): Promise<Page> {
 	const { defaultBrowserType: _, ...use } = test.info().project.use as Record<string, unknown>;
 	const context = await browser.newContext(use);
 	const page = await context.newPage();
-	await page.goto('/settings');
+	await page.goto('/more/profile');
 	const input = page.getByLabel('Your name');
 	await input.fill(name);
 	await input.press('Tab');
