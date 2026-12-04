@@ -33,11 +33,9 @@
 		font-weight: var(--weight-medium);
 		background: var(--surface-3);
 		color: var(--text-muted);
-		transition:
-			background-color var(--dur) var(--ease),
-			color var(--dur) var(--ease);
 	}
 
+	/* The turn passes in one frame: a fade of face and digits would cross one grey where the digits vanish. */
 	.running {
 		background: var(--clock-active);
 		color: var(--on-clock-active);
