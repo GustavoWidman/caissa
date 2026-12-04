@@ -96,31 +96,34 @@ for (const standalone of [false, true]) {
 				await expectControlsOnScreen(page, safeBottom);
 			});
 
-		test('lets Caissa and the bot speak above the board without moving it', async ({ page }) => {
+		test('lets Caissa and the bot speak under the board without moving it', async ({ page }) => {
 			await start(page, 'Friendly');
 			const board = page.locator('cg-board');
 			await expect(board).toBeVisible();
 			const before = (await board.boundingBox())!;
+			const message = page.locator('[data-region="message"]');
+			const area = (await message.boundingBox())!;
 			// The bot greets as the game opens; ask for a hint while it still speaks.
-			const line = page.locator('.talk .speech .bubble');
+			const line = message.locator('.speech .bubble');
 			await expect(line).toBeVisible();
 			await page.getByRole('button', { name: 'Hint' }).click();
-			const note = page.locator('.talk .coach .bubble');
+			const note = message.locator('.coach .bubble');
 			await expect(note).toBeVisible();
 			expect(await board.boundingBox()).toEqual(before);
-			const navbar = (await page.locator('.navbar').boundingBox())!;
+			expect(await message.boundingBox()).toEqual(area);
 			const said = (await line.boundingBox())!;
 			const told = (await note.boundingBox())!;
-			// Caissa's note stands on the bot's line, which stands on the bot's bar, all in view.
-			expect(told.y).toBeGreaterThanOrEqual(navbar.y + navbar.height);
-			expect(told.y + told.height).toBeLessThanOrEqual(said.y);
-			expect(said.y + said.height).toBeLessThanOrEqual(before.y);
+			// Caissa's note, in full, then the bot's line, in the area under the board.
+			expect(area.y).toBeGreaterThanOrEqual(before.y + before.height);
+			expect(told.y).toBeGreaterThanOrEqual(area.y);
+			expect(told.y + told.height).toBeLessThanOrEqual(area.y + area.height + 0.5);
+			expect(said.y).toBeGreaterThanOrEqual(told.y + told.height);
 			await expectFullWidth(page);
 		});
 
 		test('keeps the moves under the board, empty until the first', async ({ page }) => {
 			await start(page, 'Challenge');
-			const strip = page.locator('.phone .strip');
+			const strip = page.locator('[data-region="strip"]');
 			const board = page.locator('cg-board');
 			await expect(board).toBeVisible();
 			await expect(strip.getByRole('button')).toHaveCount(0);

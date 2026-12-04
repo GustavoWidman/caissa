@@ -203,9 +203,9 @@ test("on a phone the friend's bar sits under the title, the moves under the boar
 	test.skip(!isMobile, 'the strip and the bars stack on a phone');
 	const [ana] = await seated(browser);
 	const navbar = (await ana.locator('.navbar').boundingBox())!;
-	const top = (await ana.locator('.phone .bar.top').boundingBox())!;
-	const bottom = (await ana.locator('.phone .bar.bottom').boundingBox())!;
-	const strip = (await ana.locator('.phone .strip').boundingBox())!;
+	const top = (await ana.locator('[data-region="opponent"]').boundingBox())!;
+	const bottom = (await ana.locator('[data-region="own"]').boundingBox())!;
+	const strip = (await ana.locator('[data-region="strip"]').boundingBox())!;
 	expect(top.y).toBeCloseTo(navbar.y + navbar.height, 0);
 	expect(strip.y).toBeCloseTo(bottom.y + bottom.height, 0);
 });
