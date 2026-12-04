@@ -11,6 +11,11 @@
 		/** Colours the confirm button for a destructive action. */
 		danger?: boolean;
 		/**
+		 * Takes a press of the confirm button itself: focus starts on cancel, and Enter alone does
+		 * not confirm. For a question whose yes gives something away.
+		 */
+		deliberate?: boolean;
+		/**
 		 * Called as the dialog starts to close by its confirm button, so a dialog it opens takes
 		 * over while this one leaves and the page stays dimmed between the two.
 		 */
@@ -22,6 +27,7 @@
 		confirmLabel?: never;
 		cancelLabel?: never;
 		danger?: never;
+		deliberate?: never;
 		onconfirm?: never;
 	}
 
@@ -44,6 +50,7 @@
 		confirmLabel,
 		cancelLabel = 'Cancel',
 		danger = false,
+		deliberate = false,
 		onconfirm,
 		oncancel,
 		children
@@ -63,7 +70,8 @@
 			closing = false;
 			dialog.inert = false;
 			if (!dialog.open) dialog.showModal();
-			dialog.focus();
+			if (deliberate) dialog.querySelector<HTMLElement>('[data-cancel]')?.focus();
+			else dialog.focus();
 		} else if (dialog.open && !closing) {
 			closing = true;
 			closeAfterExit(dialog, () => !open);
@@ -102,7 +110,7 @@
 		if (e.target === dialog) open = false;
 	}}
 	onkeydown={(e) => {
-		if (e.key === 'Enter' && e.target === dialog) {
+		if (e.key === 'Enter' && e.target === dialog && !deliberate) {
 			e.preventDefault();
 			confirm();
 		}
@@ -120,7 +128,7 @@
 		{#if confirmLabel}
 			{#if children}<div class="body">{@render children()}</div>{/if}
 			<div class="actions">
-				<Button variant="ghost" onclick={() => (open = false)}>{cancelLabel}</Button>
+				<Button variant="ghost" data-cancel onclick={() => (open = false)}>{cancelLabel}</Button>
 				<Button variant={danger ? 'danger-solid' : 'primary'} onclick={confirm}>
 					{confirmLabel}
 				</Button>

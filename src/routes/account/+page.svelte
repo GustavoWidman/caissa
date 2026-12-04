@@ -287,6 +287,7 @@
 	bind:open={askHeld}
 	title="Let the server keep your key?"
 	confirmLabel="Let the server keep it"
+	deliberate
 	onconfirm={() => answerHeld(true)}
 	oncancel={() => answerHeld(false)}
 >
