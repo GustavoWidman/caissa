@@ -273,17 +273,61 @@ async function receiveOne(tx: Tx, incoming: Incoming, reconcile: Reconcile): Pro
 
 let opening: Promise<Store> | undefined;
 
-/** Opens the database once per page; later calls share the connection. */
-export function openStore(): Promise<Store> {
-	opening ??= openDB<Schema>(DB_NAME, DB_VERSION, {
+function connect(): Promise<Db> {
+	return openDB<Schema>(DB_NAME, DB_VERSION, {
 		upgrade: (db, oldVersion, _newVersion, tx) => upgrade(db, oldVersion, tx),
 		// A newer build in another tab needs this connection gone to upgrade.
 		blocking(_current, _blocked, event) {
 			opening = undefined;
 			(event.target as IDBDatabase).close();
 		}
-	}).then(storeOver);
+	});
+}
+
+/** Opens the database once per page; later calls share the connection. */
+export function openStore(): Promise<Store> {
+	opening ??= connect().then(storeOver);
 	return opening;
+}
+
+/** Whether the browser has closed `db` under the page: it then refuses every transaction. */
+function isClosed(db: Db): boolean {
+	try {
+		db.transaction('settings');
+		return false;
+	} catch (error) {
+		return error instanceof DOMException && error.name === 'InvalidStateError';
+	}
+}
+
+/**
+ * `target` with each call that fails on a closed connection made once more on a new one.
+ * WebKit closes every connection when its storage process exits, which iOS makes it do to
+ * Safari in the background, and a page that kept writing to it would lose every write.
+ */
+function reconnecting<T extends object>(
+	target: T,
+	current: () => Db,
+	reopen: (closed: Db) => Promise<void>
+): T {
+	const out: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(target)) {
+		if (typeof value === 'function') {
+			out[key] = (...args: unknown[]) => {
+				const used = current();
+				const result: unknown = value(...args);
+				if (!(result instanceof Promise)) return result;
+				return result.catch(async (error: unknown) => {
+					if (!isClosed(used)) throw error;
+					await reopen(used);
+					return value(...args);
+				});
+			};
+		} else if (value && typeof value === 'object') {
+			out[key] = reconnecting(value, current, reopen);
+		} else out[key] = value;
+	}
+	return out as T;
 }
 
 /** A UUIDv7: 48 bits of Unix milliseconds, then random bits, so ids sort by creation time. */
@@ -300,7 +344,18 @@ export function newGameId(): GameId {
 	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}` as GameId;
 }
 
-function storeOver(db: Db): Store {
+function storeOver(first: Db): Store {
+	let db = first;
+	let reopening: Promise<void> | null = null;
+	/** Replaces `closed` with a new connection, once however many calls found it closed. */
+	function reopen(closed: Db): Promise<void> {
+		if (db !== closed) return Promise.resolve();
+		reopening ??= connect()
+			.then((next) => void (db = next))
+			.finally(() => (reopening = null));
+		return reopening;
+	}
+
 	const listeners = new Set<(keys: readonly RecordKey[]) => void>();
 	const channel = new BroadcastChannel(CHANNEL);
 	channel.onmessage = (event: MessageEvent<unknown>) => {
@@ -330,7 +385,7 @@ function storeOver(db: Db): Store {
 		if (live) announce([gameKey(id)]);
 	}
 
-	return {
+	const store: Store = {
 		games: {
 			async get(id) {
 				const game = await db.get('games', id);
@@ -600,4 +655,5 @@ function storeOver(db: Db): Store {
 			return { games: played, puzzles: solved };
 		}
 	};
+	return reconnecting(store, () => db, reopen);
 }
