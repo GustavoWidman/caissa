@@ -193,7 +193,7 @@
 
 	.label {
 		font-size: var(--text-sm);
-		font-weight: var(--weight-bold);
+		font-weight: var(--weight-medium);
 		color: var(--text-muted);
 	}
 
