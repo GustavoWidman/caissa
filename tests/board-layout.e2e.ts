@@ -274,7 +274,11 @@ async function closeResult(page: Page, result: string | RegExp) {
 /** Starts a game from the setup screen against `opponent`, with no clock, as White. */
 async function startGame(page: Page, opponent: RegExp, start: string, preset?: string) {
 	await page.goto('/play');
-	await page.getByRole('radio', { name: opponent }).click();
+	// A bot is picked from the grid, and a friend on this device opens its options at once.
+	await page
+		.getByRole('radio', { name: opponent })
+		.or(page.getByRole('button', { name: opponent }))
+		.click();
 	const choose = page.getByRole('button', { name: 'Choose' });
 	if (await choose.isVisible()) await choose.click();
 	await page.getByRole('radio', { name: 'White', exact: true }).click();
@@ -341,7 +345,7 @@ async function person(browser: Browser, page: Page, name: string): Promise<Page>
 		serviceWorkers: 'block'
 	});
 	const other = await context.newPage();
-	await other.goto('/settings');
+	await other.goto('/more/profile');
 	const input = other.getByLabel('Your name');
 	await input.fill(name);
 	await input.press('Tab');
@@ -405,7 +409,7 @@ const friendOnline: Flow = async (look, { page, browser }) => {
 };
 
 const review: Flow = async (look, { page }) => {
-	await page.goto('/settings');
+	await page.goto('/more/data');
 	await page.locator('input[type=file]').setInputFiles('tests/fixtures/review-game.json');
 	await expect(page.getByText('Imported 1 game.')).toBeVisible();
 	await page.goto('/review/e2e-review-game');
