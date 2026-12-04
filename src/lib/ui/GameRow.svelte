@@ -1,10 +1,12 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { GameRecord } from '#lib/store/index.ts';
+	import { fade } from 'svelte/transition';
 	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
 	import Result from './Result.svelte';
 	import { summarize } from './games.ts';
+	import { duration, easeOut } from './motion.ts';
 
 	interface Props {
 		game: GameRecord;
@@ -34,7 +36,13 @@
 			<span aria-hidden="true">·</span>
 			<span class="date">{row.date}</span>
 			{#if accuracy !== undefined}
-				<span class="accuracy tabular" title="Your accuracy">{accuracy.toFixed(1)}</span>
+				<span
+					class="accuracy tabular"
+					title="Your accuracy"
+					in:fade={{ duration: duration('base'), easing: easeOut }}
+				>
+					{accuracy.toFixed(1)}
+				</span>
 			{/if}
 		</span>
 	</div>

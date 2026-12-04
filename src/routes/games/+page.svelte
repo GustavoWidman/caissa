@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { fade } from 'svelte/transition';
+	import { duration, easeOut } from '#lib/ui/motion.ts';
 	import { resolve } from '$app/paths';
 	import { downloadPgn } from '#lib/analysis/files.ts';
 	import { CAISSA_FACE } from '#lib/bots/faces.ts';
@@ -41,7 +43,7 @@
 			{/each}
 		</ul>
 	{:else if games.length === 0}
-		<div class="card padded">
+		<div class="card padded" in:fade={{ duration: duration('base'), easing: easeOut }}>
 			<EmptyState
 				size="page"
 				face={CAISSA_FACE}
@@ -55,7 +57,7 @@
 			</EmptyState>
 		</div>
 	{:else}
-		<table class="card">
+		<table class="card" in:fade={{ duration: duration('base'), easing: easeOut }}>
 			<thead>
 				<tr>
 					<th scope="col">Opponent</th>
