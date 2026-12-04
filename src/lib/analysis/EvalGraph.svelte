@@ -51,6 +51,9 @@
 			: ''
 	);
 
+	/** Where the positions not analysed yet start. */
+	const known = $derived(points.length ? x(points.length - 1) : 0);
+
 	const indexAt = (clientX: number, box: DOMRect) =>
 		Math.max(0, Math.min(points.length - 1, Math.round((clientX - box.left) / (step || 1))));
 
@@ -97,6 +100,9 @@
 	{#if width > 0 && height > 0}
 		<svg {width} {height} aria-hidden="true">
 			<path class="white" d={area} />
+			{#if points.length < total}
+				<rect class="pending" x={known} width={Math.max(0, width - known)} {height} />
+			{/if}
 			<line class="mid" x1="0" x2={width} y1={height / 2} y2={height / 2} />
 			<line class="now" x1={x(current)} x2={x(current)} y1="0" y2={height} />
 			{#if hover !== null}
@@ -142,6 +148,11 @@
 
 	.white {
 		fill: var(--white-side);
+	}
+
+	/* Neither side's colour, so positions not analysed yet read as unknown rather than lost. */
+	.pending {
+		fill: color-mix(in srgb, var(--text-faint) 35%, var(--surface-2));
 	}
 
 	.mid {
