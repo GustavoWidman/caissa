@@ -222,8 +222,9 @@
 					</tfoot>
 				{/if}
 			</table>
-			{#if summarised && analysing}
-				<div class="progress" aria-hidden="true">
+			{#if summarised}
+				<!-- Kept once the analysis is done, so the card keeps its height. -->
+				<div class="progress" class:done={!analysing} aria-hidden="true">
 					<span style:width="{Math.round(100 * progress)}%"></span>
 				</div>
 			{/if}
@@ -518,6 +519,11 @@
 		border-radius: 1px;
 		background: var(--surface-3);
 		overflow: hidden;
+	}
+
+	.progress.done {
+		opacity: 0;
+		transition: opacity var(--dur) var(--ease);
 	}
 
 	.progress span {
