@@ -101,6 +101,21 @@ async function ceremony(
 	return 'cancelled';
 }
 
+/**
+ * The server's challenge for a server-held passkey's ceremony, or what kept it from giving one.
+ * An end-to-end passkey needs no challenge of the server's, so a server that has none to give,
+ * such as one with every challenge taken, keeps no end-to-end passkey from working.
+ */
+async function serverChallenge(
+	start: () => Promise<Uint8Array<ArrayBuffer> | undefined>
+): Promise<{ readonly challenge?: Uint8Array<ArrayBuffer>; readonly failure?: unknown }> {
+	try {
+		return { challenge: await start() };
+	} catch (failure) {
+		return { failure };
+	}
+}
+
 const prfOf = (credential: PublicKeyCredential) =>
 	credential.getClientExtensionResults().prf?.results?.first;
 
@@ -152,7 +167,7 @@ export async function addPasskey(options: {
 	/** Asks the player whether the server may keep the sync key for this passkey. */
 	readonly consent: () => Promise<boolean>;
 }): Promise<Added> {
-	const challenge = await options.client.startRegistration();
+	const { challenge, failure } = await serverChallenge(options.client.startRegistration);
 	const created = await ceremony(() =>
 		options.credentials.create({
 			publicKey: {
@@ -192,6 +207,7 @@ export async function addPasskey(options: {
 	}
 	if (!challenge) {
 		forget(created);
+		if (failure) throw failure;
 		return 'unsupported';
 	}
 	if (!(await options.consent())) {
@@ -219,7 +235,7 @@ export async function signInWithPasskey(options: {
 	/** A client with no account: signing in needs none. */
 	readonly client: SyncClient;
 }): Promise<SignedIn> {
-	const challenge = await options.client.startSignIn();
+	const { challenge, failure } = await serverChallenge(options.client.startSignIn);
 	const asserted = await ceremony(async () =>
 		options.credentials.get({
 			publicKey: {
@@ -239,6 +255,7 @@ export async function signInWithPasskey(options: {
 		const key = wrapped && (await unwrap(prf, wrapped));
 		if (key && (await owns(key))) return { kind: 'key', key };
 	}
+	if (failure) throw failure;
 	const key =
 		challenge && (await options.client.signInWithHeldPasskey(challenge, assertion(asserted)));
 	return key && (await owns(key)) ? { kind: 'key', key } : { kind: 'unknown' };

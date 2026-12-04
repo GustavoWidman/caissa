@@ -393,7 +393,9 @@ header. A registration challenge works only for the account that asked for it. A
 `Origin` is not one of the server's `--origin`s answers 404 `not_found`, and the app then offers
 end-to-end passkeys only. A browser sends `Origin` with every `POST`, which is why these are not
 `GET`s. The server keeps at most 100,000 open challenges, and answers 429 `too_many_requests`
-past that.
+past that. When the app gets no challenge, for that or any other reason, it runs the ceremony
+with a random challenge of its own, which an end-to-end passkey needs no more than; a passkey
+without PRF then fails with the server's error.
 
 **`POST /sync/v1/passkeys`** takes the challenge, the sync key and the credential that
 `navigator.credentials.create()` gave, with each binary field in base64url:
