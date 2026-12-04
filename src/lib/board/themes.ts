@@ -1,3 +1,4 @@
+import { SvelteMap } from 'svelte/reactivity';
 import { asset } from '$app/paths';
 import type { Color, Role } from '#lib/chess/types.ts';
 import type { BoardThemeId, PieceSetId } from '#lib/store/index.ts';
@@ -63,25 +64,42 @@ const ROLES: readonly Role[] = ['king', 'queen', 'rook', 'bishop', 'knight', 'pa
 const loaded = new Map<PieceSetId, Promise<readonly HTMLImageElement[]>>();
 
 /**
- * Fetches and decodes every image of a piece set, once. A board switched to the set after this
- * resolves draws its new pieces in the next frame, where one switched before would draw empty
- * squares until each image arrived. An image that fails to load does not hold the others up.
+ * The images of each loaded set as object URLs, by `<color>-<role>`, which a board draws its
+ * pieces with. The files are served to be revalidated on every use, and Safari does so for each
+ * new background, through the service worker, which can take most of a second while the board
+ * shows empty squares; an object URL is always at hand.
+ */
+const held = new SvelteMap<PieceSetId, Readonly<Record<string, string>>>();
+
+/**
+ * Fetches and decodes every image of a piece set, once, and holds it for the boards. A board
+ * switched to the set after this resolves draws its new pieces in the next frame, where one
+ * switched before would draw empty squares until each image arrived. An image that fails to load
+ * does not hold the others up: the board then draws it from its file.
  */
 export async function loadPieceSet(set: PieceSetId): Promise<void> {
 	let images = loaded.get(set);
 	if (!images) {
+		const urls: Record<string, string> = {};
 		images = Promise.all(
 			(['white', 'black'] as const).flatMap((color) =>
-				ROLES.map((role) => {
+				ROLES.map(async (role) => {
 					const image = new Image();
-					image.src = pieceUrl(set, color, role);
-					return image.decode().then(
-						() => image,
-						() => image
-					);
+					try {
+						const file = await fetch(pieceUrl(set, color, role));
+						if (!file.ok) throw new Error(file.statusText);
+						image.src = urls[`${color}-${role}`] = URL.createObjectURL(await file.blob());
+						await image.decode();
+					} catch {
+						delete urls[`${color}-${role}`];
+					}
+					return image;
 				})
 			)
-		);
+		).then((images) => {
+			held.set(set, urls);
+			return images;
+		});
 		loaded.set(set, images);
 	}
 	await images;
@@ -100,6 +118,8 @@ export function boardStyle(theme: BoardThemeId, pieces: PieceSetId): string {
 	];
 	for (const color of ['white', 'black'] as const)
 		for (const role of ROLES)
-			vars.push(`--piece-${color}-${role}:url("${pieceUrl(pieces, color, role)}")`);
+			vars.push(
+				`--piece-${color}-${role}:url("${held.get(pieces)?.[`${color}-${role}`] ?? pieceUrl(pieces, color, role)}")`
+			);
 	return vars.join(';');
 }

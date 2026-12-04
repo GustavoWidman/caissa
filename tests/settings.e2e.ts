@@ -18,7 +18,11 @@ test.describe('a piece set picked in settings', () => {
 	test('reaches the board only once its images have loaded', async ({ page }) => {
 		await open(page, 'appearance');
 		const board = page.locator('.board-frame');
-		await expect(board).toHaveAttribute('style', /\/pieces\/staunty\//);
+		// The board's pieces, as the images its style names, once the set in use has loaded.
+		const piecesOf = () =>
+			board.evaluate((el) => getComputedStyle(el).getPropertyValue('--piece-white-king'));
+		await expect.poll(piecesOf).toMatch(/^url\("blob:/);
+		const staunty = await piecesOf();
 		let arrive!: () => void;
 		const arrived = new Promise<void>((done) => (arrive = done));
 		await page.route('**/pieces/tatiana/**', async (route) => {
@@ -30,10 +34,11 @@ test.describe('a piece set picked in settings', () => {
 		await tatiana.click();
 		await expect(tatiana).toHaveAttribute('aria-checked', 'true');
 		await page.waitForTimeout(300);
-		await expect(board).toHaveAttribute('style', /\/pieces\/staunty\//);
+		expect(await piecesOf()).toBe(staunty);
 
 		arrive();
-		await expect(board).toHaveAttribute('style', /\/pieces\/tatiana\//);
+		await expect.poll(piecesOf).not.toBe(staunty);
+		await expect.poll(piecesOf).toMatch(/^url\("blob:/);
 		await expect(tatiana).toHaveAttribute('aria-checked', 'true');
 	});
 });
