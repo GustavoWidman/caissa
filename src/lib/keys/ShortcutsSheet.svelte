@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { settings } from '#lib/store/settings.svelte.ts';
+	import List from '#lib/ui/List.svelte';
+	import ListRow from '#lib/ui/ListRow.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
 	import { APPLE, comboKeys, matches } from './combo.ts';
 	import { ignored } from './guard.ts';
@@ -41,21 +43,22 @@
 			Typed moves are on, so letter shortcuts need {APPLE ? 'Option' : 'Alt'}.
 		</p>
 	{/if}
-	<dl class="shortcuts">
+	<List flush>
 		{#each rows as row (row.id)}
-			<div class="row" class:idle={!row.ready}>
-				<dt>{row.label}</dt>
-				<dd>
-					{#each row.combos as keys, i (i)}
-						{#if i > 0}<span class="or">or</span>{/if}
-						<span class="combo">
-							{#each keys as key, j (j)}<kbd>{key}</kbd>{/each}
-						</span>
-					{/each}
-				</dd>
-			</div>
+			<ListRow title={row.label} disabled={!row.ready}>
+				{#snippet trailing()}
+					<span class="combos">
+						{#each row.combos as keys, i (i)}
+							{#if i > 0}<span class="or">or</span>{/if}
+							<span class="combo">
+								{#each keys as key, j (j)}<kbd>{key}</kbd>{/each}
+							</span>
+						{/each}
+					</span>
+				{/snippet}
+			</ListRow>
 		{/each}
-	</dl>
+	</List>
 </Sheet>
 
 <style>
@@ -65,36 +68,12 @@
 		font-size: var(--text-sm);
 	}
 
-	.shortcuts {
-		display: flex;
-		flex-direction: column;
-		margin: 0;
-	}
-
-	.row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-3);
-		min-height: 2.5rem;
-		border-bottom: 1px solid var(--border);
-	}
-
-	.row:last-child {
-		border-bottom: 0;
-	}
-
-	.row.idle {
-		opacity: 0.45;
-	}
-
-	dd {
+	.combos {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: flex-end;
 		gap: var(--space-1);
-		margin: 0;
 	}
 
 	.combo {
