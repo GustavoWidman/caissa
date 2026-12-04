@@ -410,7 +410,7 @@
 	}
 
 	.change.up {
-		color: light-dark(var(--primary-edge), var(--primary));
+		color: var(--primary-text);
 	}
 
 	.change.down {

@@ -142,7 +142,7 @@
 	}
 
 	.open.resume {
-		color: light-dark(var(--primary-edge), var(--primary));
+		color: var(--primary-text);
 	}
 
 	/* A phone keeps the line for the game: the chevron says the row opens it, the label is read. */

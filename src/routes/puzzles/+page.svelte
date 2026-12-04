@@ -513,7 +513,7 @@
 	}
 
 	.change.up {
-		color: light-dark(var(--primary-edge), var(--primary));
+		color: var(--primary-text);
 	}
 
 	.change.down {
@@ -552,13 +552,13 @@
 		width: 1.5rem;
 		height: 1.5rem;
 		border-radius: var(--radius-sm);
-		background: color-mix(in srgb, var(--danger) 16%, transparent);
-		color: var(--danger);
+		background: var(--danger-soft);
+		color: var(--danger-text);
 	}
 
 	.recent li.win {
-		background: color-mix(in srgb, var(--primary) 18%, transparent);
-		color: light-dark(var(--primary-edge), var(--primary));
+		background: var(--primary-soft);
+		color: var(--primary-text);
 	}
 
 	.about {
