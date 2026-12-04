@@ -71,30 +71,42 @@ async function inside(page: Page, locator: ReturnType<Page['locator']>, area: st
 
 test.use({ serviceWorkers: 'block' });
 
-test('the board of the moves step has its pieces drawn in its first frame', async ({ page }) => {
-	// A first visit's network: every piece image takes a while to arrive.
+test('the first board of a visit has its pieces at hand when it comes in', async ({ page }) => {
+	// The piece images are served to be checked again on every use, as the app's host serves
+	// them, and each check takes a while; the board must not wait on one.
+	let pressed = false;
+	const late: string[] = [];
 	await page.route('**/pieces/**', async (route) => {
-		await new Promise((done) => setTimeout(done, 1500));
-		await route.continue();
+		if (pressed) late.push(route.request().url());
+		const response = await route.fetch();
+		await new Promise((done) => setTimeout(done, pressed ? 1500 : 0));
+		await route.fulfill({
+			response,
+			headers: { ...response.headers(), 'cache-control': 'no-cache' }
+		});
 	});
 	await importAnalysed(page);
-	await openSummary(page);
-	await page.waitForTimeout(2000);
+	// Launched on the games, as a person opens the app and picks a game to review.
+	await open(page, 'games');
+	await page.getByRole('link', { name: 'Review', exact: true }).click();
+	await expect(page.getByText(/key moments?$/)).toBeVisible();
+	await page.waitForTimeout(1000);
+	pressed = true;
 	await page.getByRole('button', { name: 'Start review' }).click();
 	await expect(page.locator('cg-board piece').first()).toBeAttached();
-	const missing = await page.evaluate(() => {
-		const arrived = new Set(
-			performance
-				.getEntriesByType('resource')
-				.filter((e) => (e as PerformanceResourceTiming).responseEnd > 0)
-				.map((e) => e.name)
+	await page.waitForTimeout(500);
+	expect(late).toEqual([]);
+	// Its images are held by the page, where no check on the network can reach them.
+	const images = await page
+		.locator('.board-frame')
+		.evaluate((el) =>
+			['white', 'black'].flatMap((color) =>
+				['king', 'queen', 'rook', 'bishop', 'knight', 'pawn'].map((role) =>
+					getComputedStyle(el).getPropertyValue(`--piece-${color}-${role}`)
+				)
+			)
 		);
-		const shown = [...document.querySelectorAll('cg-board piece')].map(
-			(el) => getComputedStyle(el).backgroundImage.match(/url\("(.+)"\)/)![1]!
-		);
-		return [...new Set(shown)].filter((url) => !arrived.has(url));
-	});
-	expect(missing).toEqual([]);
+	for (const image of images) expect(image).toMatch(/^url\("blob:/);
 });
 
 test('a reload of the moves step shows its position from the first frame, with no replay', async ({
