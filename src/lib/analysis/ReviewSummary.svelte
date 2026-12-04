@@ -14,12 +14,16 @@
 
 	interface Props {
 		review: GameReview | null;
+		/** Whether the analysis is done. The figures show only then, as they no longer change. */
+		settled: boolean;
 		players: { readonly white: Side; readonly black: Side };
 		/** Under the players, usually the evaluation graph. */
 		graph?: Snippet;
 	}
 
-	let { review, players, graph }: Props = $props();
+	let { review, settled, players, graph }: Props = $props();
+
+	const figures = $derived(settled ? review : null);
 
 	const ROWS: readonly MoveClass[] = [
 		'brilliant',
@@ -38,7 +42,7 @@
 	const rows = $derived(
 		ROWS.filter(
 			(c) =>
-				c !== 'forced' || (review && review.counts.white.forced + review.counts.black.forced > 0)
+				c !== 'forced' || (figures && figures.counts.white.forced + figures.counts.black.forced > 0)
 		)
 	);
 
@@ -52,7 +56,7 @@
 				<Avatar name={players[color].name} face={players[color].face} size={40} />
 				<span class="name">{players[color].name}</span>
 				<span class="accuracy tabular" aria-label="{players[color].name} accuracy">
-					{review ? review.accuracy[color].toFixed(1) : '–'}
+					{#if figures}<span class="settle">{figures.accuracy[color].toFixed(1)}</span>{:else}–{/if}
 				</span>
 				<span class="caption">Accuracy</span>
 			</div>
@@ -66,7 +70,7 @@
 			{#each rows as moveClass (moveClass)}
 				<tr>
 					<td class="count tabular" style:color={MOVE_CLASSES[moveClass].color}>
-						{review?.counts.white[moveClass] ?? '–'}
+						{#if figures}<span class="settle">{figures.counts.white[moveClass]}</span>{:else}–{/if}
 					</td>
 					<th scope="row">
 						<span class="label">
@@ -75,16 +79,19 @@
 						</span>
 					</th>
 					<td class="count tabular" style:color={MOVE_CLASSES[moveClass].color}>
-						{review?.counts.black[moveClass] ?? '–'}
+						{#if figures}<span class="settle">{figures.counts.black[moveClass]}</span>{:else}–{/if}
 					</td>
 				</tr>
 			{/each}
 		</tbody>
 		<tfoot>
 			<tr>
-				<td class="rating tabular">{review?.performance.white ?? '–'}</td>
-				<th scope="row">Game rating</th>
-				<td class="rating tabular">{review?.performance.black ?? '–'}</td>
+				{#each SIDES as color, i (color)}
+					{#if i === 1}<th scope="row">Game rating</th>{/if}
+					<td class="rating tabular">
+						{#if figures}<span class="settle">{figures.performance[color]}</span>{:else}–{/if}
+					</td>
+				{/each}
 			</tr>
 		</tfoot>
 	</table>
@@ -201,6 +208,18 @@
 	.opening {
 		color: var(--text-muted);
 		font-size: var(--text-sm);
+	}
+
+	.settle {
+		display: inline-block;
+		animation: settle var(--dur-slow) var(--ease) both;
+	}
+
+	@keyframes settle {
+		from {
+			opacity: 0;
+			translate: 0 0.25em;
+		}
 	}
 
 	.eco {

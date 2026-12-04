@@ -390,7 +390,7 @@
 
 			{#if mode === 'summary'}
 				<div class="summary-body">
-					<ReviewSummary {review} {players} {graph} />
+					<ReviewSummary {review} settled={phase.kind === 'ready'} {players} {graph} />
 				</div>
 				<div class="footer">
 					<Button variant="primary" size="lg" block onclick={start} disabled={!review}>
