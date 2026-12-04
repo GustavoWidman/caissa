@@ -18,6 +18,7 @@
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { MOVE_CLASSES } from '#lib/ui/classes.ts';
 
 	interface Props {
@@ -34,6 +35,9 @@
 	}
 
 	let { points, total, marks, current, describe, onjump }: Props = $props();
+
+	/** Whether the graph first showed with nothing known, so its curve fades in as it arrives. */
+	const arrives = untrack(() => points.length === 0);
 
 	let width = $state(0);
 	let height = $state(0);
@@ -99,7 +103,7 @@
 >
 	{#if width > 0 && height > 0}
 		<svg {width} {height} aria-hidden="true">
-			<path class="white" d={area} />
+			{#if points.length}<path class="white" class:arrives d={area} />{/if}
 			{#if points.length < total}
 				<rect class="pending" x={known} width={Math.max(0, width - known)} {height} />
 			{/if}
@@ -107,6 +111,9 @@
 			<line class="now" x1={x(current)} x2={x(current)} y1="0" y2={height} />
 			{#if hover !== null}
 				<line class="cross" x1={x(hover)} x2={x(hover)} y1="0" y2={height} />
+				{#if hover < points.length}
+					<circle class="spot" cx={x(hover)} cy={y(points[hover]!)} r="3.5" />
+				{/if}
 			{/if}
 			{#each marks as mark (mark.index)}
 				{#if mark.index < points.length}
@@ -151,6 +158,16 @@
 		fill: var(--white-side);
 	}
 
+	.arrives {
+		animation: arrive var(--dur-slow) var(--ease-out);
+	}
+
+	@keyframes arrive {
+		from {
+			opacity: 0;
+		}
+	}
+
 	/* Neither side's colour, so positions not analysed yet read as unknown rather than lost. */
 	.pending {
 		fill: color-mix(in srgb, var(--text-faint) 35%, var(--surface-2));
@@ -167,9 +184,17 @@
 		stroke-width: 2;
 	}
 
+	/* Where the pointer is: a line across both sides' colours, and the position on the curve. */
 	.cross {
-		stroke: var(--text-faint);
-		stroke-width: 1;
+		stroke: var(--text-muted);
+		stroke-width: 1.5;
+	}
+
+	.spot {
+		fill: var(--primary);
+		stroke: var(--black-side);
+		stroke-width: 1.5;
+		pointer-events: none;
 	}
 
 	.dot {
