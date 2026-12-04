@@ -20,10 +20,13 @@
 	import Bubble from '#lib/ui/Bubble.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
-	import Page from '#lib/ui/Page.svelte';
-	import Toggle from '#lib/ui/Toggle.svelte';
 	import Choices from '#lib/ui/Choices.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+	import List from '#lib/ui/List.svelte';
+	import ListRow from '#lib/ui/ListRow.svelte';
+	import PushedPage from '#lib/ui/PushedPage.svelte';
+	import Section from '#lib/ui/Section.svelte';
+	import Toggle from '#lib/ui/Toggle.svelte';
 	import { lastChoice, launch, rememberChoice, type SetupChoice } from './handoff.ts';
 
 	const FRIEND = 'friend';
@@ -53,10 +56,13 @@
 	const preset = $derived(custom ? 'custom' : (presetOf(assists) ?? 'custom'));
 	const rated = $derived(bot !== null && isUnaided(assists));
 
-	const OPPONENTS: readonly { value: Opponent; label: string; wide?: boolean; group?: string }[] = [
-		{ value: FRIEND, label: 'A friend on this device', wide: true },
-		...BOTS.map((b) => ({ value: b.id, label: `${b.name} ${b.rating}`, group: bandOf(b).label }))
-	];
+	const BOT_CHOICES: readonly { value: Opponent; label: string; group: string }[] = BOTS.map(
+		(b) => ({
+			value: b.id,
+			label: `${b.name} ${b.rating}`,
+			group: bandOf(b).label
+		})
+	);
 
 	const COLORS = [
 		{ value: 'white', label: 'White' },
@@ -90,6 +96,12 @@
 	function back() {
 		if (pushed) history.back();
 		else void goto(setupUrl(opponent, 'opponent'), { replace: true });
+	}
+
+	/** A friend on this device: their options beside the bots where they show, else pushed. */
+	function friendHere() {
+		if (optionsPanel.checkVisibility()) select(FRIEND);
+		else choose(FRIEND);
 	}
 
 	/** Enter on an opponent: start right away where the options are on screen, else open them. */
@@ -126,7 +138,7 @@
 		{#if bot}
 			<Avatar name={bot.name} face={faceOf(bot)} {size} />
 		{:else}
-			<Avatar name="Friend" {size} />
+			<span class="friend-face" style:--size="{size}px"><Icon name="handshake" /></span>
 		{/if}
 	</span>
 {/snippet}
@@ -150,26 +162,19 @@
 {/snippet}
 
 {#snippet opponentTile(choice: { value: Opponent }, checked: boolean)}
-	{@const b = choice.value === FRIEND ? null : botById(choice.value)}
-	<span class="tile" class:friend={!b}>
-		<span class="tile-avatar" aria-hidden="true">
-			{#if b}
+	{@const b = botById(choice.value)}
+	{#if b}
+		<span class="tile">
+			<span class="tile-avatar" aria-hidden="true">
 				<Avatar name={b.name} face={faceOf(b)} size={48} />
-			{:else}
-				<Avatar name="Friend" size={40} />
-			{/if}
-			{#if checked}<span class="tick"><Icon name="check" size={14} /></span>{/if}
-		</span>
-		<span class="tile-text">
-			{#if b}
+				{#if checked}<span class="tick"><Icon name="check" size={14} /></span>{/if}
+			</span>
+			<span class="tile-text">
 				<span class="tile-name">{b.name} <span class="tabular rating">{b.rating}</span></span>
 				<span class="blurb">{b.blurb}</span>
-			{:else}
-				<span class="tile-name">A friend on this device</span>
-				<span class="blurb">Take turns on one board.</span>
-			{/if}
+			</span>
 		</span>
-	</span>
+	{/if}
 {/snippet}
 
 {#snippet sideTile(choice: { value: string; label: string })}
@@ -186,21 +191,52 @@
 	</span>
 {/snippet}
 
-<Page title="Play" wide>
+<PushedPage
+	title={step === 'options' ? 'New game' : 'Play'}
+	parent={step === 'options' ? setupUrl(opponent, 'opponent') : resolve('/')}
+	back={false}
+	wide
+>
 	<div class="setup" data-step={step}>
-		<section class="opponents" aria-labelledby="opponent-title">
-			<h2 id="opponent-title" class="label">Opponent</h2>
-			<Button href={resolve('/friend')} icon="link" block>Play a friend online</Button>
-			<div class="grid">
-				<Choices
-					options={OPPONENTS}
-					value={opponent}
-					label="Opponent"
-					onchange={select}
-					onactivate={proceed}
-					option={opponentTile}
-				/>
-			</div>
+		<div class="opponents">
+			<Section title="Friends">
+				<List>
+					<ListRow
+						title="Play a friend online"
+						subtitle="Send an invite link."
+						href={resolve('/friend')}
+					>
+						{#snippet media()}<span class="row-icon"><Icon name="link" /></span>{/snippet}
+					</ListRow>
+					<ListRow
+						title="A friend on this device"
+						subtitle="Take turns on one board."
+						onclick={friendHere}
+					>
+						{#snippet media()}<span class="row-icon"><Icon name="handshake" /></span>{/snippet}
+						{#snippet trailing()}
+							{#if opponent === FRIEND}
+								<span class="picked"><Icon name="check" label="Picked" /></span>
+							{:else}
+								<span class="row-chevron"><Icon name="chevron" /></span>
+							{/if}
+						{/snippet}
+					</ListRow>
+				</List>
+			</Section>
+
+			<Section title="Bots">
+				<div class="grid">
+					<Choices
+						options={BOT_CHOICES}
+						value={opponent}
+						label="Opponent"
+						onchange={select}
+						onactivate={proceed}
+						option={opponentTile}
+					/>
+				</div>
+			</Section>
 
 			<div class="dock">
 				<div class="bar" aria-label="Selected opponent" role="group">
@@ -212,7 +248,7 @@
 					</div>
 				</div>
 			</div>
-		</section>
+		</div>
 
 		<section class="options" aria-label="Game options" bind:this={optionsPanel}>
 			<button type="button" class="back" onclick={back}>
@@ -275,11 +311,11 @@
 			</div>
 		</section>
 	</div>
-</Page>
+</PushedPage>
 
 <style>
 	.setup {
-		--dock: calc(var(--tabbar-height) + var(--safe-bottom));
+		--dock: var(--safe-bottom);
 		display: grid;
 		gap: var(--space-5);
 	}
@@ -296,7 +332,7 @@
 	.opponents {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
+		gap: var(--space-5);
 	}
 
 	.grid {
@@ -310,11 +346,6 @@
 		gap: var(--space-2);
 		width: 100%;
 		min-width: 0;
-	}
-
-	.tile.friend {
-		flex-direction: row;
-		gap: var(--space-3);
 	}
 
 	.tile-avatar {
@@ -343,10 +374,6 @@
 		min-width: 0;
 	}
 
-	.friend .tile-text {
-		text-align: left;
-	}
-
 	.tile-name,
 	.name {
 		font-weight: var(--weight-bold);
@@ -362,10 +389,6 @@
 		display: none;
 	}
 
-	.tile.friend .blurb {
-		display: block;
-	}
-
 	.blurb {
 		color: var(--text-muted);
 		font-size: var(--text-sm);
@@ -374,6 +397,31 @@
 
 	.portrait {
 		display: inline-flex;
+	}
+
+	.friend-face {
+		display: grid;
+		place-items: center;
+		width: var(--size);
+		height: var(--size);
+		border-radius: var(--radius-md);
+		background: var(--surface-3);
+		color: var(--text-muted);
+	}
+
+	.row-icon,
+	.row-chevron {
+		display: flex;
+		color: var(--text-muted);
+	}
+
+	.row-chevron {
+		color: var(--text-faint);
+	}
+
+	.picked {
+		display: flex;
+		color: var(--primary);
 	}
 
 	.dock {
@@ -504,9 +552,10 @@
 		padding-top: var(--space-1);
 	}
 
-	@media (min-width: 760px) {
-		.setup {
-			--dock: var(--safe-bottom);
+	/* A phone steps back with its nav bar. */
+	@media (max-width: 759px) {
+		.back {
+			display: none;
 		}
 	}
 
