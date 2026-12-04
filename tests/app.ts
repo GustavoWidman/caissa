@@ -110,7 +110,7 @@ export const openReview = (page: Page, id = REVIEW_GAME_ID) => page.goto(`/revie
 /** The options a new game is set up with; each left out keeps what the setup shows. */
 export interface GameOptions {
 	readonly colour?: 'White' | 'Random' | 'Black';
-	/** A time control as the Time choice names it, such as `None` or `5+3`. */
+	/** A time control as the Time choice names it, such as `None` or `5 min`. */
 	readonly time?: string;
 	readonly preset?: 'Challenge' | 'Friendly' | 'Custom';
 }
@@ -341,7 +341,7 @@ export interface Puzzle {
 const shipped = new Map<string, Puzzle>();
 
 /** A shipped puzzle by id, read from the shards the build serves. */
-export function puzzleById(id: string): Puzzle | undefined {
+function puzzleById(id: string): Puzzle | undefined {
 	if (!shipped.size) {
 		const themes: string[] = JSON.parse(
 			readFileSync('src/lib/puzzles/catalog.json', 'utf8')
