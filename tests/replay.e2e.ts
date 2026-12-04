@@ -263,14 +263,17 @@ test.describe('a jump of several moves', () => {
 	});
 });
 
-/** Notes whether a replay ran when the next press on the page began. */
+/**
+ * Notes whether a replay ran when the next press on the board began. Set before the press that
+ * starts the replay, so that nothing but the press itself comes between the two.
+ */
 async function notePress(page: Page) {
 	await page.evaluate(() => {
+		const board = document.querySelector('.board-frame')!;
 		const note = () =>
-			((window as unknown as { replayingAtPress: boolean }).replayingAtPress = document
-				.querySelector('.board-frame')!
-				.classList.contains('replaying'));
-		document.addEventListener('mousedown', note, { capture: true, once: true });
+			((window as unknown as { replayingAtPress: boolean }).replayingAtPress =
+				board.classList.contains('replaying'));
+		board.addEventListener('mousedown', note, { capture: true, once: true });
 	});
 	return () =>
 		page.evaluate(() => (window as unknown as { replayingAtPress?: boolean }).replayingAtPress);
@@ -290,8 +293,8 @@ test.describe('back to the game from its history', () => {
 		const back = page.getByRole('button', { name: 'Back to game' });
 		await expect(back).toBeVisible();
 		await expect(frame(page)).not.toHaveClass(/replaying/);
-		await back.click();
 		const pressed = await notePress(page);
+		await back.click();
 		// Two Black moves can neither block c3 nor give check, so the push is always legal.
 		await drag(page, 'c2c3');
 		expect(await pressed()).toBe(true);
@@ -324,8 +327,8 @@ test.describe('back to the game from its history', () => {
 		// Three moves back, few enough for the way back to replay them.
 		await moves(white).nth(1).click();
 		await expect(frame(white)).not.toHaveClass(/replaying/);
-		await white.getByRole('button', { name: 'Back to game' }).click();
 		const pressed = await notePress(white);
+		await white.getByRole('button', { name: 'Back to game' }).click();
 		await drag(white, 'd2d3');
 		expect(await pressed()).toBe(true);
 		await expect(white.locator('square.premove:visible')).toHaveCount(2);
