@@ -52,10 +52,12 @@ test.describe('the desktop sidebar', () => {
 
 		await main(page).getByRole('link', { name: 'Play', exact: true }).click();
 		await expect(page).toHaveURL(/\/play$/);
-		await expect(main(page).getByRole('link', { name: 'Home', exact: true })).toHaveAttribute(
+		// Play is where the sidebar's Play button leads, so the button is the current place.
+		await expect(main(page).getByRole('link', { name: 'Play', exact: true })).toHaveAttribute(
 			'aria-current',
 			'page'
 		);
+		await expect(main(page).locator('[aria-current="page"]')).toHaveCount(1);
 		// No counts or ratings fill in once the games have loaded.
 		await page.reload();
 		await expect(page.getByRole('heading', { name: 'Play' })).toBeVisible();

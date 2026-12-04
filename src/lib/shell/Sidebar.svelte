@@ -28,6 +28,8 @@
 		variant: 'full' | 'rail';
 		home: string;
 		play: string;
+		/** Whether the screen is Play or a game, which Play leads to. */
+		playing: boolean;
 		/** Your name and face, which lead to your profile. */
 		profile: string;
 		nav: readonly NavItem[];
@@ -36,14 +38,25 @@
 		ontoggle: () => void;
 	}
 
-	let { variant, home, play, profile, nav, you, ontoggle }: Props = $props();
+	let { variant, home, play, playing, profile, nav, you, ontoggle }: Props = $props();
 </script>
 
 {#if variant === 'full'}
 	<nav class="full" aria-label="Main">
 		<a class="brand" href={home} aria-label="caissa home"><Logo size={28} /></a>
 
-		<Button variant="primary" size="lg" href={play} icon="pawn" block>Play</Button>
+		<span class="play-slot" class:current={playing}>
+			<Button
+				variant="primary"
+				size="lg"
+				href={play}
+				icon="pawn"
+				block
+				aria-current={playing ? 'page' : undefined}
+			>
+				Play
+			</Button>
+		</span>
 
 		<ul class="links">
 			{#each nav as item (item.href)}
@@ -69,7 +82,14 @@
 		<a class="rail-brand" href={home} aria-label="caissa home">
 			<Logo size={32} wordmark={false} />
 		</a>
-		<a class="play" href={play} aria-label="Play" title="Play">
+		<a
+			class="play"
+			class:current={playing}
+			href={play}
+			aria-label="Play"
+			title="Play"
+			aria-current={playing ? 'page' : undefined}
+		>
 			<Icon name="pawn" size={22} />
 		</a>
 		<ul class="rail-links">
@@ -205,6 +225,23 @@
 		color: var(--on-primary);
 		box-shadow: inset 0 -3px 0 var(--primary-edge);
 		transition: var(--transition-control);
+	}
+
+	/* Play is the current place: a ring around it, as around a picked picture. */
+	.play-slot {
+		display: flex;
+		border-radius: var(--radius-md);
+		transition: var(--transition-control);
+	}
+
+	.play-slot.current {
+		box-shadow: var(--ring-selected-image);
+	}
+
+	.play.current {
+		box-shadow:
+			inset 0 -3px 0 var(--primary-edge),
+			var(--ring-selected-image);
 	}
 
 	.rail-links {
