@@ -593,10 +593,8 @@
 		text-decoration: none;
 		cursor: pointer;
 		transition:
-			background-color var(--dur-fast),
-			color var(--dur-fast),
-			scale var(--dur-fast),
-			opacity var(--dur) var(--ease);
+			var(--transition-control),
+			scale var(--dur-fast);
 	}
 
 	@media (hover: hover) {

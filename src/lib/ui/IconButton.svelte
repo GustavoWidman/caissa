@@ -37,10 +37,7 @@
 		border-radius: var(--radius-md);
 		background: transparent;
 		color: var(--text-muted);
-		transition:
-			background-color var(--dur-fast) var(--ease),
-			color var(--dur-fast) var(--ease),
-			opacity var(--dur) var(--ease);
+		transition: var(--transition-control);
 	}
 
 	.sm {

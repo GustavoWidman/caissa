@@ -198,7 +198,7 @@
 	}
 
 	tbody tr {
-		transition: background-color var(--dur-fast) var(--ease);
+		transition: var(--transition-control);
 	}
 
 	@media (hover: hover) {

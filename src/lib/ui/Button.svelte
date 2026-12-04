@@ -57,10 +57,7 @@
 		line-height: var(--leading-none);
 		text-decoration: none;
 		white-space: nowrap;
-		transition:
-			background-color var(--dur-fast) var(--ease),
-			color var(--dur-fast) var(--ease),
-			opacity var(--dur-fast) var(--ease);
+		transition: var(--transition-control);
 	}
 
 	.button:disabled {

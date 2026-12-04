@@ -89,7 +89,7 @@
 		padding: 6%;
 		border: 0;
 		background: none;
-		transition: background var(--dur-fast);
+		transition: var(--transition-control);
 	}
 
 	.choice:focus-visible {

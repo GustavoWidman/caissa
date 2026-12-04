@@ -384,9 +384,7 @@
 		text-decoration: none;
 		font-size: var(--text-xs);
 		font-weight: var(--weight-medium);
-		transition:
-			color var(--dur-fast) var(--ease),
-			opacity var(--dur) var(--ease);
+		transition: var(--transition-control);
 	}
 
 	.tab[aria-current='page'] {

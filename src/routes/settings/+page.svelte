@@ -777,9 +777,7 @@
 		font-size: var(--text-xs);
 		font-weight: var(--weight-medium);
 		color: var(--text-muted);
-		transition:
-			background-color var(--dur-fast) var(--ease),
-			color var(--dur-fast) var(--ease);
+		transition: var(--transition-control);
 	}
 
 	@media (hover: hover) {
