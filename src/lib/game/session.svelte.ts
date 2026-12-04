@@ -208,8 +208,12 @@ export class GameSession {
 
 		const plies = record.moves.length;
 		const live = deps.live.get(record.id);
-		const saved = live?.plies === plies ? live : undefined;
-		this.turn = saved?.turn ?? { startedAt: record.updatedAt, stoppedAt: null };
+		const saved = live?.plies === plies && !record.result ? live : undefined;
+		// A finished game's clocks stand still at what the moves left.
+		this.turn = saved?.turn ?? {
+			startedAt: record.updatedAt,
+			stoppedAt: record.result ? record.updatedAt : null
+		};
 		for (const index of saved?.coached ?? []) this.#coached.add(index);
 		if (record.result) this.phase = { kind: 'over', result: record.result };
 		else if (saved?.coach) this.phase = saved.coach;
@@ -302,8 +306,7 @@ export class GameSession {
 		const tc = this.record.timeControl;
 		if (!tc) return null;
 		const base = this.#banked(color);
-		const counting =
-			color === turnOf(this.liveFen) && this.record.moves.length >= 2 && this.phase.kind !== 'over';
+		const counting = color === turnOf(this.liveFen) && this.record.moves.length >= 2;
 		return counting ? base - this.#elapsed(at) : base;
 	}
 
@@ -756,7 +759,10 @@ export class GameSession {
 				this.#finish(over);
 			}
 		} else {
-			if (this.record.result) this.record = { ...this.record, result: null };
+			if (this.record.result) {
+				this.record = { ...this.record, result: null };
+				this.#resumeClock();
+			}
 			this.phase = this.#isRemoteTurn() ? { kind: 'remote' } : { kind: 'human' };
 		}
 		this.#commit();
@@ -818,6 +824,7 @@ export class GameSession {
 	#finish({ result }: Extract<Phase, { kind: 'over' }>) {
 		this.#cancelBot();
 		clearTimeout(this.#timer);
+		this.#stopClock();
 		this.record = { ...this.record, result, updatedAt: Date.now() };
 		this.hint = null;
 		this.#deps.live.clear(this.record.id);
