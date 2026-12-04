@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { moveOf, screenOf } from './screens.ts';
 
 const at = (route: string, query = '') => screenOf(route, new URL(`https://caissa.test/${query}`));
+const on = (route: string, path: string) => screenOf(route, new URL(`https://caissa.test${path}`));
 
 describe('moveOf', () => {
 	it('moves between two tabs, or into another tab from deep in one, as a section change', () => {
@@ -31,5 +32,14 @@ describe('moveOf', () => {
 	it('leaves a change within one screen alone', () => {
 		expect(moveOf(at('/play', '?opponent=pip'), at('/play', '?opponent=bram'), false)).toBe(null);
 		expect(moveOf(at('/friend'), at('/p/[room]'), false)).toBe(null);
+		expect(moveOf(on('/friend', '/friend'), on('/p/[room]', '/p/abc'), false)).toBe(null);
+		expect(moveOf(on('/play/[id]', '/play/a'), on('/play/[id]', '/play/a'), false)).toBe(null);
+	});
+
+	it('swaps one game, review or room for another', () => {
+		expect(moveOf(on('/play/[id]', '/play/a'), on('/play/[id]', '/play/b'), false)).toBe('swap');
+		expect(moveOf(on('/review/[id]', '/review/a'), on('/review/[id]', '/review/b'), true)).toBe(
+			'swap'
+		);
 	});
 });

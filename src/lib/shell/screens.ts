@@ -13,9 +13,14 @@ export interface Screen {
 	readonly foot: boolean;
 	/** Whether this is a step pushed within the route, as the options after picking a bot. */
 	readonly step: boolean;
+	/**
+	 * The path of a route that shows one of many, as a game, a review or a room, or null. Two
+	 * of one route are two screens.
+	 */
+	readonly page: string | null;
 }
 
-type Entry = Omit<Screen, 'route' | 'key' | 'step'> & { readonly as?: string };
+type Entry = Omit<Screen, 'route' | 'key' | 'step' | 'page'> & { readonly as?: string };
 
 const at = (tab: Tab, depth: number, foot = depth > 0): Entry => ({ tab, depth, foot });
 
@@ -52,7 +57,7 @@ const SCREENS: Readonly<Record<string, Entry>> = {
  */
 export function screenOf(
 	route: string | null | undefined,
-	url?: { readonly searchParams: { has(name: string): boolean } }
+	url?: { readonly pathname: string; readonly searchParams: { has(name: string): boolean } }
 ): Screen {
 	const id = route ?? '';
 	const { as, ...entry } = SCREENS[id] ?? at('home', 0);
@@ -63,23 +68,24 @@ export function screenOf(
 		route: shown,
 		key: step ? `${shown}+step` : shown,
 		step,
-		depth: entry.depth + (step ? 1 : 0)
+		depth: entry.depth + (step ? 1 : 0),
+		page: id.includes('[') && !as ? (url?.pathname ?? null) : null
 	};
 }
 
 /**
  * A move from one screen to another: to another section (a tab, or a link of the sidebar), a
- * screen pushed over the one before or popped back off it, or a step within one screen
- * forward or back.
+ * screen pushed over the one before or popped back off it, a step within one screen forward
+ * or back, or one screen of a route swapped for another of it, as a rematch's new game.
  */
-export type Move = 'section' | 'push' | 'pop' | 'step' | 'step-back';
+export type Move = 'section' | 'push' | 'pop' | 'step' | 'step-back' | 'swap';
 
 /**
  * The move between two screens, or `null` between two routes of one screen. `back` says the
  * browser went back through its history, which decides between two screens of one depth.
  */
 export function moveOf(from: Screen, to: Screen, back: boolean): Move | null {
-	if (from.key === to.key) return null;
+	if (from.key === to.key) return from.page && to.page && from.page !== to.page ? 'swap' : null;
 	if (from.tab !== to.tab || (from.depth === 0 && to.depth === 0)) return 'section';
 	if (from.route === to.route) return to.step ? 'step' : 'step-back';
 	if (to.depth !== from.depth) return to.depth > from.depth ? 'push' : 'pop';
@@ -103,14 +109,16 @@ export const SCREEN_MOTION = {
 		push: 'slide',
 		pop: 'slide-back',
 		step: 'slide',
-		'step-back': 'slide-back'
+		'step-back': 'slide-back',
+		swap: 'fade'
 	},
 	desktop: {
 		section: 'fade',
 		push: 'shift',
 		pop: 'shift-back',
 		step: 'shift',
-		'step-back': 'shift-back'
+		'step-back': 'shift-back',
+		swap: 'fade'
 	}
 } as const satisfies Record<'phone' | 'desktop', Record<Move, string>>;
 
