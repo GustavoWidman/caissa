@@ -88,7 +88,7 @@ test('H goes one hint deeper per press, and Ctrl or Cmd+Z takes back', async ({ 
 	await click(page, 'e2e4');
 	await expect(moves(page)).toHaveCount(2, { timeout: 15_000 });
 
-	const hint = page.locator('.side .tool').first();
+	const hint = page.locator('main .side .tool').first();
 	const headline = page.locator('.coach .headline');
 	for (const level of [/./, /Move your \w+\./, /Play \S+\./]) {
 		await expect(hint).toHaveText('Hint', { timeout: 20_000 });
