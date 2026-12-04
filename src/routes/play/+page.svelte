@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { tick } from 'svelte';
+	import { fly, scale } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -26,6 +28,8 @@
 	import ListRow from '#lib/ui/ListRow.svelte';
 	import PushedPage from '#lib/ui/PushedPage.svelte';
 	import Section from '#lib/ui/Section.svelte';
+	import Swap from '#lib/ui/Swap.svelte';
+	import { duration, easeIn, easeOut, glide, leave } from '#lib/ui/motion.ts';
 	import Toggle from '#lib/ui/Toggle.svelte';
 	import { lastChoice, launch, rememberChoice, type SetupChoice } from './handoff.ts';
 
@@ -110,6 +114,13 @@
 		else choose(who);
 	}
 
+	// The start button glides to where the custom assists' switches, coming or going, leave it.
+	$effect.pre(() => {
+		void preset;
+		if (!optionsPanel) return;
+		void tick().then(glide(optionsPanel.querySelectorAll('.start')));
+	});
+
 	function pickPreset(value: 'challenge' | 'friendly' | 'custom') {
 		custom = value === 'custom';
 		if (value !== 'custom') assists = PRESETS[value];
@@ -152,13 +163,11 @@
 {/snippet}
 
 {#snippet greeting(tail: 'bottom' | 'start')}
-	{#key opponent}
-		{#if bot}
-			<Bubble {tail} fill="surface-2">{bot.lines.greet}</Bubble>
-		{:else}
-			<p class="blurb">Take turns on one board.</p>
-		{/if}
-	{/key}
+	{#if bot}
+		<Bubble {tail} fill="surface-2">{bot.lines.greet}</Bubble>
+	{:else}
+		<p class="blurb">Take turns on one board.</p>
+	{/if}
 {/snippet}
 
 {#snippet opponentTile(choice: { value: Opponent }, checked: boolean)}
@@ -167,7 +176,15 @@
 		<span class="tile">
 			<span class="tile-avatar" aria-hidden="true">
 				<Avatar name={b.name} face={faceOf(b)} size={48} />
-				{#if checked}<span class="tick"><Icon name="check" size={14} /></span>{/if}
+				{#if checked}
+					<span
+						class="tick"
+						in:scale={{ start: 0.6, duration: duration('base'), easing: easeOut }}
+						out:scale={{ start: 0.6, duration: duration('fast'), easing: easeIn }}
+					>
+						<Icon name="check" size={14} />
+					</span>
+				{/if}
 			</span>
 			<span class="tile-text">
 				<span class="tile-name">{b.name} <span class="tabular rating">{b.rating}</span></span>
@@ -240,10 +257,16 @@
 
 			<div class="dock">
 				<div class="bar" aria-label="Selected opponent" role="group">
-					{@render greeting('bottom')}
+					<Swap key={opponent}>{@render greeting('bottom')}</Swap>
 					<div class="bar-row">
-						{@render portrait(40)}
-						<p class="bar-name">{@render nameplate()}</p>
+						<div class="picked-one">
+							<Swap key={opponent}>
+								<div class="bar-who">
+									{@render portrait(40)}
+									<p class="bar-name">{@render nameplate()}</p>
+								</div>
+							</Swap>
+						</div>
 						<Button variant="primary" size="lg" onclick={() => choose()}>Choose</Button>
 					</div>
 				</div>
@@ -256,13 +279,15 @@
 				Back
 			</button>
 
-			<div class="hero">
-				{@render portrait(64)}
-				<div class="hero-text">
-					<p class="hero-name">{@render nameplate()}</p>
-					{@render greeting('start')}
+			<Swap key={opponent}>
+				<div class="hero">
+					{@render portrait(64)}
+					<div class="hero-text">
+						<p class="hero-name">{@render nameplate()}</p>
+						{@render greeting('start')}
+					</div>
 				</div>
-			</div>
+			</Swap>
 
 			<div class="field">
 				<span class="label">{bot ? 'You play' : 'Bottom side'}</span>
@@ -281,11 +306,23 @@
 			<div class="field">
 				<span class="label">
 					Assists
-					{#if rated}<Chip tone="positive">Rated</Chip>{/if}
+					{#if rated}
+						<span
+							class="rated"
+							in:scale={{ start: 0.8, duration: duration('base'), easing: easeOut }}
+							out:scale={{ start: 0.8, duration: duration('fast'), easing: easeIn }}
+						>
+							<Chip tone="positive">Rated</Chip>
+						</span>
+					{/if}
 				</span>
 				<Choices options={PRESET_OPTIONS} value={preset} label="Assists" onchange={pickPreset} />
 				{#if preset === 'custom'}
-					<div class="toggles">
+					<div
+						class="toggles"
+						in:fly={{ y: -8, duration: duration('base'), easing: easeOut }}
+						out:leave
+					>
 						{#each ASSIST_KEYS as key (key)}
 							<Toggle
 								label={ASSIST_LABELS[key]}
@@ -457,6 +494,21 @@
 		gap: var(--space-3);
 	}
 
+	.rated {
+		display: inline-flex;
+	}
+
+	.picked-one {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.bar-who {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+	}
+
 	.bar-name {
 		flex: 1;
 		min-width: 0;
@@ -515,7 +567,9 @@
 		font-size: var(--text-xl);
 	}
 
+	/* Holds the custom assists' switches in place while they fade out of the flow. */
 	.field {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
