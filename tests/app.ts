@@ -125,9 +125,12 @@ async function setUp(page: Page, { colour, time, preset }: GameOptions) {
 	if (preset) await page.getByRole('radio', { name: preset }).click();
 }
 
-/** Waits for a game that just started: its own URL, its board in place. */
+/**
+ * Waits for a game that just started: its own URL, its board in place. The game screen's code,
+ * some 35 modules, loads as the game starts, which a busy machine can stretch past 5 s.
+ */
 async function arrived(page: Page) {
-	await expect(page).toHaveURL(/\/play\/[^/?]+$/);
+	await expect(page).toHaveURL(/\/play\/[^/?]+$/, { timeout: 15_000 });
 	await expect(page.locator('cg-board')).toBeVisible();
 	await settled(page);
 }

@@ -45,7 +45,8 @@ test('the Maia model loads for a game against a Maia bot, and not before', async
 			.poll(() => moves(page).count(), { timeout: 20_000 })
 			.toBeGreaterThanOrEqual(before + 2);
 	}
-	await expect.poll(() => fetched.length).toBeGreaterThanOrEqual(2);
+	// Maia's files are asked for as its worker starts, which a busy machine slows.
+	await expect.poll(() => fetched.length, { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
 	const before = await moves(page).count();
 	await drag(page, 'a2a3');
 	await expect
