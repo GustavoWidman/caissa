@@ -73,9 +73,8 @@
 	})();
 
 	const analysis = new ReviewSession();
-	let open = $state(false);
-	/** Whether the card has opened, so it mounts then and stays while it closes. */
-	let shown = $state(false);
+	/** Open from the start, so the card takes over at once from a question that ended the game. */
+	let open = $state(true);
 	let ratings = $state.raw<{ before: PlayerRating; after: PlayerRating } | null>(null);
 
 	/** The review once its analysis is done: its figures show only when they are final. */
@@ -92,7 +91,6 @@
 		// The engines go to the review. A game against a friend stays open, since the two
 		// sides may still settle its ending.
 		if (!session.vsRemote) session.dispose();
-		shown = open = true;
 		void (async () => {
 			const store = await getStore();
 			if (summarised) void analysis.load(store, record.id);
@@ -128,161 +126,156 @@
 	const Shell = $derived(wide.current ? Dialog : Sheet);
 </script>
 
-{#if shown}
-	<Shell
-		bind:open={
-			() => open,
-			(next) => {
-				open = next;
-				if (!next) onclose?.();
-			}
+<Shell
+	bind:open={
+		() => open,
+		(next) => {
+			open = next;
+			if (!next) onclose?.();
 		}
-		title={headline}
-	>
-		{#snippet header()}
-			<div class="head" class:reacting={reaction}>
-				{#if reaction}<span class="face">
-						<Face spec={reaction.face} mood={reaction.mood} size={64} />
-					</span>{/if}
-				<div class="title">
-					<h2>{headline}</h2>
-					{#if how}<p class="how">{how}</p>{/if}
-				</div>
+	}
+	title={headline}
+>
+	{#snippet header()}
+		<div class="head" class:reacting={reaction}>
+			{#if reaction}<span class="face">
+					<Face spec={reaction.face} mood={reaction.mood} size={64} />
+				</span>{/if}
+			<div class="title">
+				<h2>{headline}</h2>
+				{#if how}<p class="how">{how}</p>{/if}
 			</div>
-		{/snippet}
-		<div class="result">
-			{#if reaction}
-				<div class="said">
-					<Bubble tail="top" tailAt="1.5rem" fill="surface-2">
-						<span class="visually-hidden">{bot?.name} says:</span>
-						{reaction.line}
-					</Bubble>
-				</div>
-			{/if}
+		</div>
+	{/snippet}
+	<div class="result">
+		{#if reaction}
+			<div class="said">
+				<Bubble tail="top" tailAt="1.5rem" fill="surface-2">
+					<span class="visually-hidden">{bot?.name} says:</span>
+					{reaction.line}
+				</Bubble>
+			</div>
+		{/if}
 
-			<!-- The figures keep their room while the analysis runs, and show once, final. -->
-			<div class="figures">
-				<table class="sheet" aria-busy={summarised && analysing}>
-					<thead>
-						<tr>
+		<!-- The figures keep their room while the analysis runs, and show once, final. -->
+		<div class="figures">
+			<table class="sheet" aria-busy={summarised && analysing}>
+				<thead>
+					<tr>
+						{#each SIDES as color, i (color)}
+							{@const p = side(color)}
+							{#if i === 1}<td class="vs" aria-hidden="true">vs</td>{/if}
+							<th scope="col" class="player">
+								<span class="name">{p.name}</span>
+								<span class="rating tabular">
+									{p.rating ?? ''}
+									{#if color === you && change !== null}
+										<span
+											class="change"
+											class:up={change > 0}
+											class:down={change < 0}
+											aria-label="Rating change {signed(change)}"
+										>
+											{signed(change)}
+										</span>
+									{/if}
+								</span>
+							</th>
+						{/each}
+					</tr>
+				</thead>
+				{#if summarised && !failed}
+					<tbody class:pending={!review}>
+						<tr class="accuracy-row">
 							{#each SIDES as color, i (color)}
-								{@const p = side(color)}
-								{#if i === 1}<td class="vs" aria-hidden="true">vs</td>{/if}
-								<th scope="col" class="player">
-									<span class="name">{p.name}</span>
-									<span class="rating tabular">
-										{p.rating ?? ''}
-										{#if color === you && change !== null}
-											<span
-												class="change"
-												class:up={change > 0}
-												class:down={change < 0}
-												aria-label="Rating change {signed(change)}"
-											>
-												{signed(change)}
-											</span>
-										{/if}
+								{#if i === 1}<th scope="row">Accuracy</th>{/if}
+								<td>
+									<span class="accuracy {color} tabular" aria-label="{record[color].name} accuracy">
+										{#if review}<span class="settle">
+												{review.accuracy[color].toFixed(1)}
+											</span>{/if}
 									</span>
-								</th>
+								</td>
 							{/each}
 						</tr>
-					</thead>
-					{#if summarised && !failed}
-						<tbody class:pending={!review}>
-							<tr class="accuracy-row">
+						{#each ROWS as moveClass (moveClass)}
+							{@const zero =
+								review !== null &&
+								review.counts.white[moveClass] + review.counts.black[moveClass] === 0}
+							<tr class="class-row" class:zero>
 								{#each SIDES as color, i (color)}
-									{#if i === 1}<th scope="row">Accuracy</th>{/if}
-									<td>
-										<span
-											class="accuracy {color} tabular"
-											aria-label="{record[color].name} accuracy"
-										>
-											{#if review}<span class="settle">
-													{review.accuracy[color].toFixed(1)}
-												</span>{/if}
-										</span>
-									</td>
-								{/each}
-							</tr>
-							{#each ROWS as moveClass (moveClass)}
-								{@const zero =
-									review !== null &&
-									review.counts.white[moveClass] + review.counts.black[moveClass] === 0}
-								<tr class="class-row" class:zero>
-									{#each SIDES as color, i (color)}
-										{#if i === 1}
-											<th scope="row">
-												<span class="label">
-													<span class="badge" aria-hidden="true">
-														<ClassBadge {moveClass} size={16} />
-													</span>
-													{MOVE_CLASSES[moveClass].label}
+									{#if i === 1}
+										<th scope="row">
+											<span class="label">
+												<span class="badge" aria-hidden="true">
+													<ClassBadge {moveClass} size={16} />
 												</span>
-											</th>
-										{/if}
-										<td class="count tabular" style:color={MOVE_CLASSES[moveClass].color}>
-											{#if review}<span class="settle">
-													{review.counts[color][moveClass]}
-												</span>{:else}&nbsp;{/if}
-										</td>
-									{/each}
-								</tr>
-							{/each}
-						</tbody>
-						<tfoot class:pending={!review}>
-							<tr>
-								{#each SIDES as color, i (color)}
-									{#if i === 1}<th scope="row">Game rating</th>{/if}
-									<td class="performance tabular">
+												{MOVE_CLASSES[moveClass].label}
+											</span>
+										</th>
+									{/if}
+									<td class="count tabular" style:color={MOVE_CLASSES[moveClass].color}>
 										{#if review}<span class="settle">
-												{review.performance[color]}
+												{review.counts[color][moveClass]}
 											</span>{:else}&nbsp;{/if}
 									</td>
 								{/each}
 							</tr>
-						</tfoot>
-					{/if}
-				</table>
-				{#if summarised && !failed && !review}
-					<div class="analysing" out:fade={{ duration: duration('fast'), easing: easeIn }}>
-						<span>Analysing the game</span>
-						<span class="progress" aria-hidden="true">
-							<span style:scale="{progress} 1"></span>
-						</span>
-					</div>
+						{/each}
+					</tbody>
+					<tfoot class:pending={!review}>
+						<tr>
+							{#each SIDES as color, i (color)}
+								{#if i === 1}<th scope="row">Game rating</th>{/if}
+								<td class="performance tabular">
+									{#if review}<span class="settle">
+											{review.performance[color]}
+										</span>{:else}&nbsp;{/if}
+								</td>
+							{/each}
+						</tr>
+					</tfoot>
 				{/if}
-			</div>
-			{#if !summarised && !aborted}
-				<p class="short">Too short for an accuracy or a game rating.</p>
+			</table>
+			{#if summarised && !failed && !review}
+				<div class="analysing" out:fade={{ duration: duration('fast'), easing: easeIn }}>
+					<span>Analysing the game</span>
+					<span class="progress" aria-hidden="true">
+						<span style:scale="{progress} 1"></span>
+					</span>
+				</div>
 			{/if}
-
-			<div class="actions">
-				{#if !aborted}
-					<Button
-						variant="primary"
-						size={wide.current ? 'lg' : 'md'}
-						block
-						href={resolve('/review/[id]', { id: record.id })}
-						icon={wide.current ? 'analysis' : undefined}
-					>
-						Game review
-					</Button>
-				{/if}
-				<Button
-					onclick={onrematch}
-					icon={wide.current ? 'flip' : undefined}
-					block
-					disabled={rematchDisabled}
-				>
-					{rematchLabel}
-				</Button>
-				<Button href={resolve('/play')} icon={wide.current ? 'pawn' : undefined} block>
-					{session.bot ? 'New bot' : 'New game'}
-				</Button>
-			</div>
 		</div>
-	</Shell>
-{/if}
+		{#if !summarised && !aborted}
+			<p class="short">Too short for an accuracy or a game rating.</p>
+		{/if}
+
+		<div class="actions">
+			{#if !aborted}
+				<Button
+					variant="primary"
+					size={wide.current ? 'lg' : 'md'}
+					block
+					href={resolve('/review/[id]', { id: record.id })}
+					icon={wide.current ? 'analysis' : undefined}
+				>
+					Game review
+				</Button>
+			{/if}
+			<Button
+				onclick={onrematch}
+				icon={wide.current ? 'flip' : undefined}
+				block
+				disabled={rematchDisabled}
+			>
+				{rematchLabel}
+			</Button>
+			<Button href={resolve('/play')} icon={wide.current ? 'pawn' : undefined} block>
+				{session.bot ? 'New bot' : 'New game'}
+			</Button>
+		</div>
+	</div>
+</Shell>
 
 <style>
 	/* Centred on the card: the start pads as far as the close button reaches from the end. */

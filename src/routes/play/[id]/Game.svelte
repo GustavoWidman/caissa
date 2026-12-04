@@ -169,8 +169,10 @@
 	let revealed = $state(untrack(() => session.phase.kind === 'over'));
 	$effect(() => {
 		if (!over || revealed) return;
-		const prompt = ['resignation', 'agreement', 'aborted'].includes(over.termination);
-		const timer = setTimeout(() => (revealed = true), prompt ? 0 : REVEAL_MS);
+		// At once for an ending asked for, so its card takes over from the question that ended it.
+		if (['resignation', 'agreement', 'aborted'].includes(over.termination))
+			return void (revealed = true);
+		const timer = setTimeout(() => (revealed = true), REVEAL_MS);
 		return () => clearTimeout(timer);
 	});
 	const ended = $derived(over && revealed ? over : null);
