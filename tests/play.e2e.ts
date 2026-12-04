@@ -80,9 +80,7 @@ test('a game, against a bot or a friend on this device, hides the tab bar on a p
 	await startAgainst(page, 'Pip');
 	await expect(tabs).toBeHidden();
 	await page.goto('/play');
-	await page.getByRole('radio', { name: /^A friend on this device/ }).click();
-	const choose = page.getByRole('button', { name: 'Choose' });
-	if (await choose.isVisible()) await choose.click();
+	await page.getByRole('button', { name: /^A friend on this device/ }).click();
 	await page.getByRole('button', { name: 'Start', exact: true }).click();
 	await expect(page).toHaveURL(/\/play\/[^/]+$/);
 	await expect(page.locator('cg-board')).toBeVisible();
