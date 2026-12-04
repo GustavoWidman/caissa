@@ -54,22 +54,19 @@
 	});
 
 	let themesOpen = $state(false);
-	/** Whether the player turned the board from the solver's side. A new puzzle turns it back. */
-	let flipped = $state(false);
+	/** The puzzle the player turned the board around on, away from the solver's side. */
+	let flippedOn = $state<string | null>(null);
 
 	const record = $derived(trainer.record);
 	const puzzle = $derived(record?.puzzle ?? null);
 	const solver = $derived<Color>(puzzle ? solverOf(puzzle) : 'white');
+	const flipped = $derived(!!puzzle && flippedOn === puzzle.id);
+	const flip = () => (flippedOn = flipped ? null : (puzzle?.id ?? null));
 	const orientation = $derived<Color>(flipped ? (solver === 'white' ? 'black' : 'white') : solver);
 	const fen = $derived(trainer.line.at(-1) ?? START_FEN);
 	const playing = $derived(trainer.phase.kind === 'playing');
 	const done = $derived(!!record?.done);
 	const label = $derived(themeLabel(trainer.theme));
-
-	$effect(() => {
-		void puzzle?.id;
-		flipped = false;
-	});
 
 	const lastUci = $derived.by((): Uci | null => {
 		if (!record) return null;
@@ -202,7 +199,7 @@
 			onclick: () => trainer.showSolution(),
 			disabled: !playing || done
 		},
-		{ icon: 'flip', label: 'Flip', onclick: () => (flipped = !flipped) }
+		{ icon: 'flip', label: 'Flip', onclick: flip }
 	]);
 
 	function train(theme: string | null) {
@@ -218,7 +215,7 @@
 		screen: () => 'puzzle',
 		typing,
 		actions: {
-			flip: { run: () => (flipped = !flipped) },
+			flip: { run: flip },
 			hint: { run: () => trainer.showHint(), when: () => trainer.canMove && trainer.hint < 2 },
 			nextPuzzle: { run: () => void trainer.next(), when: () => done }
 		}
@@ -287,18 +284,21 @@
 {/snippet}
 
 {#snippet board()}
-	<div class="board-wrap">
-		<Board
-			{fen}
-			line={trainer.line.length ? trainer.line : undefined}
-			{orientation}
-			movable={trainer.canMove ? solver : null}
-			{lastMove}
-			lastMoveClass={lastClass}
-			{shapes}
-			autoQueen={false}
-			onmove={(uci) => trainer.move(uci)}
-		/>
+	<div class="board-wrap" class:empty={!puzzle}>
+		<!-- A board of its own for each puzzle, which shows in place rather than moving from the last. -->
+		{#key puzzle?.id}
+			<Board
+				{fen}
+				line={trainer.line.length ? trainer.line : undefined}
+				{orientation}
+				movable={trainer.canMove ? solver : null}
+				{lastMove}
+				lastMoveClass={lastClass}
+				{shapes}
+				autoQueen={false}
+				onmove={(uci) => trainer.move(uci)}
+			/>
+		{/key}
 		<TypedMove {typing} />
 	</div>
 {/snippet}
@@ -454,6 +454,11 @@
 		position: relative;
 		width: 100%;
 		min-width: 0;
+	}
+
+	/* Until the first puzzle comes, the board shows its squares and no pieces. */
+	.empty :global(piece) {
+		visibility: hidden;
 	}
 
 	.theme {
