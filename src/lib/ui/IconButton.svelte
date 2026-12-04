@@ -20,7 +20,14 @@
 </script>
 
 {#if href}
-	<a class="icon-button {size}" class:active {href} aria-label={label} title={label}>
+	<a
+		class="icon-button {size}"
+		class:active
+		class:hit-area={size === 'sm'}
+		{href}
+		aria-label={label}
+		title={label}
+	>
 		<Icon name={icon} size={ICON_SIZE[size]} />
 	</a>
 {:else}
@@ -28,6 +35,7 @@
 		type="button"
 		class="icon-button {size}"
 		class:active
+		class:hit-area={size === 'sm'}
 		aria-label={label}
 		title={label}
 		{...rest}

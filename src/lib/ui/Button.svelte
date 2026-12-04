@@ -31,12 +31,18 @@
 </script>
 
 {#if href}
-	<a class="button {variant} {size}" class:block {href}>
+	<a class="button {variant} {size}" class:block class:hit-area={size === 'sm'} {href}>
 		{#if icon}<Icon name={icon} size={size === 'sm' ? 16 : 20} />{/if}
 		{@render children()}
 	</a>
 {:else}
-	<button class="button {variant} {size}" class:block type="button" {...rest}>
+	<button
+		class="button {variant} {size}"
+		class:block
+		class:hit-area={size === 'sm'}
+		type="button"
+		{...rest}
+	>
 		{#if icon}<Icon name={icon} size={size === 'sm' ? 16 : 20} />{/if}
 		{@render children()}
 	</button>
