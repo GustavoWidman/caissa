@@ -617,6 +617,25 @@ describe('rooms', () => {
 		expect(await store.rooms.get('newer-room')).toEqual(room('newer-room', 2));
 	});
 
+	it('keeps a room after the browser closed the connection under the page', async () => {
+		// WebKit closes every connection when its storage process exits, as iOS makes it do to
+		// Safari in the background; a page that opens another can write again.
+		const factory = new IDBFactory();
+		const connections: IDBDatabase[] = [];
+		const open = factory.open.bind(factory);
+		factory.open = (name, version) => {
+			const request = open(name, version);
+			request.addEventListener('success', () => connections.push(request.result));
+			return request;
+		};
+		globalThis.indexedDB = factory;
+		const { store } = await launch();
+		await store.rooms.put(room('before', 1));
+		for (const connection of connections) connection.close();
+		await store.rooms.put(room('after', 2));
+		expect((await store.rooms.list()).map((r) => r.room)).toEqual(['after', 'before']);
+	});
+
 	it('leaves rooms and their keys out of an export', async () => {
 		const { store } = await device();
 		await store.rooms.put(room('secret-room', 1));
