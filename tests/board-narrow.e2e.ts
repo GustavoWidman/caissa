@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { open, startBotGame } from './app.ts';
 
 /**
  * Between the phone's layout and the sidebar, the board beside its card keeps a sensible size,
@@ -36,12 +37,8 @@ async function measure(page: Page) {
 for (const screen of ['the analysis board', 'a game'] as const)
 	test(`${screen} keeps a sensible board from 760 to 1000 pixels wide`, async ({ page }) => {
 		await page.setViewportSize({ width: 760, height: 900 });
-		if (screen === 'a game') {
-			await page.goto('/play?opponent=pip&step=options');
-			await page.getByRole('radio', { name: 'Friendly' }).click();
-			await page.getByRole('button', { name: 'Play Pip' }).click();
-			await expect(page).toHaveURL(/\/play\/[^/]+$/);
-		} else await page.goto('/analysis');
+		if (screen === 'a game') await startBotGame(page, 'Pip', { preset: 'Friendly' });
+		else await open(page, 'analysis');
 		await expect(page.locator('cg-board')).toBeVisible();
 
 		const least = { 760: 360, 900: 480, 1000: 560 };

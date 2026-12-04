@@ -1,77 +1,29 @@
 import { expect, test, type Page } from '@playwright/test';
-import { Chess } from 'chessops/chess';
-import { parseSan } from 'chessops/san';
-import { makeUci } from 'chessops/util';
+import {
+	botReplies,
+	clickTool,
+	moves,
+	playFromPlan,
+	playQuietly,
+	resign,
+	settled,
+	startBotGame
+} from './app.ts';
 
 const KNIGHT_SHUFFLE = ['g1f3', 'b1c3', 'f3g1', 'c3b1', 'g1f3', 'b1c3'];
 
 test.use({ serviceWorkers: 'block' });
 
-async function startAgainst(page: Page, bot: string, time = 'None') {
-	await page.goto('/play');
-	await page.getByRole('radio', { name: new RegExp(`^${bot}\\b`) }).click();
-	const choose = page.getByRole('button', { name: 'Choose' });
-	if (await choose.isVisible()) await choose.click();
-	await page.getByRole('radio', { name: 'Challenge' }).click();
-	await page.getByRole('radio', { name: 'White', exact: true }).click();
-	await page
-		.getByRole('radiogroup', { name: 'Time' })
-		.getByRole('radio', { name: time, exact: true })
-		.click();
-	await page.getByRole('button', { name: `Play ${bot}` }).click();
-	await expect(page).toHaveURL(/\/play\/[^/]+$/);
-	await expect(page.locator('cg-board')).toBeVisible();
-	await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
-}
-
-const moveCount = (page: Page) => page.locator('.move-list button.move').count();
-
-async function point(page: Page, square: string) {
-	const box = (await page.locator('cg-board').boundingBox())!;
-	const black = await page.locator('.cg-wrap.orientation-black').count();
-	const size = box.width / 8;
-	const file = square.charCodeAt(0) - 97;
-	const rank = Number(square[1]) - 1;
-	const [x, y] = black ? [7 - file, rank] : [file, 7 - rank];
-	return { x: box.x + (x + 0.5) * size, y: box.y + (y + 0.5) * size };
-}
-
-async function drag(page: Page, uci: string) {
-	const a = await point(page, uci.slice(0, 2));
-	const b = await point(page, uci.slice(2, 4));
-	await page.mouse.move(a.x, a.y);
-	await page.mouse.down();
-	for (let i = 1; i <= 8; i++) {
-		await page.mouse.move(a.x + ((b.x - a.x) * i) / 8, a.y + ((b.y - a.y) * i) / 8);
-		await page.waitForTimeout(16);
-	}
-	await page.mouse.up();
-}
-
-async function playOne(page: Page, plan: readonly string[], from: number): Promise<number> {
-	const before = await moveCount(page);
-	for (let i = from; i < plan.length; i++) {
-		await drag(page, plan[i]!);
-		const moved = await expect
-			.poll(() => moveCount(page), { timeout: 1_000 })
-			.toBeGreaterThan(before)
-			.then(() => true)
-			.catch(() => false);
-		if (moved) return i + 1;
-	}
-	throw new Error('no move in the plan was legal');
-}
-
-async function botReplies(page: Page, after: number) {
-	await expect.poll(() => moveCount(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(after + 1);
-}
+/** A rated game against `bot` as White with no clock, or the clock `time` names. */
+const startAgainst = (page: Page, bot: string, time = 'None') =>
+	startBotGame(page, bot, { preset: 'Challenge', colour: 'White', time });
 
 /** Plays `rounds` moves of the shuffle, each answered by the bot. */
 async function shuffle(page: Page, rounds: number) {
 	let next = 0;
 	for (let i = 0; i < rounds; i++) {
-		next = await playOne(page, KNIGHT_SHUFFLE, next);
-		await botReplies(page, await moveCount(page));
+		next = await playFromPlan(page, KNIGHT_SHUFFLE, next);
+		await botReplies(page, await moves(page).count());
 	}
 }
 
@@ -121,7 +73,7 @@ test('a clock’s digits stay readable on every frame as the turn passes', async
 				return [style.color, style.backgroundColor];
 			})
 	);
-	await playOne(page, KNIGHT_SHUFFLE, 0);
+	await playFromPlan(page, KNIGHT_SHUFFLE, 0);
 	await botReplies(page, 1);
 	await page.waitForTimeout(500);
 	const frames = await stop();
@@ -129,14 +81,6 @@ test('a clock’s digits stay readable on every frame as the turn passes', async
 	const worst = Math.min(...frames.flat().map(([text, face]) => contrast(text!, face!)));
 	expect(worst).toBeGreaterThan(3);
 });
-
-/** Resigns from the game screen: from the toolbar on a wider screen, the More sheet on a phone. */
-async function resign(page: Page) {
-	if ((page.viewportSize()?.width ?? 0) < 760)
-		await page.getByRole('button', { name: 'More' }).click();
-	await page.getByRole('button', { name: 'Resign' }).click();
-	await page.getByRole('dialog').getByRole('button', { name: 'Resign' }).click();
-}
 
 test('a rematch fades into a new game with colours swapped, and the bot greets it as a rematch', async ({
 	page
@@ -150,7 +94,7 @@ test('a rematch fades into a new game with colours swapped, and the bot greets i
 	const stop = await film(page, () => document.documentElement.dataset.navigation ?? '');
 	await card.getByRole('button', { name: 'Rematch' }).click();
 	await expect(page).not.toHaveURL(finished);
-	await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+	await settled(page);
 	expect(new Set(await stop())).toContain('fade');
 	await expect(page.locator('.cg-wrap.orientation-black')).toBeVisible();
 	await expect(page.getByText('Back for more?').first()).toBeVisible();
@@ -162,9 +106,7 @@ test('confirming Resign keeps the page dimmed from the question to the result', 
 }) => {
 	await startAgainst(page, 'Pip');
 	await shuffle(page, 1);
-	if ((page.viewportSize()?.width ?? 0) < 760)
-		await page.getByRole('button', { name: 'More' }).click();
-	await page.getByRole('button', { name: 'Resign' }).click();
+	await clickTool(page, 'Resign');
 	const question = page.getByRole('dialog', { name: 'Resign this game?' });
 	await expect(question).toBeVisible();
 	await page.waitForTimeout(400);
@@ -206,49 +148,6 @@ test('a game too short to judge ends on a plain line, and its choices show once'
 	await expect(controls.getByRole('button', { name: 'Rematch' })).toBeVisible();
 	await expect(controls.getByRole('link', { name: 'New bot' })).toBeVisible();
 });
-
-/** Quiet moves for White, tried in turn, so a game goes on for long without a quick loss. */
-const QUIET = ['e2e3', 'g1f3', 'b1c3', 'c3b1', 'a1b1', 'b1a1', 'h1g1', 'g1h1', 'a2a3', 'h2h3'];
-
-/** Every legal move in the game's position, read from its move list, that allows no mate in one. */
-async function legalMoves(page: Page): Promise<string[]> {
-	const pos = Chess.default();
-	for (const san of await page.locator('.move-list button.move').allTextContents())
-		pos.play(parseSan(pos, san.trim())!);
-	const mates = (after: Chess) =>
-		[...after.allDests()].some(([from, dests]) =>
-			[...dests].some((to) => {
-				const reply = after.clone();
-				reply.play({ from, to });
-				return reply.isCheckmate();
-			})
-		);
-	const out: string[] = [];
-	for (const [from, dests] of pos.allDests())
-		for (const to of dests) {
-			// chessops writes castling as the king taking its rook, which a drag does not play.
-			if (pos.board.king.has(from) && pos.board.rook.has(to)) continue;
-			const after = pos.clone();
-			after.play({ from, to });
-			if (!mates(after)) out.push(makeUci({ from, to }));
-		}
-	return out;
-}
-
-/** Plays `moves` moves, each answered by the bot: the first quiet one that is legal, or any. */
-async function playQuietly(page: Page, moves: number) {
-	const queue = [...QUIET];
-	for (let i = 0; i < moves; i++) {
-		const legal = await legalMoves(page);
-		const quiet = queue.findIndex((uci) => legal.includes(uci));
-		const uci = quiet >= 0 ? queue.splice(quiet, 1)[0]! : legal[0]!;
-		if (quiet >= 0) queue.push(uci);
-		const before = await moveCount(page);
-		await drag(page, uci);
-		await expect.poll(() => moveCount(page)).toBe(before + 1);
-		await botReplies(page, before + 1);
-	}
-}
 
 test.describe('the result card on a phone', () => {
 	test.skip(({ isMobile }) => !isMobile, 'a phone shows the card as a sheet');
@@ -345,7 +244,7 @@ test('the game screen holds its title, keeps the bot’s line off the board’s 
 	}
 
 	// Looking back, the way back to the game stands clear of the board, not over its pieces.
-	await page.locator('.move-list button.move').filter({ visible: true }).first().click();
+	await moves(page).filter({ visible: true }).first().click();
 	const back = page.getByRole('button', { name: 'Back to game' });
 	await expect(back).toBeVisible();
 	const board = (await page.locator('cg-board').boundingBox())!;

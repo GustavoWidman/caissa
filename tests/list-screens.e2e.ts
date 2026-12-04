@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { open } from './app.ts';
 
 test.use({ serviceWorkers: 'block' });
 
 test('the offline link on the puzzles hub opens the Data screen, where Download is', async ({
 	page
 }) => {
-	await page.goto('/puzzles');
+	await open(page, 'puzzles');
 	await page.getByRole('link', { name: 'Save every puzzle for offline play' }).click();
 	await expect(page).toHaveURL(/\/more\/data$/);
 	await expect(page.getByRole('button', { name: /^Download/ })).toBeVisible();
@@ -14,7 +15,7 @@ test('the offline link on the puzzles hub opens the Data screen, where Download 
 test.describe('on a wider screen', () => {
 	test.skip(({ isMobile }) => isMobile, 'the column is for screens beside a sidebar');
 
-	const LISTS = ['/', '/games', '/puzzles', '/more', '/more/data', '/account', '/account/link'];
+	const LISTS = ['home', 'games', 'puzzles', 'more', 'data', 'account', 'link'] as const;
 
 	for (const [width, height] of [
 		[1440, 900],
@@ -27,7 +28,7 @@ test.describe('on a wider screen', () => {
 			await page.setViewportSize({ width, height });
 			const columns = new Set<string>();
 			for (const screen of LISTS) {
-				await page.goto(screen);
+				await open(page, screen);
 				const heading = page.getByRole('heading', { level: 1 }).filter({ visible: true });
 				await expect(heading).toBeVisible();
 				const main = (await page.getByRole('main').boundingBox())!;
@@ -43,10 +44,10 @@ test.describe('on a wider screen', () => {
 
 test('the headings over tiles line up with the tiles', async ({ page }) => {
 	for (const [screen, title, group] of [
-		['/play', 'Bots', 'Opponent'],
-		['/puzzles', 'Theme', 'Theme']
+		['play', 'Bots', 'Opponent'],
+		['puzzles', 'Theme', 'Theme']
 	] as const) {
-		await page.goto(screen);
+		await open(page, screen);
 		const heading = page.getByRole('heading', { name: title, exact: true });
 		const tile = page.getByRole('radiogroup', { name: group }).getByRole('radio').first();
 		await expect(tile).toBeVisible();
@@ -59,7 +60,7 @@ test('every bot tile shows its whole description at desktop widths', async ({ pa
 	test.skip(isMobile, 'a phone shows the names only');
 	for (const width of [1440, 1280, 1024]) {
 		await page.setViewportSize({ width, height: 800 });
-		await page.goto('/play');
+		await open(page, 'play');
 		const blurbs = page.getByRole('radiogroup', { name: 'Opponent' }).locator('.blurb');
 		await expect(blurbs.first()).toBeVisible();
 		const cut = await blurbs.evaluateAll((all) =>
@@ -70,9 +71,9 @@ test('every bot tile shows its whole description at desktop widths', async ({ pa
 });
 
 test('the two link screens name each other by the titles they carry', async ({ page }) => {
-	await page.goto('/account/link');
+	await open(page, 'link');
 	await expect(page.getByText('open More › Account › Link another device.')).toBeVisible();
-	await page.goto('/account/code');
+	await open(page, 'code');
 	await expect(page).toHaveTitle(/^Link another device/);
 	await page.getByRole('main').getByRole('link', { name: 'Account', exact: true }).click();
 	await expect(page).toHaveURL(/\/account$/);

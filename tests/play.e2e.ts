@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import { Chess } from 'chessops/chess';
-import { parseSan } from 'chessops/san';
-import { makeUci } from 'chessops/util';
 import {
+	botReplies,
 	clickTool,
+	playFromPlan,
+	playQuietly,
+	resign,
 	drag,
 	installed,
 	moves,
@@ -19,26 +20,6 @@ const KNIGHT_SHUFFLE = ['g1f3', 'b1c3', 'f3g1', 'c3b1', 'g1f3', 'b1c3'];
 /** A rated game against `bot` with no clock, or the clock `time` names. */
 const startAgainst = (page: Page, bot: string, time = 'None') =>
 	startBotGame(page, bot, { preset: 'Challenge', time });
-
-async function playOne(page: Page, plan: readonly string[], from: number): Promise<number> {
-	const before = await moves(page).count();
-	for (let i = from; i < plan.length; i++) {
-		await drag(page, plan[i]!);
-		const moved = await expect
-			.poll(() => moves(page).count(), { timeout: 1_000 })
-			.toBeGreaterThan(before)
-			.then(() => true)
-			.catch(() => false);
-		if (moved) return i + 1;
-	}
-	throw new Error('no move in the plan was legal');
-}
-
-async function botReplies(page: Page, after: number) {
-	await expect
-		.poll(() => moves(page).count(), { timeout: 15_000 })
-		.toBeGreaterThanOrEqual(after + 1);
-}
 
 test('a game, against a bot or a friend on this device, hides the tab bar on a phone', async ({
 	page,
@@ -57,18 +38,17 @@ test('a game against Pip: moves, reload, resign, then it is in the list', async 
 	await startAgainst(page, 'Pip');
 	let next = 0;
 	for (let i = 0; i < 2; i++) {
-		next = await playOne(page, KNIGHT_SHUFFLE, next);
+		next = await playFromPlan(page, KNIGHT_SHUFFLE, next);
 		await botReplies(page, await moves(page).count());
 	}
 	expect(await moves(page).count()).toBe(4);
 
 	await page.reload();
 	await expect(moves(page)).toHaveCount(4);
-	next = await playOne(page, KNIGHT_SHUFFLE, next);
+	next = await playFromPlan(page, KNIGHT_SHUFFLE, next);
 	await botReplies(page, 5);
 
-	await clickTool(page, 'Resign');
-	await page.getByRole('dialog').getByRole('button', { name: 'Resign' }).click();
+	await resign(page);
 	await expect(page.getByRole('heading', { name: 'Pip won' })).toBeVisible();
 
 	await open(page, 'games');
@@ -80,12 +60,11 @@ test('a rematch from the result card opens a new game against the same bot', asy
 	await startAgainst(page, 'Pip');
 	let next = 0;
 	for (let i = 0; i < 2; i++) {
-		next = await playOne(page, KNIGHT_SHUFFLE, next);
+		next = await playFromPlan(page, KNIGHT_SHUFFLE, next);
 		await botReplies(page, await moves(page).count());
 	}
 	const finished = page.url();
-	await clickTool(page, 'Resign');
-	await page.getByRole('dialog').getByRole('button', { name: 'Resign' }).click();
+	await resign(page);
 	const card = page.getByRole('dialog', { name: 'Pip won' });
 	await card.getByRole('button', { name: /Rematch/ }).click();
 	await expect(page).not.toHaveURL(finished);
@@ -104,12 +83,11 @@ test('a rematch of a timed game opens a new game on the same clock', async ({ pa
 	await startAgainst(page, 'Pip', '5 min');
 	let next = 0;
 	for (let i = 0; i < 2; i++) {
-		next = await playOne(page, KNIGHT_SHUFFLE, next);
+		next = await playFromPlan(page, KNIGHT_SHUFFLE, next);
 		await botReplies(page, await moves(page).count());
 	}
 	const finished = page.url();
-	await clickTool(page, 'Resign');
-	await page.getByRole('dialog').getByRole('button', { name: 'Resign' }).click();
+	await resign(page);
 	const card = page.getByRole('dialog', { name: 'Pip won' });
 	await card.getByRole('button', { name: /Rematch/ }).click();
 	await expect(page).not.toHaveURL(finished);
@@ -147,48 +125,6 @@ async function filmFigures(page: Page, selector: string) {
 		};
 		requestAnimationFrame(shoot);
 	}, selector);
-}
-
-/** Quiet moves for White, tried in turn, so a game goes on for long without a quick loss. */
-const QUIET = ['e2e3', 'g1f3', 'b1c3', 'c3b1', 'a1b1', 'b1a1', 'h1g1', 'g1h1', 'a2a3', 'h2h3'];
-
-/** Every legal move in the game's position, read from its move list, that allows no mate in one. */
-async function legalMoves(page: Page): Promise<string[]> {
-	const pos = Chess.default();
-	for (const san of await moves(page).allTextContents()) pos.play(parseSan(pos, san.trim())!);
-	const mates = (after: Chess) =>
-		[...after.allDests()].some(([from, dests]) =>
-			[...dests].some((to) => {
-				const reply = after.clone();
-				reply.play({ from, to });
-				return reply.isCheckmate();
-			})
-		);
-	const out: string[] = [];
-	for (const [from, dests] of pos.allDests())
-		for (const to of dests) {
-			// chessops writes castling as the king taking its rook, which a drag does not play.
-			if (pos.board.king.has(from) && pos.board.rook.has(to)) continue;
-			const after = pos.clone();
-			after.play({ from, to });
-			if (!mates(after)) out.push(makeUci({ from, to }));
-		}
-	return out;
-}
-
-/** Plays `count` moves, each answered by the bot: the first quiet one that is legal, or any. */
-async function playQuietly(page: Page, count: number) {
-	const queue = [...QUIET];
-	for (let i = 0; i < count; i++) {
-		const legal = await legalMoves(page);
-		const quiet = queue.findIndex((uci) => legal.includes(uci));
-		const uci = quiet >= 0 ? queue.splice(quiet, 1)[0]! : legal[0]!;
-		if (quiet >= 0) queue.push(uci);
-		const before = await moves(page).count();
-		await drag(page, uci);
-		await expect.poll(() => moves(page).count()).toBe(before + 1);
-		await botReplies(page, before + 1);
-	}
 }
 
 test('the result card sums up the game and hands its analysis to the review', async ({ page }) => {

@@ -13,6 +13,7 @@ import {
 	play,
 	puzzleStage,
 	seatFriends,
+	settled,
 	startBotGame,
 	startLocalGame,
 	wrongMove
@@ -172,7 +173,7 @@ function measure(page: Page, root: Root): Promise<Measurement> {
 
 /** The screen measured once it holds still: three readings in a row alike. */
 async function still(page: Page, root: Root): Promise<Measurement> {
-	await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+	await settled(page);
 	let last = await measure(page, root);
 	for (let alike = 0, i = 0; alike < 2 && i < 50; i++) {
 		await page.waitForTimeout(100);

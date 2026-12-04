@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { importGame, open, settled, type Screen } from './app.ts';
 
 /** The smallest square a finger can be sure to hit, in CSS pixels. */
 const TARGET = 44;
@@ -58,33 +59,32 @@ test.describe('on a phone', () => {
 	test.skip(({ isMobile }) => !isMobile, 'touch targets are for touch screens');
 	test.use({ serviceWorkers: 'block' });
 
-	const SCREENS = [
-		'/',
-		'/play',
-		'/play?step=options',
-		'/games',
-		'/puzzles',
-		'/more',
-		'/more/profile',
-		'/more/appearance',
-		'/more/gameplay',
-		'/more/assists',
-		'/more/data',
-		'/more/about',
-		'/account',
-		'/account/link',
-		'/account/code'
+	const LISTS: [Screen, Record<string, string>?][] = [
+		['home'],
+		['play'],
+		['play', { step: 'options' }],
+		['games'],
+		['puzzles'],
+		['more'],
+		['profile'],
+		['appearance'],
+		['gameplay'],
+		['assists'],
+		['data'],
+		['about'],
+		['account'],
+		['link'],
+		['code']
 	];
 
 	test('every control of the list screens is at least 44 px to a finger', async ({ page }) => {
 		test.setTimeout(120_000);
-		await page.goto('/more/data');
-		await page.locator('input[type=file]').setInputFiles('tests/fixtures/review-game.json');
-		await expect(page.getByText('Imported 1 game.')).toBeVisible();
+		await importGame(page);
 		const small: string[] = [];
-		for (const screen of SCREENS) {
-			await page.goto(screen);
-			await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+		for (const [name, query] of LISTS) {
+			await open(page, name, query);
+			const screen = query ? `${name}?${new URLSearchParams(query)}` : name;
+			await settled(page);
 			await page.waitForTimeout(300);
 			small.push(...(await smallTargets(page)).map((target) => `${screen}: ${target}`));
 		}
@@ -92,13 +92,13 @@ test.describe('on a phone', () => {
 	});
 
 	test('an empty Games list keeps its controls 44 px to a finger', async ({ page }) => {
-		await page.goto('/games');
+		await open(page, 'games');
 		await expect(page.getByRole('main').getByRole('link', { name: /Play a bot/ })).toBeVisible();
 		expect(await smallTargets(page)).toEqual([]);
 	});
 
 	test('the friend lobby and its terms keep their controls 44 px to a finger', async ({ page }) => {
-		await page.goto('/friend');
+		await open(page, 'friend');
 		await expect(page.getByRole('button', { name: 'Change terms' })).toBeVisible();
 		expect(await smallTargets(page)).toEqual([]);
 		await page.getByRole('button', { name: 'Change terms' }).click();

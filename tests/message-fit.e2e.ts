@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { clickMove, importGame, moves, openReview, startBotGame, storeAnalysis } from './app.ts';
 
 /**
  * On a phone, the coach's note shows whole in the message area under the board: its bubble and
@@ -49,24 +49,9 @@ for (const phone of PHONES)
 
 		test('every note of a review shows whole under the board', async ({ page }) => {
 			test.setTimeout(120_000);
-			await page.goto('/more/data');
-			await page.locator('input[type=file]').setInputFiles('tests/fixtures/review-game.json');
-			await expect(page.getByText('Imported 1 game.')).toBeVisible();
-			const analysis = JSON.parse(readFileSync('tests/fixtures/review-game-analysis.json', 'utf8'));
-			await page.evaluate(
-				(analysis) =>
-					new Promise<void>((resolve, reject) => {
-						const open = indexedDB.open('caissa');
-						open.onsuccess = () => {
-							const tx = open.result.transaction('analyses', 'readwrite');
-							tx.objectStore('analyses').put(analysis);
-							tx.oncomplete = () => resolve();
-							tx.onerror = () => reject(tx.error);
-						};
-					}),
-				analysis
-			);
-			await page.goto('/review/e2e-review-game');
+			await importGame(page);
+			await storeAnalysis(page);
+			await openReview(page);
 			await page.getByRole('button', { name: 'Start review' }).click();
 			const next = page.getByRole('button', { name: 'Next move' });
 			const coach = page.locator('.coach');
@@ -84,20 +69,10 @@ for (const phone of PHONES)
 		});
 
 		test('the coach’s notes in a game show whole under the board', async ({ page }) => {
-			await page.goto('/play?opponent=pip&step=options');
-			await page.getByRole('radio', { name: 'Friendly' }).click();
-			await page.getByRole('button', { name: 'Play Pip' }).click();
-			await expect(page).toHaveURL(/\/play\/[^/]+$/);
-			await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+			await startBotGame(page, 'Pip', { colour: 'White', preset: 'Friendly' });
 			// A move ends the bot's greeting; after its reply, Caissa speaks when asked for a hint.
-			const board = (await page.locator('cg-board').boundingBox())!;
-			const cell = board.width / 8;
-			for (const [file, rank] of [
-				[4, 2],
-				[4, 4]
-			] as const)
-				await page.mouse.click(board.x + (file + 0.5) * cell, board.y + (8.5 - rank) * cell);
-			await expect(page.locator('.move-list button.move')).toHaveCount(2, { timeout: 15_000 });
+			await clickMove(page, 'e2e4');
+			await expect(moves(page)).toHaveCount(2, { timeout: 15_000 });
 			await page.getByRole('button', { name: 'Hint' }).click();
 			const coach = page.locator('.coach');
 			await expect(coach).toBeVisible();
@@ -125,10 +100,7 @@ for (const phone of PHONES)
 		test('the bot’s line gives way to the coach’s note, so one note shows at a time', async ({
 			page
 		}) => {
-			await page.goto('/play?opponent=pip&step=options');
-			await page.getByRole('radio', { name: 'Friendly' }).click();
-			await page.getByRole('button', { name: 'Play Pip' }).click();
-			await expect(page).toHaveURL(/\/play\/[^/]+$/);
+			await startBotGame(page, 'Pip', { preset: 'Friendly' });
 			// The bot greets as the game opens; a hint asked for then takes the area.
 			const line = page.locator('[data-region="message"] .speech .bubble');
 			await expect(line).toBeVisible();

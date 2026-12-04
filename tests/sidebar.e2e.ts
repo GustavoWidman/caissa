@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { importGame, open } from './app.ts';
+import { importGame, open, settled } from './app.ts';
 
 test.describe('the desktop sidebar', () => {
 	test.skip(({ isMobile }) => isMobile, 'phones keep the tab bar');
@@ -18,14 +18,14 @@ test.describe('the desktop sidebar', () => {
 		expect((await main(page).boundingBox())!.width).toBeCloseTo(248, 0);
 
 		await page.getByRole('button', { name: 'Narrow the sidebar' }).click();
-		await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+		await settled(page);
 		expect((await main(page).boundingBox())!.width).toBeCloseTo(76, 0);
 		await page.reload();
 		await expect(main(page).getByRole('link', { name: 'Play', exact: true })).toBeVisible();
 		expect((await main(page).boundingBox())!.width).toBeCloseTo(76, 0);
 
 		await page.getByRole('button', { name: 'Widen the sidebar' }).click();
-		await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+		await settled(page);
 		expect((await main(page).boundingBox())!.width).toBeCloseTo(248, 0);
 	});
 
@@ -141,17 +141,17 @@ test.describe('the sidebar narrowing to the rail', () => {
 				return transition;
 			}) as typeof document.startViewTransition;
 		});
-		await page.goto('/analysis');
+		await open(page, 'analysis');
 		const board = page.locator('cg-board');
 		await expect(board).toBeVisible();
 		const motions = () => page.evaluate(() => (window as unknown as { motions: string[] }).motions);
 		const before = await motions();
 
 		await page.getByRole('button', { name: 'Narrow the sidebar' }).click();
-		await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+		await settled(page);
 		const narrowed = (await board.boundingBox())!;
 		await page.getByRole('button', { name: 'Widen the sidebar' }).click();
-		await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+		await settled(page);
 
 		expect((await motions()).slice(before.length)).toEqual(['sidebar', 'sidebar']);
 		expect(narrowed.y).toBeCloseTo((await board.boundingBox())!.y, 0);

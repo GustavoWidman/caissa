@@ -1,39 +1,20 @@
-import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { importGame, open, openReview, REVIEW_GAME_ID, settled, storeAnalysis } from './app.ts';
 
 /**
  * The review's two steps, its summary and its moves, and the way between them. The game's
  * analysis is stored with it, as a finished analysis leaves it, so nothing waits for the engine.
  */
 
-const ANALYSIS = JSON.parse(readFileSync('tests/fixtures/review-game-analysis.json', 'utf8'));
-const REVIEW = '/review/e2e-review-game';
-
-/** Imports the game and, unless told otherwise, stores its finished analysis. */
-async function importGame(page: Page, { analysed = true } = {}) {
-	await page.goto('/more/data');
-	await page.locator('input[type=file]').setInputFiles('tests/fixtures/review-game.json');
-	await expect(page.getByText('Imported 1 game.')).toBeVisible();
-	if (!analysed) return;
-	await page.evaluate(
-		(analysis) =>
-			new Promise<void>((resolve, reject) => {
-				const open = indexedDB.open('caissa');
-				open.onerror = () => reject(open.error);
-				open.onsuccess = () => {
-					const tx = open.result.transaction('analyses', 'readwrite');
-					tx.objectStore('analyses').put(analysis);
-					tx.oncomplete = () => resolve();
-					tx.onerror = () => reject(tx.error);
-				};
-			}),
-		ANALYSIS
-	);
+/** Imports the game with its finished analysis. */
+async function importAnalysed(page: Page) {
+	await importGame(page);
+	await storeAnalysis(page);
 }
 
 /** Opens the review on its summary, once the analysis is in. */
 async function openSummary(page: Page) {
-	await page.goto(REVIEW);
+	await openReview(page);
 	await expect(page.getByText(/key moments?$/)).toBeVisible();
 }
 
@@ -96,7 +77,7 @@ test('the board of the moves step has its pieces drawn in its first frame', asyn
 		await new Promise((done) => setTimeout(done, 1500));
 		await route.continue();
 	});
-	await importGame(page);
+	await importAnalysed(page);
 	await openSummary(page);
 	await page.waitForTimeout(2000);
 	await page.getByRole('button', { name: 'Start review' }).click();
@@ -119,9 +100,9 @@ test('the board of the moves step has its pieces drawn in its first frame', asyn
 test('a reload of the moves step shows its position from the first frame, with no replay', async ({
 	page
 }) => {
-	await importGame(page);
+	await importAnalysed(page);
 	await recordFrames(page);
-	await page.goto(`${REVIEW}?step=moves`);
+	await openReview(page, REVIEW_GAME_ID, 'moves');
 	await expect(page.locator('.coach')).toBeVisible();
 	await page.waitForTimeout(1200);
 	const frames = await framesOf(page);
@@ -137,7 +118,7 @@ test('a reload of the moves step shows its position from the first frame, with n
 test('the summary shows the start, and the review steps from it to the first move', async ({
 	page
 }) => {
-	await importGame(page);
+	await importAnalysed(page);
 	await recordFrames(page);
 	await openSummary(page);
 	if (page.viewportSize()!.width >= 760) {
@@ -162,7 +143,7 @@ test('a jump across the game goes straight there, while a step plays its move', 
 	page,
 	isMobile
 }) => {
-	await importGame(page);
+	await importAnalysed(page);
 	await recordFrames(page);
 	await openSummary(page);
 	await page.getByRole('button', { name: 'Start review' }).click();
@@ -191,8 +172,8 @@ test('a jump across the game goes straight there, while a step plays its move', 
 
 test('Start review waits for the analysis, with how far it is over it', async ({ page }) => {
 	test.setTimeout(240_000);
-	await importGame(page, { analysed: false });
-	await page.goto(REVIEW);
+	await importGame(page);
+	await openReview(page);
 	// Part of the game is analysed: enough for figures, not yet for the review.
 	await expect(page.getByRole('status')).toHaveText(/^Analysing [1-9]\d?%$/, { timeout: 60_000 });
 	const start = page.getByRole('button', { name: 'Start review' });
@@ -215,7 +196,7 @@ test.describe('the summary shows in full, with nothing to scroll', () => {
 		test(`at ${viewport.width}×${viewport.height}`, async ({ page, isMobile }) => {
 			test.skip(isMobile !== viewport.width < 760, 'another form');
 			await page.setViewportSize(viewport);
-			await importGame(page);
+			await importAnalysed(page);
 			await openSummary(page);
 			await page.waitForTimeout(500);
 			expect(await fits(page, '.summary-pane')).toBe(true);
@@ -239,7 +220,7 @@ test.describe('on a small phone', () => {
 		isMobile
 	}) => {
 		test.skip(!isMobile, 'a phone');
-		await importGame(page);
+		await importAnalysed(page);
 		await openSummary(page);
 		await page.getByRole('button', { name: 'Start review' }).click();
 		const coach = page.locator('.coach');
@@ -266,8 +247,8 @@ test.describe('on a wider screen', () => {
 	test('Back leads from the moves to the summary, and from the summary to the games', async ({
 		page
 	}) => {
-		await importGame(page);
-		await page.goto('/games');
+		await importAnalysed(page);
+		await open(page, 'games');
 		await page.getByRole('link', { name: 'Review', exact: true }).click();
 		await expect(page.getByText(/key moments?$/)).toBeVisible();
 		await page.getByRole('button', { name: 'Start review' }).click();
@@ -281,14 +262,14 @@ test.describe('on a wider screen', () => {
 	});
 
 	test('a review opened from a link goes Back to the games', async ({ page }) => {
-		await importGame(page);
-		await page.goto(`${REVIEW}?step=moves`);
+		await importAnalysed(page);
+		await openReview(page, REVIEW_GAME_ID, 'moves');
 		await page.locator('[data-region="side"]').getByRole('button', { name: 'Back' }).click();
 		await expect(page).toHaveURL(/\/review\/e2e-review-game$/);
 	});
 
 	test('the head of the card keeps every button in reach at every width', async ({ page }) => {
-		await importGame(page);
+		await importAnalysed(page);
 		for (const width of [760, 900, 1024, 1199, 1280, 1440]) {
 			await page.setViewportSize({ width, height: 900 });
 			await openSummary(page);
@@ -303,7 +284,7 @@ test.describe('on a wider screen', () => {
 	});
 
 	test('the board keeps its size where the sidebar takes over from the rail', async ({ page }) => {
-		await importGame(page);
+		await importAnalysed(page);
 		const sizes: number[] = [];
 		for (const width of [1100, 1199, 1200, 1210]) {
 			await page.setViewportSize({ width, height: 900 });
@@ -315,11 +296,11 @@ test.describe('on a wider screen', () => {
 	});
 
 	test('the board fades out with the review on the way back to the games', async ({ page }) => {
-		await importGame(page);
-		await page.goto('/games');
+		await importAnalysed(page);
+		await open(page, 'games');
 		await page.getByRole('link', { name: 'Review', exact: true }).click();
 		await expect(page.getByText(/key moments?$/)).toBeVisible();
-		await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+		await settled(page);
 		// Halfway through the way back, the board leaving is mostly gone.
 		const opacity = await page.evaluate(
 			() =>
@@ -356,8 +337,8 @@ test.describe('the evaluation graph', () => {
 	test.skip(({ isMobile }) => isMobile, 'a pointer');
 
 	test('fades its curve in where it first draws', async ({ page }) => {
-		await importGame(page);
-		await page.goto(REVIEW);
+		await importAnalysed(page);
+		await openReview(page);
 		const curve = page.getByRole('slider', { name: 'Evaluation graph' }).locator('path');
 		await expect(curve).toBeAttached();
 		// An animation from nothing plays as the curve first draws.
@@ -366,7 +347,7 @@ test.describe('the evaluation graph', () => {
 	});
 
 	test('marks where the pointer is on the curve', async ({ page }) => {
-		await importGame(page);
+		await importAnalysed(page);
 		await openSummary(page);
 		const graph = page.getByRole('slider', { name: 'Evaluation graph' });
 		const box = (await graph.boundingBox())!;

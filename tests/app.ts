@@ -8,6 +8,7 @@ import {
 } from '@playwright/test';
 import { Chess } from 'chessops/chess';
 import { makeFen, parseFen } from 'chessops/fen';
+import { parseSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
 
 /**
@@ -29,9 +30,14 @@ export const SCREENS = {
 	profile: '/more/profile',
 	appearance: '/more/appearance',
 	gameplay: '/more/gameplay',
+	assists: '/more/assists',
 	data: '/more/data',
 	about: '/more/about',
-	account: '/account'
+	account: '/account',
+	/** Link this device: a link or key from another device. */
+	link: '/account/link',
+	/** Link another device: this device's key and code. */
+	code: '/account/code'
 } as const;
 
 export type Screen = keyof typeof SCREENS;
@@ -104,8 +110,28 @@ export async function importGame(page: Page, file = REVIEW_GAME) {
 	await expect(page.getByText('Imported 1 game.')).toBeVisible();
 }
 
-/** Opens the review of a saved game. */
-export const openReview = (page: Page, id = REVIEW_GAME_ID) => page.goto(`/review/${id}`);
+/** Puts the review game's finished analysis in the store, so its review waits for no engine. */
+export async function storeAnalysis(page: Page) {
+	const analysis = JSON.parse(readFileSync('tests/fixtures/review-game-analysis.json', 'utf8'));
+	await page.evaluate(
+		(analysis) =>
+			new Promise<void>((resolve, reject) => {
+				const open = indexedDB.open('caissa');
+				open.onerror = () => reject(open.error);
+				open.onsuccess = () => {
+					const tx = open.result.transaction('analyses', 'readwrite');
+					tx.objectStore('analyses').put(analysis);
+					tx.oncomplete = () => resolve();
+					tx.onerror = () => reject(tx.error);
+				};
+			}),
+		analysis
+	);
+}
+
+/** Opens the review of a saved game, on its summary or, with `moves`, move by move. */
+export const openReview = (page: Page, id = REVIEW_GAME_ID, step?: 'moves') =>
+	page.goto(`/review/${id}${step ? `?step=${step}` : ''}`);
 
 /** The options a new game is set up with; each left out keeps what the setup shows. */
 export interface GameOptions {
@@ -287,6 +313,76 @@ export async function play(page: Page, uci: string) {
 	const before = await moves(page).count();
 	await drag(page, uci);
 	await expect(moves(page)).toHaveCount(before + 1);
+}
+
+/** Resigns from the game screen and confirms it. */
+export async function resign(page: Page) {
+	await clickTool(page, 'Resign');
+	await page.getByRole('dialog').getByRole('button', { name: 'Resign' }).click();
+}
+
+/** Waits for the bot to answer: the move list grows past `after` moves. */
+export async function botReplies(page: Page, after: number) {
+	await expect
+		.poll(() => moves(page).count(), { timeout: 15_000 })
+		.toBeGreaterThanOrEqual(after + 1);
+}
+
+/** Plays the first move of `plan` from `from` on that the board takes; resolves to the index after it. */
+export async function playFromPlan(page: Page, plan: readonly string[], from: number) {
+	const before = await moves(page).count();
+	for (let i = from; i < plan.length; i++) {
+		await drag(page, plan[i]!);
+		const moved = await expect
+			.poll(() => moves(page).count(), { timeout: 1_000 })
+			.toBeGreaterThan(before)
+			.then(() => true)
+			.catch(() => false);
+		if (moved) return i + 1;
+	}
+	throw new Error('no move in the plan was legal');
+}
+
+/** Quiet moves for White, tried in turn, so a game goes on for long without a quick loss. */
+const QUIET = ['e2e3', 'g1f3', 'b1c3', 'c3b1', 'a1b1', 'b1a1', 'h1g1', 'g1h1', 'a2a3', 'h2h3'];
+
+/** Every legal move in the game's position, read from its move list, that allows no mate in one. */
+async function safeMoves(page: Page): Promise<string[]> {
+	const pos = Chess.default();
+	for (const san of await moves(page).allTextContents()) pos.play(parseSan(pos, san.trim())!);
+	const mates = (after: Chess) =>
+		[...after.allDests()].some(([from, dests]) =>
+			[...dests].some((to) => {
+				const reply = after.clone();
+				reply.play({ from, to });
+				return reply.isCheckmate();
+			})
+		);
+	const out: string[] = [];
+	for (const [from, dests] of pos.allDests())
+		for (const to of dests) {
+			// chessops writes castling as the king taking its rook, which a drag does not play.
+			if (pos.board.king.has(from) && pos.board.rook.has(to)) continue;
+			const after = pos.clone();
+			after.play({ from, to });
+			if (!mates(after)) out.push(makeUci({ from, to }));
+		}
+	return out;
+}
+
+/** Plays `count` moves as White, each answered by the bot: the first quiet one that is legal, or any. */
+export async function playQuietly(page: Page, count: number) {
+	const queue = [...QUIET];
+	for (let i = 0; i < count; i++) {
+		const legal = await safeMoves(page);
+		const quiet = queue.findIndex((uci) => legal.includes(uci));
+		const uci = quiet >= 0 ? queue.splice(quiet, 1)[0]! : legal[0]!;
+		if (quiet >= 0) queue.push(uci);
+		const before = await moves(page).count();
+		await drag(page, uci);
+		await expect.poll(() => moves(page).count()).toBe(before + 1);
+		await botReplies(page, before + 1);
+	}
 }
 
 /** Opens the Load sheet of the analysis board, which a phone keeps behind More, and loads. */
