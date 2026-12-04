@@ -1,7 +1,7 @@
 import { SyncError, type SignupMode } from '#lib/sync/client.ts';
 import type { AccountState, Problem } from '#lib/sync/session.svelte.ts';
 
-/** What Settings › Account shows. */
+/** What More › Account shows. */
 export type AccountView =
 	| { readonly kind: 'hidden' }
 	| { readonly kind: 'signed-out'; readonly invite: boolean }

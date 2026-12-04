@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { syncLink } from '#lib/sync/keys.ts';
 	import { session } from '#lib/sync/session.svelte.ts';
+	import { resolve } from '$app/paths';
 	import Button from '#lib/ui/Button.svelte';
+	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import List from '#lib/ui/List.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
 	import { qrCode } from '../qr.ts';
@@ -33,7 +35,7 @@
 	}
 </script>
 
-<Screen title="Link a device">
+<Screen title="Link another device">
 	{#if key && link && code}
 		<p class="lead">
 			On the other device, open caissa, go to More › Account › Link this device, and scan this code.
@@ -76,7 +78,11 @@
 		</List>
 		<p class="note">Anyone with this code, link or key can open and change your games.</p>
 	{:else if session.account.kind === 'signed-out'}
-		<p class="lead">This device does not sync.</p>
+		<EmptyState icon="sync" text="Turn on sync in Account first, then link another device here.">
+			{#snippet action()}
+				<Button href={resolve('/account')}>Account</Button>
+			{/snippet}
+		</EmptyState>
 	{/if}
 </Screen>
 

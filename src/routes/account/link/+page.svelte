@@ -159,7 +159,7 @@
 			</div>
 		</div>
 	{:else}
-		<p class="lead">On a device that already syncs, open Settings › Account › Link a device.</p>
+		<p class="lead">On a device that already syncs, open More › Account › Link another device.</p>
 		<div class="ways">
 			<Button
 				variant="primary"
