@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
+	import { duration, easeIn } from '#lib/ui/motion.ts';
 	import { resolve } from '$app/paths';
 	import Board from '#lib/board/Board.svelte';
 	import type { ConflictSide, GameId } from '#lib/store/index.ts';
@@ -49,7 +49,7 @@
 			<section
 				class="conflict"
 				aria-labelledby="conflict-{conflict.id}"
-				out:slide={{ duration: prefersReducedMotion.current ? 0 : 200 }}
+				out:slide={{ duration: duration('base'), easing: easeIn }}
 			>
 				<header>
 					<Avatar name={game.opponent.name} face={game.face} size={32} />

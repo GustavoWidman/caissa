@@ -4,9 +4,9 @@
 -->
 <script lang="ts">
 	import { fly } from 'svelte/transition';
-	import { prefersReducedMotion } from 'svelte/motion';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import { duration, easeIn, easeOut } from '#lib/ui/motion.ts';
 	import { update } from './update.svelte.ts';
 
 	let dismissed = $state(false);
@@ -16,7 +16,8 @@
 	<div
 		class="update"
 		role="status"
-		transition:fly={{ y: 16, duration: prefersReducedMotion.current ? 0 : 200 }}
+		in:fly={{ y: 16, duration: duration('base'), easing: easeOut }}
+		out:fly={{ y: 16, duration: duration('base'), easing: easeIn }}
 	>
 		<p>
 			<strong>{update.version ? `caissa ${update.version}` : 'A new version'}</strong>

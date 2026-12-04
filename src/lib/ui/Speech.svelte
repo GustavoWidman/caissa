@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { prefersReducedMotion } from 'svelte/motion';
 	import { fade, scale } from 'svelte/transition';
+	import { duration as motion, easeIn, easeOut } from './motion.ts';
 
 	interface Props {
 		/** What the player says. A new line shows at once and replaces the one on screen. */
@@ -21,8 +21,6 @@
 		const timer = setTimeout(() => (shown = null), duration);
 		return () => clearTimeout(timer);
 	});
-
-	const still = $derived(prefersReducedMotion.current);
 </script>
 
 <!-- Always in the page, so a screen reader hears each new line once it is set. -->
@@ -31,8 +29,8 @@
 		{#if shown}
 			<p
 				class="bubble"
-				in:scale={{ start: 0.94, duration: still ? 0 : 180 }}
-				out:fade={{ duration: still ? 0 : 300 }}
+				in:scale={{ start: 0.94, duration: motion('base'), easing: easeOut }}
+				out:fade={{ duration: motion('base'), easing: easeIn }}
 			>
 				{shown}
 			</p>

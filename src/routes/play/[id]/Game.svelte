@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { prefersReducedMotion } from 'svelte/motion';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { slide } from 'svelte/transition';
+	import { duration, easeOut } from '#lib/ui/motion.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Board from '#lib/board/Board.svelte';
@@ -421,7 +421,7 @@
 		{#if session.active.evalBar}
 			<div
 				class="eval"
-				transition:slide={{ duration: desktop.current || prefersReducedMotion.current ? 0 : 200 }}
+				transition:slide={{ duration: desktop.current ? 0 : duration('base'), easing: easeOut }}
 			>
 				<EvalBar
 					score={shownScore}
@@ -831,7 +831,7 @@
 		cursor: pointer;
 		transition:
 			var(--transition-control),
-			scale var(--dur-fast);
+			scale var(--dur-fast) var(--ease-out);
 	}
 
 	@media (hover: hover) {
