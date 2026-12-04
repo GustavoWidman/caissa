@@ -255,6 +255,13 @@ async function premove(page: Page, uci: string, tinted: number) {
 	await expect(page.locator('square.premove:visible')).toHaveCount(tinted);
 }
 
+/** Taps the two squares of a premove and waits for the board to tint `tinted` squares in all. */
+async function tapPremove(page: Page, isMobile: boolean, uci: string, tinted: number) {
+	await tap(page, isMobile, uci.slice(0, 2));
+	await tap(page, isMobile, uci.slice(2, 4));
+	await expect(page.locator('square.premove:visible')).toHaveCount(tinted);
+}
+
 test.describe('premoves', () => {
 	test.use({ serviceWorkers: 'block' });
 
@@ -296,7 +303,7 @@ test.describe('premoves', () => {
 		await expect(page.locator('.move-list button.move')).toHaveCount(2);
 	});
 
-	test('a tap off the pieces drops every premove; a tap on one starts another', async ({
+	test('taps chain three premoves with one piece, and they play one per turn', async ({
 		page,
 		isMobile
 	}) => {
@@ -304,22 +311,35 @@ test.describe('premoves', () => {
 		await startAgainst(page, 'Pip');
 		await drag(page, 'e2e4');
 		await expect(page.locator('.move-list button.move')).toHaveCount(1);
-		await premove(page, 'd2d4', 2);
-		await tap(page, isMobile, 'g1');
-		await tap(page, isMobile, 'f3');
-		await expect(page.locator('square.premove:visible')).toHaveCount(4);
-		await tap(page, isMobile, 'h5');
-		await expect(page.locator('square.premove:visible')).toHaveCount(0);
+		await tapPremove(page, isMobile, 'g1f3', 2);
+		await tapPremove(page, isMobile, 'f3g5', 3);
+		await tapPremove(page, isMobile, 'g5h3', 4);
 		const shown = await shownPieces(page);
-		expect(shown.d2).toMatch(/white pawn/);
-		expect(shown.g1).toMatch(/white knight/);
+		expect(shown.h3).toMatch(/white knight/);
+		expect(shown.g1).toBeUndefined();
 		release();
-		await botReplies(page, 1);
-		await page.waitForTimeout(1_000);
-		await expect(page.locator('.move-list button.move')).toHaveCount(2);
+		const moves = page.locator('.move-list button.move');
+		await expect(moves.nth(2)).toHaveText(/Nf3/, { timeout: 15_000 });
+		await expect(moves.nth(4)).toHaveText(/Nx?g5/, { timeout: 15_000 });
+		await expect(moves.nth(6)).toHaveText(/Nx?h3/, { timeout: 15_000 });
+		await expect(page.locator('square.premove:visible')).toHaveCount(0);
 	});
 
-	test('a tap on a square a premove uses drops every premove; a drag from it premoves again', async ({
+	test('taps premove two pieces, then chain the first again', async ({ page, isMobile }) => {
+		const release = await holdBot(page);
+		await startAgainst(page, 'Pip');
+		await drag(page, 'e2e4');
+		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+		await tapPremove(page, isMobile, 'd2d4', 2);
+		await tapPremove(page, isMobile, 'g1f3', 4);
+		await tapPremove(page, isMobile, 'd4d5', 5);
+		const shown = await shownPieces(page);
+		expect(shown.d5).toMatch(/white pawn/);
+		expect(shown.f3).toMatch(/white knight/);
+		release();
+	});
+
+	test('a tap on an empty square or the opponent’s piece keeps every premove', async ({
 		page,
 		isMobile
 	}) => {
@@ -327,27 +347,69 @@ test.describe('premoves', () => {
 		await startAgainst(page, 'Pip');
 		await drag(page, 'e2e4');
 		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+		await tapPremove(page, isMobile, 'd2d4', 2);
+		await tapPremove(page, isMobile, 'g1f3', 4);
+		await tap(page, isMobile, 'h5');
+		await tap(page, isMobile, 'e7');
+		// With the knight picked up, a tap out of its reach only puts it down.
+		await tap(page, isMobile, 'f3');
+		await tap(page, isMobile, 'a8');
+		await tap(page, isMobile, 'g5');
+		await page.waitForTimeout(300);
+		await expect(page.locator('square.premove:visible')).toHaveCount(4);
+		const shown = await shownPieces(page);
+		expect(shown.d4).toMatch(/white pawn/);
+		expect(shown.f3).toMatch(/white knight/);
+		expect(shown.g5).toBeUndefined();
+		await expect(page.getByRole('button', { name: 'Cancel premoves' })).toBeVisible();
+		release();
+		const moves = page.locator('.move-list button.move');
+		await expect(moves.nth(2)).toHaveText(/d4/, { timeout: 15_000 });
+	});
 
-		// The premoved piece, where the board shows it.
-		await premove(page, 'd2d4', 2);
-		await tap(page, isMobile, 'd4');
-		await expect(page.locator('square.premove:visible')).toHaveCount(0);
-		expect((await shownPieces(page)).d2).toMatch(/white pawn/);
+	test('a tap premoves onto a square another premove uses', async ({ page, isMobile }) => {
+		const release = await holdBot(page);
+		await startAgainst(page, 'Pip');
+		await drag(page, 'e2e4');
+		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+		// The square a premove left.
+		await tapPremove(page, isMobile, 'd2d4', 2);
+		await tapPremove(page, isMobile, 'd1d2', 3);
+		expect((await shownPieces(page)).d2).toMatch(/white queen/);
+		// The square a premove lands on, held by the player's piece: a recapture there.
+		await tapPremove(page, isMobile, 'g1f3', 5);
+		await tapPremove(page, isMobile, 'g2f3', 6);
+		expect((await shownPieces(page)).f3).toMatch(/white pawn/);
+		release();
+	});
 
-		// A drag from the premoved piece premoves it again; a tap on it then drops both.
+	test('a piece picked up stays up while the queue plays, and taps premove it', async ({
+		page,
+		isMobile
+	}) => {
+		const release = await holdBot(page);
+		await startAgainst(page, 'Pip');
+		await drag(page, 'e2e4');
+		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+		await tapPremove(page, isMobile, 'g1f3', 2);
+		await tap(page, isMobile, 'b1');
+		await expect(page.locator('square.selected')).toHaveCount(1);
+		const moves = page.locator('.move-list button.move');
+		release();
+		await expect(moves.nth(2)).toHaveText(/Nf3/, { timeout: 15_000 });
+		await expect(page.locator('square.selected')).toHaveCount(1);
+		await tap(page, isMobile, 'c3');
+		await expect(moves.nth(4)).toHaveText(/Nc3/, { timeout: 15_000 });
+	});
+
+	test('a drag premoves the piece a premove moved, as a tap does', async ({ page }) => {
+		const release = await holdBot(page);
+		await startAgainst(page, 'Pip');
+		await drag(page, 'e2e4');
+		await expect(page.locator('.move-list button.move')).toHaveCount(1);
 		await premove(page, 'g1f3', 2);
 		await premove(page, 'f3g5', 3);
-		await tap(page, isMobile, 'g5');
-		await expect(page.locator('square.premove:visible')).toHaveCount(0);
-
-		// The square a premove left, though the selected rook could premove there.
-		await premove(page, 'g1f3', 2);
-		await tap(page, isMobile, 'h1');
-		await tap(page, isMobile, 'g1');
-		await expect(page.locator('square.premove:visible')).toHaveCount(0);
-		const shown = await shownPieces(page);
-		expect(shown.g1).toMatch(/white knight/);
-		expect(shown.h1).toMatch(/white rook/);
+		expect((await shownPieces(page)).g5).toMatch(/white knight/);
 		release();
 	});
 

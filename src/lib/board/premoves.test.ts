@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { parseFenText, play } from '#lib/chess/position.ts';
-import type { Fen, Uci } from '#lib/chess/types.ts';
-import { enqueue, premoveDests, takeTurn, virtualPlacement, type Premoves } from './premoves.ts';
+import type { Fen, SquareName, Uci } from '#lib/chess/types.ts';
+import {
+	enqueue,
+	premoveDests,
+	premovePress,
+	takeTurn,
+	virtualPlacement,
+	type Premoves
+} from './premoves.ts';
 
 const fen = (text: string) => parseFenText(text)!;
 
@@ -165,5 +172,55 @@ describe('takeTurn', () => {
 		const start = fen('4k3/8/4p3/3N4/2P5/8/8/4K3 b - - 0 1');
 		const q = queue(start, ['c4d5']);
 		expect(turn(play(start, 'e8d7' as Uci), q)).toBeNull();
+	});
+});
+
+describe('premovePress', () => {
+	const press = (q: Premoves, selected: string | null, square: string) =>
+		premovePress(AFTER_E4, 'white', q, selected as SquareName | null, square as SquareName);
+
+	it('picks up the player’s piece, where the queued premoves leave it', () => {
+		expect(press([], null, 'g1')).toEqual({ kind: 'select', square: 'g1' });
+		const q = queue(AFTER_E4, ['g1f3']);
+		expect(press(q, null, 'f3')).toEqual({ kind: 'select', square: 'f3' });
+		expect(press(q, 'b1', 'f3')).toEqual({ kind: 'select', square: 'f3' });
+	});
+
+	it('premoves the selected piece to a square it can premove to', () => {
+		const q = queue(AFTER_E4, ['g1f3']);
+		expect(press(q, 'f3', 'g5')).toEqual({ kind: 'premove', uci: 'f3g5' });
+		expect(press(queue(AFTER_E4, ['g1f3', 'f3g5']), 'g5', 'h3')).toEqual({
+			kind: 'premove',
+			uci: 'g5h3'
+		});
+	});
+
+	it('premoves onto a square another premove uses, emptied or held', () => {
+		const q = queue(AFTER_E4, ['d2d4']);
+		expect(press(q, 'd1', 'd2')).toEqual({ kind: 'premove', uci: 'd1d2' });
+		expect(press(queue(AFTER_E4, ['g1f3']), 'h1', 'g1')).toEqual({ kind: 'premove', uci: 'h1g1' });
+		// The pawn recaptures on the knight's square rather than the knight being picked up.
+		expect(press(queue(AFTER_E4, ['g1f3']), 'g2', 'f3')).toEqual({
+			kind: 'premove',
+			uci: 'g2f3'
+		});
+	});
+
+	it('only deselects on an empty square or the opponent’s piece out of reach', () => {
+		const q = queue(AFTER_E4, ['g1f3']);
+		expect(press(q, null, 'h5')).toEqual({ kind: 'deselect' });
+		expect(press(q, null, 'e7')).toEqual({ kind: 'deselect' });
+		expect(press(q, 'f3', 'a8')).toEqual({ kind: 'deselect' });
+	});
+
+	it('takes a selection that no longer holds the player’s piece as none', () => {
+		const q = queue(AFTER_E4, ['g1f3']);
+		expect(press(q, 'g1', 'h3')).toEqual({ kind: 'deselect' });
+		expect(press(q, 'e7', 'e5')).toEqual({ kind: 'deselect' });
+	});
+
+	it('promotes a pawn pressed onto the last rank to a queen', () => {
+		const start = fen('4k3/1P6/8/8/8/8/8/4K3 b - - 0 1');
+		expect(premovePress(start, 'white', [], 'b7', 'b8')).toEqual({ kind: 'premove', uci: 'b7b8q' });
 	});
 });
