@@ -69,7 +69,7 @@
 		max-width: 100%;
 		overflow: hidden;
 		font-size: var(--text-lg);
-		font-weight: 650;
+		font-weight: var(--weight-medium);
 		line-height: var(--leading-tight);
 		white-space: nowrap;
 		text-overflow: ellipsis;

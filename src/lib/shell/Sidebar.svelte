@@ -376,7 +376,7 @@
 
 	.continue-name,
 	.me-name {
-		font-weight: 650;
+		font-weight: var(--weight-medium);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -402,7 +402,7 @@
 
 	.rating-value {
 		font-size: var(--text-xl);
-		font-weight: 750;
+		font-weight: var(--weight-bold);
 	}
 
 	.change {

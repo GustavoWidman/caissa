@@ -90,7 +90,7 @@
 		border-radius: var(--radius-sm);
 		background: none;
 		color: var(--text);
-		font-weight: 650;
+		font-weight: var(--weight-medium);
 		line-height: 1.6;
 		white-space: nowrap;
 	}
@@ -128,7 +128,7 @@
 
 	.variation .move {
 		color: var(--text-muted);
-		font-weight: 500;
+		font-weight: var(--weight-regular);
 	}
 
 	.variation .move.current {

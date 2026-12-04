@@ -234,7 +234,7 @@
 
 	h2 {
 		font-size: var(--text-md);
-		font-weight: 750;
+		font-weight: var(--weight-bold);
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -337,7 +337,7 @@
 	}
 
 	.t-value {
-		font-weight: 650;
+		font-weight: var(--weight-medium);
 	}
 
 	@media (max-width: 479px) {

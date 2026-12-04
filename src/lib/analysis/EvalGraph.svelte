@@ -186,7 +186,7 @@
 		color: var(--text);
 		border: 1px solid var(--border-strong);
 		font-size: var(--text-xs);
-		font-weight: 650;
+		font-weight: var(--weight-medium);
 		text-align: center;
 		pointer-events: none;
 		white-space: nowrap;
