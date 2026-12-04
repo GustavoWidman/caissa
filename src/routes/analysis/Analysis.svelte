@@ -110,7 +110,10 @@
 	const node = $derived(nodeOf(tree, selected));
 	const line = $derived(pathTo(tree, selected).map((n) => n.fen));
 	const evaluation = $derived(live?.fen === node.fen ? live : (evals.get(node.fen) ?? null));
-	/** The lines as shown, which keep their order while the engine flips between near-equal moves. */
+	/**
+	 * The lines as shown, which keep their order while the engine flips between near-equal moves.
+	 * The eval bar reads the top one, so the two always agree.
+	 */
 	let lastShown: Evaluation | null = null;
 	const shown = $derived.by(() => {
 		lastShown = evaluation && steadyLines(lastShown, evaluation);
@@ -398,7 +401,7 @@
 {#snippet evalRow()}
 	{#if engineOn}
 		<EvalBar
-			score={evaluation?.score ?? null}
+			score={shown?.lines[0]?.score ?? evaluation?.score ?? null}
 			{orientation}
 			direction={desktop.current ? 'vertical' : 'horizontal'}
 		/>
