@@ -209,44 +209,56 @@ export async function clickTool(page: Page, name: string) {
 /** The moves of the game on the board, in its move list. */
 export const moves = (page: Page) => page.locator('.move-list button.move');
 
+/** Where the board is on screen, and which way up. */
+interface Board {
+	readonly x: number;
+	readonly y: number;
+	readonly width: number;
+	readonly black: boolean;
+}
+
 /**
- * The board's box once the screen is in place and the board holds still for a frame: a press
- * while a screen or the board still slides would land somewhere else.
+ * The board once the screen is in place and the board holds still from one frame to the next:
+ * a press while a screen or the board still slides would land somewhere else. One round trip,
+ * so a press follows what it waited for at once.
  */
-async function boardBox(page: Page) {
-	await settled(page);
+function boardOf(page: Page): Promise<Board> {
 	return page.locator('cg-board').evaluate(
 		(board) =>
-			new Promise<{ x: number; y: number; width: number }>((done) => {
+			new Promise<Board>((done) => {
 				let last = '';
 				let frames = 0;
 				const look = () => {
 					const { x, y, width } = board.getBoundingClientRect();
 					const now = JSON.stringify({ x, y, width });
-					if (now === last || ++frames > 90) done({ x, y, width });
+					const sliding = document.documentElement.hasAttribute('data-navigation');
+					if ((!sliding && now === last) || ++frames > 120)
+						done({ x, y, width, black: !!board.closest('.orientation-black') });
 					else requestAnimationFrame(look);
 					last = now;
 				};
-				requestAnimationFrame(look);
+				look();
 			})
 	);
 }
 
-/** The middle of a square on the board, whichever way up the board is. */
-export async function squareAt(page: Page, square: string) {
-	const box = await boardBox(page);
-	const black = await page.locator('.cg-wrap.orientation-black').count();
-	const size = box.width / 8;
+/** The middle of a square on a board, whichever way up it is. */
+function pointOn({ x: left, y: top, width, black }: Board, square: string) {
+	const size = width / 8;
 	const file = square.charCodeAt(0) - 97;
 	const rank = Number(square[1]) - 1;
 	const [x, y] = black ? [7 - file, rank] : [file, 7 - rank];
-	return { x: box.x + (x + 0.5) * size, y: box.y + (y + 0.5) * size };
+	return { x: left + (x + 0.5) * size, y: top + (y + 0.5) * size };
 }
+
+/** The middle of a square on the board, once the board holds still. */
+export const squareAt = async (page: Page, square: string) => pointOn(await boardOf(page), square);
 
 /** Drags a piece through a move, as a hand does, and picks the promotion piece it names. */
 export async function drag(page: Page, uci: string) {
-	const a = await squareAt(page, uci.slice(0, 2));
-	const b = await squareAt(page, uci.slice(2, 4));
+	const board = await boardOf(page);
+	const a = pointOn(board, uci.slice(0, 2));
+	const b = pointOn(board, uci.slice(2, 4));
 	await page.mouse.move(a.x, a.y);
 	await page.mouse.down();
 	for (let i = 1; i <= 8; i++) {
@@ -260,8 +272,9 @@ export async function drag(page: Page, uci: string) {
 
 /** Clicks the squares of a move, one then the other. */
 export async function clickMove(page: Page, uci: string) {
+	const board = await boardOf(page);
 	for (const square of [uci.slice(0, 2), uci.slice(2, 4)]) {
-		const at = await squareAt(page, square);
+		const at = pointOn(board, square);
 		await page.mouse.click(at.x, at.y);
 	}
 }
