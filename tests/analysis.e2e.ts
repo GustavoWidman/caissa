@@ -164,3 +164,60 @@ test('on a position nobody touches, the lines keep their order and the label its
 	expect(changes('first')).toBeLessThanOrEqual(1);
 	expect(changes('label')).toBe(0);
 });
+
+/** WCAG contrast between two `rgb()` colours. */
+function contrast(a: string, b: string): number {
+	const lum = (rgb: string) => {
+		const [r, g, b] = rgb
+			.match(/[\d.]+/g)!
+			.slice(0, 3)
+			.map(Number) as [number, number, number];
+		const lin = (c: number) =>
+			c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4;
+		return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+	};
+	const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x) as [number, number];
+	return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Positions whose evaluations run from even to mate either way, long labels included. */
+const LEADS = [
+	{ fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', label: /^\d\.\d$/ },
+	{ fen: 'r5k1/5ppp/8/8/8/8/5PPP/6K1 w - - 0 1', label: /^−/ },
+	{ fen: 'r5k1/5ppp/8/8/8/8/5PPP/6K1 w - - 0 1', label: /^−/, orientation: 'black' },
+	{ fen: '6k1/5ppp/8/8/8/8/5PPP/3Q2K1 w - - 0 1', label: /^[^−]/ },
+	{ fen: 'r5k1/8/8/8/8/8/5PPP/6K1 b - - 0 1', label: /^−M1$/ },
+	{ fen: '6k1/8/8/8/8/8/5PPP/r5K1 w - - 0 1', label: /^0-1$/ }
+];
+
+test('the eval label reads whole, and against its own backing, at any value', async ({ page }) => {
+	test.setTimeout(90_000);
+	for (const { fen, label, orientation } of LEADS) {
+		await page.goto(
+			`/analysis?${new URLSearchParams({ fen, ...(orientation ? { orientation } : {}) })}`
+		);
+		const bar = page.getByRole('meter', { name: 'Evaluation' });
+		await expect(bar).toHaveAttribute('aria-valuetext', label, { timeout: 30_000 });
+		const seen = await bar.evaluate((el) => {
+			const chip = el.querySelector<HTMLElement>('.label')!;
+			const range = document.createRange();
+			range.selectNodeContents(chip);
+			const style = getComputedStyle(chip);
+			return {
+				bar: el.getBoundingClientRect().toJSON() as DOMRect,
+				glyphs: [...range.getClientRects()].map((r) => r.toJSON() as DOMRect),
+				text: style.color,
+				backing: style.backgroundColor
+			};
+		});
+		expect(seen.glyphs.length).toBeGreaterThan(0);
+		for (const glyph of seen.glyphs) {
+			expect(glyph.left).toBeGreaterThanOrEqual(seen.bar.left - 0.5);
+			expect(glyph.right).toBeLessThanOrEqual(seen.bar.right + 0.5);
+			expect(glyph.top).toBeGreaterThanOrEqual(seen.bar.top - 0.5);
+			expect(glyph.bottom).toBeLessThanOrEqual(seen.bar.bottom + 0.5);
+		}
+		expect(seen.backing).toMatch(/^rgb\(/);
+		expect(contrast(seen.text, seen.backing)).toBeGreaterThanOrEqual(3);
+	}
+});

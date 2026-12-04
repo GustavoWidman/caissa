@@ -28,11 +28,8 @@
 			return score.moves === 0 ? text : `${score.winner === 'black' ? '−' : ''}${text}`;
 		return score.cp < 0 ? `−${text}` : text;
 	});
-	/**
-	 * The label keeps to the end of the board's own side, whoever leads, and takes the colour
-	 * that reads on the fill under it there.
-	 */
-	const onWhite = $derived(orientation === 'white' ? share > 0.04 : share > 0.96);
+	/** The label is a chip in the leading side's colour, so it reads whatever fill lies under it. */
+	const whiteLeads = $derived(share >= 0.5);
 </script>
 
 <div
@@ -49,7 +46,7 @@
 >
 	<div class="white" style:--share={share}></div>
 	{#if label}
-		<span class="label" class:on-white={onWhite}>
+		<span class="label" class:white-leads={whiteLeads}>
 			{label}
 		</span>
 	{/if}
@@ -100,32 +97,42 @@
 		transform-origin: right;
 	}
 
+	/*
+	 * The label keeps to the end of the board's own side, whoever leads, on a chip of the leading
+	 * side's colour. Along a vertical bar it reads upward, so a value of any length fits its width.
+	 */
 	.label {
 		position: absolute;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: var(--radius-sm);
+		box-shadow: 0 0 0 1px var(--border);
+		background: var(--eval-black);
+		color: var(--on-eval-black);
 		font-family: var(--font);
+		font-size: 12px;
 		font-weight: var(--weight-medium);
 		font-variant-numeric: tabular-nums;
 		line-height: var(--leading-none);
 		white-space: nowrap;
-		color: var(--on-eval-black);
 		-webkit-font-smoothing: antialiased;
 	}
 
-	.label.on-white {
+	.label.white-leads {
+		background: var(--eval-white);
 		color: var(--on-eval-white);
 	}
 
 	.vertical .label {
-		inset: auto 0 5px 0;
-		text-align: center;
-		font-size: 11px;
-		letter-spacing: -0.05em;
+		inset: auto 2px 2px 2px;
+		padding: var(--space-1) 0;
+		writing-mode: vertical-rl;
+		rotate: 180deg;
 	}
 
 	.horizontal .label {
-		inset: 0 auto 0 6px;
-		display: flex;
-		align-items: center;
-		font-size: 12px;
+		inset: 2px auto 2px 2px;
+		padding: 0 var(--space-1);
 	}
 </style>
