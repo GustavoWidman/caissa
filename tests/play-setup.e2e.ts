@@ -147,3 +147,26 @@ test('the Rated badge shows beside unaided assists against a bot', async ({ page
 	await page.getByRole('radio', { name: 'Challenge' }).click();
 	await expect(page.getByText('Rated', { exact: true })).toBeVisible();
 });
+
+test('a back gesture while the options slide in returns to the grid', async ({ page }) => {
+	test.skip(!isPhone(page), 'the options are a step of their own on a phone');
+	await page.goto('/play');
+	await opponent(page, 'Noor').click();
+	await expect(opponent(page, 'Noor')).toHaveAttribute('aria-checked', 'true');
+	// Back the moment the options enter history, while their screen is still on its way.
+	await page.evaluate(() => {
+		const push = history.pushState.bind(history);
+		history.pushState = (...args) => {
+			push(...args);
+			history.pushState = push;
+			setTimeout(() => history.back());
+		};
+	});
+	await page.getByRole('button', { name: 'Choose' }).click();
+	await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+	// Long enough for the options, had they been left behind, to come up late.
+	await page.waitForTimeout(500);
+	await expect(page).toHaveURL(/\/play\?opponent=noor$/);
+	await expect(opponent(page, 'Noor')).toHaveAttribute('aria-checked', 'true');
+	await expect(page.getByRole('button', { name: 'Choose' })).toBeInViewport();
+});

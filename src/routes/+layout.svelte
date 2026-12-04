@@ -123,25 +123,41 @@
 	 * Every move between screens runs a view transition, drawn as `SCREEN_MOTION` says for the
 	 * move and the layout. A step the browser already animated itself, as Safari does a swipe
 	 * back, and reduced motion, change the screen at once.
+	 *
+	 * The router puts a screen up once its transition is ready, even one that a newer navigation,
+	 * such as a back gesture, overtook while it waited. So each navigation waits for the one before
+	 * it to land, and the newest screen is the one left up.
 	 */
+	let landed: Promise<void> = Promise.resolve();
+	let running: ViewTransition | null = null;
 	onNavigate((navigation) => {
-		if (!document.startViewTransition || prefersReducedMotion.current) return;
-		if (!navigation.from || !navigation.to) return;
-		if (navigation.type === 'popstate' && animated) return;
+		const before = landed;
+		landed = navigation.complete.then(
+			() => undefined,
+			() => undefined
+		);
+		if (!document.startViewTransition || prefersReducedMotion.current) return before;
+		if (!navigation.from || !navigation.to) return before;
+		if (navigation.type === 'popstate' && animated) return before;
 		const move = moveOf(
 			screenOf(navigation.from.route.id, navigation.from.url),
 			screenOf(navigation.to.route.id, navigation.to.url),
 			navigation.type === 'popstate' && (navigation.delta ?? 0) < 0
 		);
-		if (!move) return;
+		if (!move) return before;
 		const root = document.documentElement;
 		root.dataset.navigation = SCREEN_MOTION[phone.current ? 'phone' : 'desktop'][move];
 		return new Promise((ready) => {
 			const transition = document.startViewTransition(async () => {
+				await before;
 				ready();
 				await navigation.complete;
 			});
-			void transition.finished.finally(() => delete root.dataset.navigation);
+			running = transition;
+			// One that a newer transition skipped leaves the newer one's motion in place.
+			void transition.finished.finally(() => {
+				if (running === transition) delete root.dataset.navigation;
+			});
 		});
 	});
 
