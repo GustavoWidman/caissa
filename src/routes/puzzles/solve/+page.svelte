@@ -279,6 +279,7 @@
 		face={you ? ownFaceSpec(settings.current.face) : null}
 		{color}
 		{fen}
+		captures={false}
 		active={playing && fen.split(' ')[1] === color[0]}
 	/>
 {/snippet}
