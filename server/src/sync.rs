@@ -734,6 +734,7 @@ fn origin(headers: &HeaderMap) -> Option<String> {
 
 async fn start_registration(
     State(sync): State<Arc<Sync>>,
+    Extension(Client(client)): Extension<Client>,
     headers: HeaderMap,
 ) -> Result<Response, Failure> {
     let who = Bearer::of(&headers)?;
@@ -742,7 +743,7 @@ async fn start_registration(
     let now = tokio::time::Instant::now();
     let started = sync
         .authed(who, move |_, account| {
-            Ok(held.start_registration(origin.as_deref(), account, now))
+            Ok(held.start_registration(origin.as_deref(), account, &client, now))
         })
         .await?;
     challenge(started)
@@ -750,13 +751,12 @@ async fn start_registration(
 
 async fn start_sign_in(
     State(sync): State<Arc<Sync>>,
+    Extension(Client(client)): Extension<Client>,
     headers: HeaderMap,
 ) -> Result<Response, Failure> {
     let origin = origin(&headers);
-    challenge(
-        sync.held
-            .start_sign_in(origin.as_deref(), tokio::time::Instant::now()),
-    )
+    let now = tokio::time::Instant::now();
+    challenge(sync.held.start_sign_in(origin.as_deref(), &client, now))
 }
 
 #[derive(Deserialize)]

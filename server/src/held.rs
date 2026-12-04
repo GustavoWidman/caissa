@@ -29,6 +29,10 @@ use crate::store::{self, Hash, Kept, KeyId, SealedPasskey, Store};
 pub const CHALLENGE_TTL: Duration = Duration::from_secs(5 * 60);
 /// The most challenges open at once, so that asking for them cannot fill the server's memory.
 pub const MAX_OPEN: usize = 100_000;
+/// The most challenges one client address holds open, so that filling [`MAX_OPEN`] takes
+/// thousands of addresses. A ceremony takes one challenge, and a household behind one address
+/// runs a few in 5 minutes.
+pub const MAX_OPEN_PER_CLIENT: usize = 32;
 const NONCE_BYTES: usize = 12;
 
 /// A challenge the server issued, 32 random bytes from `webauthn-rs`.
@@ -53,7 +57,53 @@ enum Step {
 struct Open {
     party: usize,
     step: Step,
+    /// The client address that asked for the challenge, as the rate limit counts it.
+    client: String,
     expires: Instant,
+}
+
+/// The open challenges, and how many of them each client address holds.
+#[derive(Default)]
+struct Pending {
+    open: HashMap<Challenge, Open>,
+    by_client: HashMap<String, usize>,
+}
+
+impl Pending {
+    fn insert(&mut self, challenge: Challenge, open: Open) {
+        *self.by_client.entry(open.client.clone()).or_default() += 1;
+        if let Some(replaced) = self.open.insert(challenge, open) {
+            release(&mut self.by_client, &replaced.client);
+        }
+    }
+
+    fn remove(&mut self, challenge: &[u8]) -> Option<Open> {
+        let open = self.open.remove(challenge)?;
+        release(&mut self.by_client, &open.client);
+        Some(open)
+    }
+
+    /// Forgets every challenge past its time.
+    fn expire(&mut self, now: Instant) {
+        let by_client = &mut self.by_client;
+        self.open.retain(|_, open| {
+            let live = open.expires > now;
+            if !live {
+                release(by_client, &open.client);
+            }
+            live
+        });
+    }
+}
+
+/// Counts one challenge of `client` as no longer open.
+fn release(by_client: &mut HashMap<String, usize>, client: &str) {
+    if let Some(held) = by_client.get_mut(client) {
+        *held -= 1;
+        if *held == 0 {
+            by_client.remove(client);
+        }
+    }
 }
 
 /// Why a ceremony could not start.
@@ -61,7 +111,7 @@ struct Open {
 pub enum Unstarted {
     /// The request's origin is none of the server's `--origin`s.
     Origin,
-    /// [`MAX_OPEN`] challenges are open.
+    /// [`MAX_OPEN`] challenges are open, or [`MAX_OPEN_PER_CLIENT`] of the client's.
     Full,
 }
 
@@ -72,7 +122,7 @@ pub struct Refused;
 pub struct Held {
     parties: Vec<Party>,
     keys: ServerKeys,
-    open: Mutex<HashMap<Challenge, Open>>,
+    pending: Mutex<Pending>,
 }
 
 /// What a server-held passkey's row seals: the sync key and the credential, so that neither can
@@ -112,12 +162,12 @@ impl Held {
         Held {
             parties,
             keys,
-            open: Mutex::default(),
+            pending: Mutex::default(),
         }
     }
 
-    fn open(&self) -> MutexGuard<'_, HashMap<Challenge, Open>> {
-        self.open.lock().unwrap_or_else(|p| p.into_inner())
+    fn pending(&self) -> MutexGuard<'_, Pending> {
+        self.pending.lock().unwrap_or_else(|p| p.into_inner())
     }
 
     fn party(&self, origin: Option<&str>) -> Result<usize, Unstarted> {
@@ -128,12 +178,13 @@ impl Held {
     }
 
     fn remember(&self, challenge: Challenge, open: Open, now: Instant) -> Result<(), Unstarted> {
-        let mut pending = self.open();
-        if pending.len() >= MAX_OPEN {
-            pending.retain(|_, open| open.expires > now);
-            if pending.len() >= MAX_OPEN {
-                return Err(Unstarted::Full);
-            }
+        let mut pending = self.pending();
+        if pending.open.len() >= MAX_OPEN {
+            pending.expire(now);
+        }
+        let held = pending.by_client.get(&open.client).copied().unwrap_or(0);
+        if pending.open.len() >= MAX_OPEN || held >= MAX_OPEN_PER_CLIENT {
+            return Err(Unstarted::Full);
         }
         pending.insert(challenge, open);
         Ok(())
@@ -141,21 +192,22 @@ impl Held {
 
     /// Takes the challenge's ceremony, so that a challenge works once whatever comes of it.
     fn take(&self, challenge: &[u8], now: Instant) -> Option<Open> {
-        self.open()
+        self.pending()
             .remove(challenge)
             .filter(|open| open.expires > now)
     }
 
     /// Forgets every challenge past its time.
     pub fn sweep(&self, now: Instant) {
-        self.open().retain(|_, open| open.expires > now);
+        self.pending().expire(now);
     }
 
-    /// A challenge for adding a passkey to `account`, from a page of `origin`.
+    /// A challenge for adding a passkey to `account`, from a page of `origin`, for `client`.
     pub fn start_registration(
         &self,
         origin: Option<&str>,
         account: &str,
+        client: &str,
         now: Instant,
     ) -> Result<Challenge, Unstarted> {
         let party = self.party(origin)?;
@@ -174,6 +226,7 @@ impl Held {
             Open {
                 party,
                 step,
+                client: client.to_owned(),
                 expires: now + CHALLENGE_TTL,
             },
             now,
@@ -181,10 +234,11 @@ impl Held {
         Ok(challenge)
     }
 
-    /// A challenge for signing in with a passkey, from a page of `origin`.
+    /// A challenge for signing in with a passkey, from a page of `origin`, for `client`.
     pub fn start_sign_in(
         &self,
         origin: Option<&str>,
+        client: &str,
         now: Instant,
     ) -> Result<Challenge, Unstarted> {
         let party = self.party(origin)?;
@@ -198,6 +252,7 @@ impl Held {
             Open {
                 party,
                 step: Step::SignIn(state),
+                client: client.to_owned(),
                 expires: now + CHALLENGE_TTL,
             },
             now,
