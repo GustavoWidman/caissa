@@ -193,7 +193,10 @@
 			toggle();
 			await tick();
 		});
-		void transition.finished.finally(() => delete root.dataset.navigation);
+		running = transition;
+		void transition.finished.finally(() => {
+			if (running === transition) delete root.dataset.navigation;
+		});
 	}
 
 	onMount(() => update.watch());
