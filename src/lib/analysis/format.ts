@@ -20,15 +20,18 @@ export function moveLabel(fen: Fen): string {
 
 export const other = (color: Color): Color => (color === 'white' ? 'black' : 'white');
 
-/** The first `max` moves of a line in SAN, numbered: `12. Nf3 Nc6 13. d4`. */
-export function sanLine(fen: Fen, pv: readonly Uci[], max = 10): string {
+/**
+ * The first `max` moves of a line in SAN, each a whole move with its number when it has one:
+ * `12. Nf3`, `Nc6`, `13. d4`.
+ */
+export function sanLine(fen: Fen, pv: readonly Uci[], max = 10): string[] {
 	const out: string[] = [];
 	let at = fen;
 	for (const [i, uci] of pv.slice(0, max).entries()) {
 		const white = at.split(' ')[1] === 'w';
-		if (white || i === 0) out.push(moveLabel(at));
-		out.push(sanOf(at, uci));
+		const san = sanOf(at, uci);
+		out.push(white || i === 0 ? `${moveLabel(at)} ${san}` : san);
 		at = play(at, uci);
 	}
-	return out.join(' ');
+	return out;
 }
