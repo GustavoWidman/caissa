@@ -11,8 +11,8 @@
 	- `own`: the lower player's bar;
 	- `strip`: one row under the board, such as the moves;
 	- `message`: whatever the height left is, at least `--phone-message`, holding what is said
-	  (the coach, the bot, a prompt); by default the height of the coach's longest note, which
-	  then shows whole, and it scrolls inside itself only when more than that is said;
+	  (the coach, the bot, a prompt). What runs longer shows its first lines fading out, with Read more
+	  under them, which opens it whole over the foot of the board, and Show less, which closes it;
 	- `controls`: the toolbar, or the choice that stands in for it, `--controls` tall;
 	then the home indicator, or the tab bar on a tab's screen. Without `phoneBoard`, only the
 	message area and the controls.
@@ -30,6 +30,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import Icon from '#lib/ui/Icon.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import { screenBack } from '#lib/ui/back.svelte.ts';
 
@@ -81,6 +82,25 @@
 	}: Props = $props();
 
 	const wide = new MediaQuery('(min-width: 760px)');
+
+	/** The phone's message area, what it holds, and the board over it. */
+	let area = $state(0);
+	let said = $state(0);
+	let boardHeight = $state(0);
+	/** Whether what is said runs longer than the message area, which then shows More. */
+	const long = $derived(said > area + 1);
+	/** The room under what is said, opened, for Show less: `.room`'s height. */
+	const ROOM = 36;
+	/** Whether all of it shows, over the foot of the board. */
+	let open = $state(false);
+	/** How tall it opens: whole, or as much as three quarters of the board leaves room for. */
+	const openHeight = $derived(Math.min(said + ROOM, area + 0.75 * boardHeight));
+
+	// What is said next starts closed.
+	$effect(() => {
+		void said;
+		open = false;
+	});
 </script>
 
 <div class="board-screen {screen}" data-board-screen={screen} {...data}>
@@ -123,13 +143,31 @@
 					<div class="bar" data-region="opponent">{@render opponent()}</div>
 				{/if}
 				{#if evaluation}<div class="evaluation">{@render evaluation()}</div>{/if}
-				<div class="board-row" data-region="board">{@render board()}</div>
+				<div class="board-row" data-region="board" bind:clientHeight={boardHeight}>
+					{@render board()}
+				</div>
 				{#if phoneBars && own}
 					<div class="bar" data-region="own">{@render own()}</div>
 				{/if}
 				{#if strip}<div class="strip" data-region="strip">{@render strip()}</div>{/if}
 			{/if}
-			<div class="message" data-region="message">{@render message?.()}</div>
+			<div class="message" data-region="message" bind:clientHeight={area}>
+				<div
+					class="said"
+					class:open
+					class:fade-foot={long && !open}
+					style:height={open ? `${openHeight}px` : '100%'}
+				>
+					<div class="saying" bind:clientHeight={said}>{@render message?.()}</div>
+					{#if open}<div class="room"></div>{/if}
+				</div>
+				{#if long}
+					<button type="button" class="more" aria-expanded={open} onclick={() => (open = !open)}>
+						<span class="turn" class:up={open}><Icon name="chevron" size={14} /></span>
+						{open ? 'Show less' : 'Read more'}
+					</button>
+				{/if}
+			</div>
 			<div class="controls" data-region="controls">{@render controls()}</div>
 		</div>
 	{/if}
@@ -183,7 +221,7 @@
 	.column {
 		--strip: 3rem;
 		--controls: 4.25rem;
-		--message-min: var(--phone-message, 6.25rem);
+		--message-min: var(--phone-message, 5rem);
 		--eval-row: calc(18px + var(--space-2));
 		--above: var(--status-bar);
 		--below: calc(var(--tabbar-height) + var(--safe-bottom));
@@ -200,13 +238,6 @@
 
 	.column.nav {
 		--above: calc(var(--status-bar) + var(--navbar-height));
-	}
-
-	/* On a phone narrower than most, the coach's longest note takes a line more. */
-	@container (max-width: 389px) {
-		.column {
-			--message-min: var(--phone-message, 6.75rem);
-		}
 	}
 
 	/* A pushed screen has no tab bar under it, only the home indicator. */
@@ -255,10 +286,76 @@
 		padding-inline: var(--space-1);
 	}
 
-	/* Its padding is the strip's and the controls' own, so all its height holds what is said. */
+	/*
+	 * What is said stands in a box of its own over the message area's foot: the area's height,
+	 * or, opened, taller, over the foot of the board.
+	 */
 	.column .message {
 		flex: 1 1 0;
+		overflow: visible;
+	}
+
+	.said {
+		position: absolute;
+		inset: auto 0 0;
+		z-index: var(--z-speech);
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+		background: var(--bg);
+		transition: height var(--dur) var(--ease-out);
+	}
+
+	.said.open {
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		border-top: 1px solid var(--border);
+		box-shadow: var(--shadow-2);
+	}
+
+	.saying {
+		flex: 1 0 auto;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--space-1) var(--space-3);
+	}
+
+	/* Opened, it ends with room for Show less under the last line. */
+	.room {
+		flex: none;
+		height: calc(1.75rem + 2 * var(--space-1));
+	}
+
+	/* At the foot's far end, where the last line fades out, clear of the first lines. */
+	.more {
+		position: absolute;
+		right: var(--space-3);
+		bottom: var(--space-1);
+		z-index: var(--z-speech);
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		min-height: 1.75rem;
 		padding: 0 var(--space-3);
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-full);
+		background: var(--surface-2);
+		color: var(--text);
+		font: inherit;
+		font-size: var(--text-xs);
+		font-weight: var(--weight-medium);
+		cursor: pointer;
+	}
+
+	.turn {
+		display: flex;
+		rotate: 90deg;
+		transition: rotate var(--dur) var(--ease-out);
+	}
+
+	.turn.up {
+		rotate: -90deg;
 	}
 
 	.column .controls {
