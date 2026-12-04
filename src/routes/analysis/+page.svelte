@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { prefersReducedMotion } from 'svelte/motion';
 	import { MediaQuery, SvelteMap } from 'svelte/reactivity';
 	import { slide } from 'svelte/transition';
+	import { duration, easeOut } from '#lib/ui/motion.ts';
 	import type { DrawShape } from '@lichess-org/chessground/draw';
 	import type { Key } from '@lichess-org/chessground/types';
 	import { page } from '$app/state';
@@ -282,7 +282,7 @@
 			{#if engineOn}
 				<div
 					class="eval"
-					transition:slide={{ duration: phone.current && !prefersReducedMotion.current ? 200 : 0 }}
+					transition:slide={{ duration: phone.current ? duration('base') : 0, easing: easeOut }}
 				>
 					<EvalBar
 						score={evaluation?.score ?? null}
