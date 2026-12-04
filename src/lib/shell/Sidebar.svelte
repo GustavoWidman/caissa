@@ -41,6 +41,7 @@
 	import Icon from '#lib/ui/Icon.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import Logo from '#lib/ui/Logo.svelte';
+	import ToolButton from '#lib/ui/ToolButton.svelte';
 	import { sparkline, type Rematch, type Trend } from './summary.ts';
 
 	interface Props {
@@ -221,26 +222,31 @@
 		<ul class="rail-links">
 			{#each nav as item (item.href)}
 				<li>
-					<a class="rail-link" href={item.href} aria-current={item.current ? 'page' : undefined}>
-						<Icon name={item.icon} size={22} />
-						<span>{item.short ?? item.label}</span>
-					</a>
+					<ToolButton
+						variant="rail"
+						href={item.href}
+						icon={item.icon}
+						label={item.short ?? item.label}
+						current={item.current}
+					/>
 				</li>
 			{/each}
 		</ul>
 		{#if open}
-			<a
-				class="rail-open"
+			<ToolButton
+				variant="rail"
 				href={open.href}
+				label={open.name}
 				title="Continue against {open.name}"
 				aria-label="Continue against {open.name}{open.yourMove ? ', your move' : ''}"
 			>
-				<span class="rail-face">
-					{#if open.face}<Face spec={open.face} size={40} />{:else}<Icon name="pawn" />{/if}
-					{#if open.yourMove}<span class="turn" aria-hidden="true"></span>{/if}
-				</span>
-				<span>{open.name}</span>
-			</a>
+				{#snippet media()}
+					<span class="rail-face">
+						{#if open.face}<Face spec={open.face} size={40} />{:else}<Icon name="pawn" />{/if}
+						{#if open.yourMove}<span class="turn" aria-hidden="true"></span>{/if}
+					</span>
+				{/snippet}
+			</ToolButton>
 		{/if}
 		<div class="rail-foot">
 			<button
@@ -552,38 +558,6 @@
 		gap: var(--space-1);
 	}
 
-	.rail-link,
-	.rail-open {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 3px;
-		width: 4rem;
-		padding: var(--space-2) 0;
-		border-radius: var(--radius-md);
-		color: var(--text-muted);
-		font-size: 0.6875rem;
-		font-weight: var(--weight-medium);
-		text-decoration: none;
-		transition: var(--transition-control);
-	}
-
-	.rail-link[aria-current='page'] {
-		background: var(--surface-3);
-		color: var(--text);
-	}
-
-	.rail-link[aria-current='page'] :global(.icon) {
-		color: var(--primary);
-	}
-
-	.rail-open span:last-child {
-		max-width: 100%;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
 	.rail-face {
 		position: relative;
 		display: block;
@@ -639,8 +613,6 @@
 
 	@media (hover: hover) {
 		.link:hover,
-		.rail-link:hover,
-		.rail-open:hover,
 		.continue:hover,
 		.icon-link:hover,
 		.widen:hover {
