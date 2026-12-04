@@ -9,7 +9,7 @@
 		lead?: Snippet;
 		/** Beside the heading, such as a button. */
 		aside?: Snippet;
-		/** Lets the content use the full column instead of a reading width. */
+		/** Widens the page from the reading column, for content laid out in columns of its own. */
 		wide?: boolean;
 		children: Snippet;
 	}
@@ -29,9 +29,11 @@
 </div>
 
 <style>
+	/* Pages centre on one line beside the sidebar, and pages of one width share their edges. */
 	.page {
 		width: 100%;
-		max-width: calc(880px + 2 * var(--gutter));
+		max-width: calc(var(--page-max, var(--column)) + 2 * var(--gutter));
+		margin-inline: auto;
 		padding: calc(var(--space-4) + var(--status-bar)) var(--space-4) var(--space-8);
 		display: flex;
 		flex-direction: column;
@@ -39,7 +41,7 @@
 	}
 
 	.wide {
-		max-width: calc(var(--content-max) + 2 * var(--gutter));
+		--page-max: var(--content-max);
 	}
 
 	header {

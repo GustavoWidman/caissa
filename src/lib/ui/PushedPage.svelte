@@ -9,7 +9,7 @@
 		title: string;
 		/** Where Back goes when the app opened on this screen, with no page of its own to return to. */
 		parent: string;
-		/** Lets the content use the full column instead of a reading width. */
+		/** Widens the page from the reading column, for content laid out in columns of its own. */
 		wide?: boolean;
 		/**
 		 * Whether a desktop shows Back beside the heading. A screen the sidebar leads to straight

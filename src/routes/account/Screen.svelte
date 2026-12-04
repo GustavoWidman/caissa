@@ -11,7 +11,7 @@
 	let { title, children }: Props = $props();
 </script>
 
-<!-- A screen pushed over Account, in one narrow column. -->
+<!-- A screen pushed over Account. -->
 <PushedPage {title} parent={resolve('/account')}>
 	<div class="body">{@render children()}</div>
 </PushedPage>
@@ -21,7 +21,5 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);
-		width: 100%;
-		max-width: 30rem;
 	}
 </style>
