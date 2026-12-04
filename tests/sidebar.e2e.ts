@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { importGame, open } from './app.ts';
 
 test.describe('the desktop sidebar', () => {
 	test.skip(({ isMobile }) => isMobile, 'phones keep the tab bar');
@@ -11,7 +12,7 @@ test.describe('the desktop sidebar', () => {
 		page
 	}) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.goto('/');
+		await open(page, 'home');
 		await expect(main(page).getByRole('link', { name: 'Play', exact: true })).toBeVisible();
 		await expect(main(page)).toHaveCount(1);
 		expect((await main(page).boundingBox())!.width).toBeCloseTo(248, 0);
@@ -30,7 +31,7 @@ test.describe('the desktop sidebar', () => {
 
 	test('is the rail below 1200px, without a way to widen it', async ({ page }) => {
 		await page.setViewportSize({ width: 1024, height: 800 });
-		await page.goto('/');
+		await open(page, 'home');
 		await expect(main(page).getByRole('link', { name: 'Puzzles' })).toBeVisible();
 		expect((await main(page).boundingBox())!.width).toBeCloseTo(76, 0);
 		await expect(page.getByRole('button', { name: 'Widen the sidebar' })).toBeHidden();
@@ -40,9 +41,7 @@ test.describe('the desktop sidebar', () => {
 		page
 	}) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.goto('/more/data');
-		await page.locator('input[type=file]').setInputFiles('tests/fixtures/review-game.json');
-		await expect(page.getByText('Imported 1 game.')).toBeVisible();
+		await importGame(page);
 		const links = main(page).getByRole('list').getByRole('link');
 		await expect(links).toHaveText(['Home', 'Puzzles', 'Analysis', 'More']);
 		await expect(main(page).getByRole('link', { name: 'More', exact: true })).toHaveAttribute(
@@ -71,7 +70,7 @@ test.describe('a pull past either end of the page', () => {
 	test.use({ serviceWorkers: 'block', hasTouch: true, viewport: { width: 1440, height: 900 } });
 
 	test("uncovers the sidebar's colour beside it, wide or narrowed", async ({ page, context }) => {
-		await page.goto('/play');
+		await open(page, 'play');
 		await expect(page.getByRole('radio', { name: /^Pip\b/ })).toBeVisible();
 		const cdp = await context.newCDPSession(page);
 		const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y: number) =>

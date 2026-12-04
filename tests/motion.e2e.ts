@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { importGame, open, openReview, settled } from './app.ts';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -32,8 +33,6 @@ async function recordTransitions(page: Page) {
 	return () => page.evaluate(() => (window as unknown as { motions: string[] }).motions);
 }
 
-const settled = (page: Page) => expect(page.locator('html')).not.toHaveAttribute('data-navigation');
-
 const section = (page: Page, name: string) =>
 	page
 		.getByRole('navigation', { name: 'Main' })
@@ -42,7 +41,7 @@ const section = (page: Page, name: string) =>
 		.click();
 
 test('a switch in the settings slides to its new state', async ({ page }) => {
-	await page.goto('/more/gameplay');
+	await open(page, 'gameplay');
 	const toggle = page.locator('.toggle').filter({ hasText: 'Show legal moves' });
 	await toggle.click();
 	expect(await moving(page, '.toggle')).toBeGreaterThan(0);
@@ -50,7 +49,7 @@ test('a switch in the settings slides to its new state', async ({ page }) => {
 
 test('moving to another section cross-fades the screens', async ({ page }) => {
 	const motions = await recordTransitions(page);
-	await page.goto('/');
+	await open(page, 'home');
 	await section(page, 'Puzzles');
 	await expect(page).toHaveURL(/\/puzzles$/);
 	await settled(page);
@@ -65,7 +64,7 @@ test('a pushed screen slides in on a phone and shifts in beside the sidebar', as
 	isMobile
 }) => {
 	const motions = await recordTransitions(page);
-	await page.goto('/more');
+	await open(page, 'more');
 	await page
 		.getByRole('main')
 		.getByRole('link', { name: /^Appearance/ })
@@ -81,10 +80,10 @@ test('a pushed screen slides in on a phone and shifts in beside the sidebar', as
 test('under reduced motion the screen changes at once', async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	const motions = await recordTransitions(page);
-	await page.goto('/');
+	await open(page, 'home');
 	await section(page, 'Puzzles');
 	await expect(page).toHaveURL(/\/puzzles$/);
-	await page.goto('/more');
+	await open(page, 'more');
 	await page
 		.getByRole('main')
 		.getByRole('link', { name: /^Appearance/ })
@@ -96,10 +95,8 @@ test('under reduced motion the screen changes at once', async ({ page }) => {
 test("a review's move by move is a step pushed over its summary", async ({ page, isMobile }) => {
 	test.setTimeout(240_000);
 	const motions = await recordTransitions(page);
-	await page.goto('/more/data');
-	await page.locator('input[type=file]').setInputFiles('tests/fixtures/review-game.json');
-	await expect(page.getByText('Imported 1 game.')).toBeVisible();
-	await page.goto('/review/e2e-review-game');
+	await importGame(page);
+	await openReview(page);
 	const start = page.getByRole('button', { name: 'Start review' });
 	await expect(start).toBeEnabled({ timeout: 180_000 });
 	await start.click();

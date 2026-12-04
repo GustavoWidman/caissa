@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
+import { open } from './app.ts';
 import encodeQR from 'qr';
 import { syncClient } from '#lib/sync/client.ts';
 import { deriveKeys, syncLink } from '#lib/sync/keys.ts';
@@ -73,7 +74,7 @@ test('the QR decoder loads only once the player scans, and the code it reads lin
 		if (request.resourceType() === 'script') scripts.add(new URL(request.url()).pathname);
 	});
 
-	await page.goto('/account');
+	await open(page, 'account');
 	await expect(page.getByRole('button', { name: 'Turn on' })).toBeVisible();
 	await page.waitForLoadState('networkidle');
 	const settings = [...scripts];
