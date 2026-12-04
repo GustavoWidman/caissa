@@ -3,6 +3,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import type { DrawShape } from '@lichess-org/chessground/draw';
 	import type { Key } from '@lichess-org/chessground/types';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import EvalGraph, { GRAPH_CLASSES } from '#lib/analysis/EvalGraph.svelte';
@@ -67,7 +68,8 @@
 	 */
 	const tall = new MediaQuery('(min-height: 820px)');
 	const session = new ReviewSession();
-	let mode = $state<'summary' | 'moves'>('summary');
+	/** The summary, or move by move: `?step=moves`, a step pushed within the screen. */
+	const mode = $derived(page.url.searchParams.get('step') === 'moves' ? 'moves' : 'summary');
 	let ply = $state(0);
 	let orientation = $state<Color>('white');
 	let retry = $state.raw<Retry>({ kind: 'off' });
@@ -262,9 +264,12 @@
 		ply = Math.max(0, Math.min(fens.length - 1, target));
 	}
 
-	function start() {
-		mode = 'moves';
-		go(1);
+	const summaryUrl = $derived(resolve('/review/[id]', { id: page.params.id! }));
+
+	/** Steps through the moves from `target`, pushing the step from the summary. */
+	function enter(target: number) {
+		go(target);
+		if (mode === 'summary') void goto(`${summaryUrl}?step=moves`);
 	}
 
 	function setRetry(kind: 'trying' | 'shown') {
@@ -350,11 +355,8 @@
 
 <svelte:head><title>Game review · caissa</title></svelte:head>
 
-<NavBar title="Game review" parent={resolve('/games')}>
+<NavBar title="Game review" parent={mode === 'moves' ? summaryUrl : resolve('/games')}>
 	{#snippet actions()}
-		{#if mode === 'moves'}
-			<Button size="sm" variant="ghost" onclick={() => (mode = 'summary')}>Summary</Button>
-		{/if}
 		<IconButton icon="more" label="More" size="lg" onclick={() => (moreOpen = true)} />
 	{/snippet}
 </NavBar>
@@ -366,10 +368,7 @@
 		marks={graphMarks}
 		current={mode === 'summary' ? last : ply}
 		{describe}
-		onjump={(index) => {
-			mode = 'moves';
-			go(index);
-		}}
+		onjump={enter}
 	/>
 {/snippet}
 
@@ -422,7 +421,9 @@
 {/snippet}
 
 {#snippet startChoice()}
-	<Button variant="primary" size="lg" block onclick={start} disabled={!review}>Start review</Button>
+	<Button variant="primary" size="lg" block onclick={() => enter(1)} disabled={!review}>
+		Start review
+	</Button>
 {/snippet}
 
 {#if phase.kind === 'missing'}

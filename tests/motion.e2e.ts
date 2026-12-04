@@ -92,3 +92,24 @@ test('under reduced motion the screen changes at once', async ({ page }) => {
 	await expect(page).toHaveURL(/\/more\/appearance$/);
 	expect(await motions()).toEqual([]);
 });
+
+test("a review's move by move is a step pushed over its summary", async ({ page, isMobile }) => {
+	test.setTimeout(240_000);
+	const motions = await recordTransitions(page);
+	await page.goto('/more/data');
+	await page.locator('input[type=file]').setInputFiles('tests/fixtures/review-game.json');
+	await expect(page.getByText('Imported 1 game.')).toBeVisible();
+	await page.goto('/review/e2e-review-game');
+	const start = page.getByRole('button', { name: 'Start review' });
+	await expect(start).toBeEnabled({ timeout: 180_000 });
+	await start.click();
+	await expect(page).toHaveURL(/\/review\/e2e-review-game\?step=moves$/);
+	await expect(page.getByRole('button', { name: 'Next move' })).toBeVisible();
+	await settled(page);
+	if (isMobile) await page.getByRole('button', { name: 'Back' }).click();
+	else await page.goBack();
+	await expect(page).toHaveURL(/\/review\/e2e-review-game$/);
+	await expect(start).toBeVisible();
+	await settled(page);
+	expect(await motions()).toEqual(isMobile ? ['slide', 'slide-back'] : ['shift', 'shift-back']);
+});
