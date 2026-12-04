@@ -1,5 +1,6 @@
 mod address;
 mod admin;
+mod held;
 mod protocol;
 mod relay;
 mod store;
@@ -77,6 +78,11 @@ struct Serve {
     signup: Signup,
     #[command(flatten)]
     db: admin::Db,
+    /// The file of server keys that seal the sync keys of server-held passkeys, one per line,
+    /// the first sealing; defaults to passkey-keys beside the database, created with one new key
+    /// when missing
+    #[arg(long, value_name = "PATH")]
+    passkey_keys: Option<PathBuf>,
     #[command(flatten)]
     sync_limits: sync::Limits,
 }
@@ -114,12 +120,27 @@ async fn run(serve: Serve) -> Result<(), Box<dyn std::error::Error>> {
             }
             let path: PathBuf = serve.db.path()?;
             let lock = store::lock(&path)?;
-            let store = store::Store::open(&path)?;
+            let mut store = store::Store::open(&path)?;
+            let keys =
+                (serve.passkey_keys.clone()).unwrap_or_else(|| path.with_file_name("passkey-keys"));
+            let held = held::Held::new(&serve.origins, held::ServerKeys::load(&keys)?);
+            let (resealed, lost) = held.reseal(&mut store)?;
+            if resealed > 0 {
+                println!(
+                    "caissa: sealed {resealed} server-held passkeys under the first server key"
+                );
+            }
+            if lost > 0 {
+                eprintln!(
+                    "caissa: no server key opens {lost} server-held passkeys; they no longer sign in"
+                );
+            }
             Some(Arc::new(sync::Sync::new(
                 sync::Config {
                     signup,
                     limits: serve.sync_limits,
                     client_ip_header: serve.client_ip_header.clone(),
+                    held,
                 },
                 store,
                 Some(lock),

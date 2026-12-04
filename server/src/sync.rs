@@ -26,8 +26,11 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use webauthn_rs::prelude::{PublicKeyCredential, RegisterPublicKeyCredential};
+
 use crate::address::client_of;
-use crate::store::{self, Created, Hash, OverQuota, PasskeyPut, Record, Store, Write};
+use crate::held::{Held, Refused, Unstarted};
+use crate::store::{self, Created, Hash, Kept, OverQuota, PasskeyPut, Record, Store, Write};
 
 /// Who may create an account.
 #[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -90,6 +93,7 @@ pub struct Config {
     pub signup: Signup,
     pub limits: Limits,
     pub client_ip_header: Option<HeaderName>,
+    pub held: Held,
 }
 
 pub struct Sync {
@@ -97,6 +101,7 @@ pub struct Sync {
     limits: Limits,
     client_ip_header: Option<HeaderName>,
     store: Arc<Mutex<Store>>,
+    held: Arc<Held>,
     meters: Mutex<HashMap<String, Meter>>,
     /// The database's lock, held while the server runs; see [`store::lock`].
     _lock: Option<File>,
@@ -135,6 +140,7 @@ impl Sync {
             limits: config.limits,
             client_ip_header: config.client_ip_header,
             store: Arc::new(Mutex::new(store)),
+            held: Arc::new(config.held),
             meters: Mutex::default(),
             _lock: lock,
         }
@@ -187,8 +193,10 @@ impl Sync {
         }
     }
 
-    /// Forgets each client that is back to a full allowance and created no account this hour.
+    /// Forgets each client that is back to a full allowance and created no account this hour,
+    /// and each passkey challenge past its time.
     pub fn sweep(&self) {
+        self.held.sweep(tokio::time::Instant::now());
         let now = Instant::now();
         let (rate, burst) = (
             self.limits.requests_per_second as f64,
@@ -249,6 +257,7 @@ impl Failure {
     const BAD_REQUEST: Failure = Failure(StatusCode::BAD_REQUEST, "bad_request");
     const UNAUTHORIZED: Failure = Failure(StatusCode::UNAUTHORIZED, "unauthorized");
     const NOT_FOUND: Failure = Failure(StatusCode::NOT_FOUND, "not_found");
+    const PASSKEY_REFUSED: Failure = Failure(StatusCode::FORBIDDEN, "passkey_refused");
     const INTERNAL: Failure = Failure(StatusCode::INTERNAL_SERVER_ERROR, "internal");
 }
 
@@ -289,6 +298,16 @@ pub fn router(sync: Option<Arc<Sync>>) -> Router {
         .route("/sync/v1/accounts", post(create_account))
         .route("/sync/v1/changes", get(changes))
         .route("/sync/v1/push", post(push))
+        .route(
+            "/sync/v1/passkeys",
+            get(list_passkeys).post(add_held_passkey),
+        )
+        .route("/sync/v1/passkeys/registrations", post(start_registration))
+        .route("/sync/v1/passkeys/sign-ins", post(start_sign_in))
+        .route(
+            "/sync/v1/passkeys/assertions",
+            post(sign_in_with_held_passkey),
+        )
         .route(
             "/sync/v1/passkeys/{hash}",
             get(get_passkey).put(put_passkey).delete(delete_passkey),
@@ -639,14 +658,176 @@ async fn put_passkey(
     }
     let put = sync
         .authed(who, move |store, account| {
-            store.put_passkey(account, &hash, &wrapped, MAX_PASSKEYS, store::now())
+            store.put_passkey(
+                account,
+                &hash,
+                &Kept::Wrapped(wrapped),
+                MAX_PASSKEYS,
+                store::now(),
+            )
         })
         .await?;
+    passkey_put(put)?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+fn passkey_put(put: PasskeyPut) -> Result<(), Failure> {
     match put {
-        PasskeyPut::Stored => Ok(StatusCode::NO_CONTENT.into_response()),
+        PasskeyPut::Stored => Ok(()),
         PasskeyPut::Taken => Err(Failure(StatusCode::CONFLICT, "passkey_taken")),
         PasskeyPut::Full => Err(Failure(StatusCode::CONFLICT, "too_many_passkeys")),
     }
+}
+
+#[derive(Serialize)]
+struct ListedOut {
+    hash: String,
+    held: bool,
+    created: i64,
+}
+
+#[derive(Serialize)]
+struct PasskeysOut {
+    passkeys: Vec<ListedOut>,
+}
+
+async fn list_passkeys(
+    State(sync): State<Arc<Sync>>,
+    headers: HeaderMap,
+) -> Result<Response, Failure> {
+    let who = Bearer::of(&headers)?;
+    let listed = sync
+        .authed(who, |store, account| store.passkeys(account))
+        .await?;
+    let passkeys = (listed.into_iter())
+        .map(|p| ListedOut {
+            hash: encode(&p.hash),
+            held: p.held,
+            created: p.created_at,
+        })
+        .collect();
+    Ok(json(StatusCode::OK, &PasskeysOut { passkeys }))
+}
+
+#[derive(Serialize)]
+struct ChallengeOut {
+    challenge: String,
+}
+
+fn challenge(started: Result<Vec<u8>, Unstarted>) -> Result<Response, Failure> {
+    match started {
+        Ok(challenge) => Ok(json(
+            StatusCode::OK,
+            &ChallengeOut {
+                challenge: encode(&challenge),
+            },
+        )),
+        Err(Unstarted::Origin) => Err(Failure::NOT_FOUND),
+        Err(Unstarted::Full) => Err(Failure(StatusCode::TOO_MANY_REQUESTS, "too_many_requests")),
+    }
+}
+
+fn origin(headers: &HeaderMap) -> Option<String> {
+    let origin = headers.get(header::ORIGIN)?.to_str().ok()?;
+    Some(origin.to_owned())
+}
+
+async fn start_registration(
+    State(sync): State<Arc<Sync>>,
+    headers: HeaderMap,
+) -> Result<Response, Failure> {
+    let who = Bearer::of(&headers)?;
+    let origin = origin(&headers);
+    let held = sync.held.clone();
+    let now = tokio::time::Instant::now();
+    let started = sync
+        .authed(who, move |_, account| {
+            Ok(held.start_registration(origin.as_deref(), account, now))
+        })
+        .await?;
+    challenge(started)
+}
+
+async fn start_sign_in(
+    State(sync): State<Arc<Sync>>,
+    headers: HeaderMap,
+) -> Result<Response, Failure> {
+    let origin = origin(&headers);
+    challenge(
+        sync.held
+            .start_sign_in(origin.as_deref(), tokio::time::Instant::now()),
+    )
+}
+
+#[derive(Deserialize)]
+struct NewHeldPasskey {
+    challenge: String,
+    key: String,
+    credential: RegisterPublicKeyCredential,
+}
+
+#[derive(Serialize)]
+struct HashOut {
+    hash: String,
+}
+
+async fn add_held_passkey(
+    State(sync): State<Arc<Sync>>,
+    headers: HeaderMap,
+    request: Body,
+) -> Result<Response, Failure> {
+    let who = Bearer::of(&headers)?;
+    let input: NewHeldPasskey = body(request, sync.limits.max_request_bytes).await?;
+    let key: [u8; 32] = decode(&input.key).ok_or(Failure::BAD_REQUEST)?;
+    let challenge = URL_SAFE_NO_PAD
+        .decode(&input.challenge)
+        .map_err(|_| Failure::BAD_REQUEST)?;
+    let held = sync.held.clone();
+    let now = tokio::time::Instant::now();
+    let added = sync
+        .authed(who, move |store, account| {
+            let Ok((hash, kept)) = held.register(&challenge, account, &key, &input.credential, now)
+            else {
+                return Ok(Err(Failure::PASSKEY_REFUSED));
+            };
+            let put = store.put_passkey(account, &hash, &kept, MAX_PASSKEYS, store::now())?;
+            Ok(passkey_put(put).map(|()| hash))
+        })
+        .await??;
+    Ok(json(
+        StatusCode::CREATED,
+        &HashOut {
+            hash: encode(&added),
+        },
+    ))
+}
+
+#[derive(Deserialize)]
+struct Assertion {
+    challenge: String,
+    credential: PublicKeyCredential,
+}
+
+#[derive(Serialize)]
+struct KeyOut {
+    key: String,
+}
+
+async fn sign_in_with_held_passkey(
+    State(sync): State<Arc<Sync>>,
+    request: Body,
+) -> Result<Response, Failure> {
+    let input: Assertion = body(request, sync.limits.max_request_bytes).await?;
+    let challenge = URL_SAFE_NO_PAD
+        .decode(&input.challenge)
+        .map_err(|_| Failure::BAD_REQUEST)?;
+    let held = sync.held.clone();
+    let now = tokio::time::Instant::now();
+    let key = sync
+        .run(move |store| held.sign_in(store, &challenge, &input.credential, now))
+        .await?
+        .map_err(|Refused| Failure::PASSKEY_REFUSED)?;
+    Ok(json(StatusCode::OK, &KeyOut { key: encode(&key) }))
 }
 
 async fn delete_passkey(
