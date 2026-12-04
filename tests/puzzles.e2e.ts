@@ -15,7 +15,10 @@ for (const file of readdirSync('static/lichess-puzzles').filter((f) => f.endsWit
 		SOLUTIONS.set(id, { fen, moves: moves.split(' '), themes: themes.map((i) => THEMES[i]!) });
 }
 
-const stage = (page: Page) => page.locator('.stage[data-puzzle]');
+/** Where the puzzles are solved. */
+const SOLVE = '/puzzles/solve';
+
+const stage = (page: Page) => page.locator('[data-puzzle][data-ready]');
 
 /** The puzzle on the board, once it waits for the player's move. */
 async function dealt(page: Page) {
@@ -165,7 +168,7 @@ test.describe('puzzles', () => {
 	test.use({ serviceWorkers: 'block' });
 
 	test('solves a puzzle, which raises the rating, then deals the next', async ({ page }) => {
-		await page.goto('/puzzles');
+		await page.goto(SOLVE);
 		await expect(rating(page)).toHaveText('1500');
 		const puzzle = await dealt(page);
 		for (let i = 1; i < puzzle.moves.length; i += 2) {
@@ -187,7 +190,7 @@ test.describe('puzzles', () => {
 	});
 
 	test('fails a puzzle on a wrong move, then retries or shows the solution', async ({ page }) => {
-		await page.goto('/puzzles');
+		await page.goto(SOLVE);
 		const puzzle = await dealt(page);
 		await drag(page, wrongMove(puzzle.fen, puzzle.moves));
 		await expect(page.getByText('That’s not the move.')).toBeVisible();
@@ -197,10 +200,13 @@ test.describe('puzzles', () => {
 		await expect(page.getByText('Try again')).toBeVisible();
 		await expect(stage(page)).toHaveAttribute('data-ready', 'true');
 
-		await page.getByRole('button', { name: 'Solution' }).click();
+		// The tools come back in place of the choice.
+		const tools = page.getByRole('navigation', { name: 'Puzzle controls' });
+		await tools.getByRole('button', { name: 'Solution' }).click();
 		await expect(page.getByText('Solution shown')).toBeVisible();
 		await expect(page.locator('.score .change').filter({ visible: true })).toHaveText(/^−\d+$/);
 		await expect(page.getByRole('list', { name: 'Latest puzzles' })).toContainText('Failed');
+		await expect(tools).toHaveCount(0);
 		await expect(page.getByRole('link', { name: 'Analyse' })).toHaveAttribute(
 			'href',
 			new RegExp(`^/analysis\\?fen=.+&moves=${puzzle.moves.join('%2C')}&`)
@@ -208,7 +214,7 @@ test.describe('puzzles', () => {
 	});
 
 	test('takes a hint, which counts the puzzle as failed', async ({ page }) => {
-		await page.goto('/puzzles');
+		await page.goto(SOLVE);
 		const puzzle = await dealt(page);
 		await page.getByRole('button', { name: 'Hint' }).click();
 		await expect(
@@ -223,7 +229,7 @@ test.describe('puzzles', () => {
 	});
 
 	test('resumes the puzzle on the board after a reload', async ({ page }) => {
-		await page.goto('/puzzles');
+		await page.goto(SOLVE);
 		const puzzle = await dealt(page);
 		await page.reload();
 		expect((await dealt(page)).id).toBe(puzzle.id);
@@ -231,7 +237,7 @@ test.describe('puzzles', () => {
 
 	test('shows each puzzle in place, then plays only the set-up move', async ({ page }) => {
 		await filmBoard(page);
-		await page.goto('/puzzles');
+		await page.goto(SOLVE);
 		const first = await dealt(page);
 		// The set-up move's slide has landed.
 		await page.waitForTimeout(500);
@@ -256,18 +262,29 @@ test.describe('puzzles', () => {
 		expectShownInPlace(await frames(page), next, solved);
 	});
 
-	test('trains a theme', async ({ page }) => {
+	test('trains the theme picked on the hub, and keeps it picked', async ({ page }) => {
 		await page.goto('/puzzles');
-		await dealt(page);
-		await page.getByRole('button', { name: 'Theme: Healthy mix' }).click();
-		await page
-			.getByRole('dialog', { name: 'Themes' })
-			.getByRole('button', { name: /^Fork/ })
-			.click();
-		await expect(page.getByRole('button', { name: 'Theme: Fork' })).toBeVisible();
+		const themes = page.getByRole('radiogroup', { name: 'Theme' });
+		await expect(themes.getByRole('radio', { name: 'Healthy mix' })).toBeChecked();
+		await themes.getByRole('radio', { name: 'Fork' }).click();
+		await page.getByRole('link', { name: 'Solve puzzles' }).click();
+		await expect(page).toHaveURL(/\/puzzles\/solve\?theme=fork$/);
+		await expect(page).toHaveTitle(/^Fork · Puzzles/);
 		expect((await dealt(page)).themes).toContain('fork');
-		await page.reload();
-		await expect(page.getByRole('button', { name: 'Theme: Fork' })).toBeVisible();
+
+		await page.goto('/puzzles');
+		await expect(themes.getByRole('radio', { name: 'Fork' })).toBeChecked();
+		await expect(page.getByRole('link', { name: 'Continue puzzle' })).toBeVisible();
+		await themes.getByRole('radio', { name: 'Pin' }).click();
+		await expect(page.getByRole('link', { name: 'Solve puzzles' })).toBeVisible();
+	});
+
+	test('leaves the hub to resume the puzzle left unfinished', async ({ page }) => {
+		await page.goto(SOLVE);
+		const puzzle = await dealt(page);
+		await page.goto('/puzzles');
+		await page.getByRole('link', { name: 'Continue puzzle' }).click();
+		expect((await dealt(page)).id).toBe(puzzle.id);
 	});
 });
 
@@ -276,7 +293,7 @@ test.describe('puzzles on a phone', () => {
 	test.use({ serviceWorkers: 'block' });
 
 	test('spans the board across the screen, with nothing to scroll', async ({ page }) => {
-		await page.goto('/puzzles');
+		await page.goto(SOLVE);
 		await dealt(page);
 		const box = (await page.locator('cg-board').boundingBox())!;
 		const width = page.viewportSize()!.width;
@@ -305,7 +322,7 @@ test('deals puzzles offline from the shards fetched before', async ({ page, cont
 			timeout: 30_000
 		})
 		.toBe(true);
-	await page.goto('/puzzles');
+	await page.goto(SOLVE);
 	const first = await dealt(page);
 	await page.getByRole('button', { name: 'Solution' }).click();
 	await expect(page.getByText('Solution shown')).toBeVisible();
@@ -337,7 +354,7 @@ test.describe('on a desktop', () => {
 			await expect(page.locator('cg-board')).toBeVisible();
 			const game = (await page.locator('cg-board').boundingBox())!;
 
-			await page.goto('/puzzles');
+			await page.goto(SOLVE);
 			await dealt(page);
 			const puzzle = (await page.locator('cg-board').boundingBox())!;
 			for (const key of ['x', 'y', 'width', 'height'] as const)
