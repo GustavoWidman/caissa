@@ -93,6 +93,11 @@ browsers. Their passkeys can only be server-held.
    - Otherwise, or when the server holds no wrapped key under the hash, the app sends the
      assertion to the server, which verifies it and answers the sync key.
 
+   Either way, the app takes the key only when it derives the account id that the assertion's
+   user handle names. The authenticator gives the user handle, the account id the passkey was
+   made with, so a server cannot sign a device in to an account of its own choosing and sync the
+   device's games into it. An assertion with no user handle signs in to nothing.
+
 **Settings › Account** lists the account's passkeys, each as end to end or as held by the
 server, and deletes any of them. Deleting a passkey, or the account, deletes what the server
 keeps for it.
