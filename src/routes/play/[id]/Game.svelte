@@ -1,3 +1,8 @@
+<script lang="ts" module>
+	/** The new game a rematch opened, and what its bot opens with in place of a greeting. */
+	let rematched: { readonly id: string; readonly line: string } | null = null;
+</script>
+
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -12,6 +17,7 @@
 	import { isCheck, sanOf, turnOf } from '#lib/chess/position.ts';
 	import type { Color, GameResult, Score, SquareName, Uci } from '#lib/chess/types.ts';
 	import { botFace } from '#lib/bots/faces.ts';
+	import { REMATCH_LINES } from '#lib/bots/index.ts';
 	import { playerFace } from '#lib/faces/own.ts';
 	import { nextMood, type MoodState } from '#lib/game/mood.ts';
 	import type { GameSession } from '#lib/game/session.svelte.ts';
@@ -259,19 +265,27 @@
 					: 'Rematch'
 	);
 
+	/** A rematch swaps colours, and its bot speaks as one who has just played the player. */
 	function rematch() {
 		if (online) return online.offerRematch();
-		void launch(
-			newGame({
-				bot: session.bot ?? null,
-				color: home,
-				timeControl: record.timeControl,
-				assists: session.active,
-				playerName: settings.current.playerName
-			}),
-			{ replace: true }
-		);
+		const game = newGame({
+			bot: session.bot ?? null,
+			color: other(home),
+			timeControl: record.timeControl,
+			assists: session.active,
+			playerName: settings.current.playerName
+		});
+		const outcome =
+			over?.winner === null ? 'drew' : over?.winner === session.botColor ? 'won' : 'lost';
+		rematched = { id: game.id, line: REMATCH_LINES[outcome] };
+		void launch(game, { replace: true });
 	}
+
+	const reopened = untrack(() => (rematched?.id === record.id ? rematched.line : null));
+	/** What the bot says: on a rematch, its line for meeting again in place of its greeting. */
+	const said = $derived(
+		reopened && session.speech === session.bot?.lines.greet ? reopened : session.speech
+	);
 
 	const typing = new MoveTyping(
 		() => (session.isLive && session.phase.kind === 'human' ? session.liveFen : null),
@@ -390,7 +404,7 @@
 <!-- The result card says the bot's last line, so the bubble stays quiet once it opens. -->
 {#snippet speech(placement: 'above' | 'inline')}
 	<Speech
-		line={over && !endedBefore ? null : session.speech}
+		line={over && !endedBefore ? null : said}
 		{placement}
 		speaker={placement === 'inline' ? speaker : undefined}
 	/>

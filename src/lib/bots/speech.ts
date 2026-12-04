@@ -70,3 +70,13 @@ export function speechFor(state: SpeechState, spokeAt: number | null): Speech | 
 	if (spokeAt !== null && ply - spokeAt < QUIET_PLIES) return null;
 	return speechAfter(state);
 }
+
+/**
+ * What any bot says as a rematch begins, in place of its greeting: they have met. Keyed by
+ * how the game before ended for the bot.
+ */
+export const REMATCH_LINES = {
+	won: 'Back for more?',
+	lost: 'Again! I’m ready this time.',
+	drew: 'Let’s settle it this time.'
+} as const;
