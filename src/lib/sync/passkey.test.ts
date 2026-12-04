@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { syncClient } from './client.ts';
+import { syncClient, type Fetch } from './client.ts';
 import { FakeServer } from './fake-server.ts';
 import { deriveKeys, newSyncKey } from './keys.ts';
 import { addPasskey, signInWithPasskey, unwrap, wrap, type Credentials } from './passkey.ts';
@@ -296,6 +296,62 @@ describe('a sync key the server hands out for a passkey', () => {
 
 			expect(await signIn(server, manager)).toEqual({ kind: 'unknown' });
 		}
+	});
+});
+
+/** A server with every passkey challenge taken, which answers each request for one with 429. */
+function outOfChallenges(server: FakeServer): Fetch {
+	return async (input, init) => {
+		const { pathname } = new URL(input instanceof Request ? input.url : input);
+		if (/^\/sync\/v1\/passkeys\/(registrations|sign-ins)$/.test(pathname))
+			return Response.json({ error: 'too_many_requests' }, { status: 429 });
+		return server.fetch(input, init);
+	};
+}
+
+describe('a server out of passkey challenges', () => {
+	it('keeps no end-to-end passkey from being added or signing in', async () => {
+		const server = new FakeServer();
+		const fetch = outOfChallenges(server);
+		const manager = passwordManager();
+		const key = newSyncKey();
+		const keys = await deriveKeys(key);
+		const client = syncClient({ origin: ORIGIN, credentials: keys, fetch });
+		await client.createAccount();
+		const { consent } = player(true);
+
+		expect(
+			await addPasskey({ credentials: manager.credentials, client, key, account: keys.id, consent })
+		).toBe('added');
+		const signedIn = signInWithPasskey({
+			credentials: manager.credentials,
+			client: syncClient({ origin: ORIGIN, fetch })
+		});
+		expect(await signedIn).toEqual({ kind: 'key', key });
+	});
+
+	it('says so for a passkey without prf, and drops the new one', async () => {
+		const server = new FakeServer();
+		const fetch = outOfChallenges(server);
+		const manager = passwordManager({ prf: false });
+		const dropped = forgotten();
+		const key = newSyncKey();
+		const keys = await deriveKeys(key);
+		const client = syncClient({ origin: ORIGIN, credentials: keys, fetch });
+		await client.createAccount();
+		const { consent, asked } = player(true);
+
+		await expect(
+			addPasskey({ credentials: manager.credentials, client, key, account: keys.id, consent })
+		).rejects.toMatchObject({ code: 'too_many_requests' });
+		expect(asked.times).toBe(0);
+		expect(dropped).toHaveLength(1);
+		await expect(
+			signInWithPasskey({
+				credentials: manager.credentials,
+				client: syncClient({ origin: ORIGIN, fetch })
+			})
+		).rejects.toMatchObject({ code: 'too_many_requests' });
 	});
 });
 
