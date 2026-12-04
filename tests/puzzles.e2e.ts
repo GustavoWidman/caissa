@@ -132,6 +132,18 @@ function frames(page: Page): Promise<BoardFrame[]> {
 	});
 }
 
+/** The frames filmed until the board holds `pieces` still. */
+async function filmUntilStill(page: Page, pieces: string): Promise<BoardFrame[]> {
+	const shot: BoardFrame[] = [];
+	await expect
+		.poll(async () => {
+			shot.push(...(await frames(page)));
+			return shot.at(-1);
+		})
+		.toMatchObject({ moving: 0, pieces });
+	return shot;
+}
+
 /** The pieces of a position as a board frame lists them, after `moves` from `fen`. */
 function piecesOf(fen: string, moves: readonly string[] = []): string {
 	const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
@@ -246,27 +258,30 @@ test.describe('puzzles', () => {
 		await filmBoard(page);
 		await page.goto(SOLVE);
 		const first = await dealt(page);
-		// The set-up move's slide has landed.
-		await page.waitForTimeout(500);
-		expectShownInPlace(await frames(page), first, '');
+		const setUp = piecesOf(first.fen, first.moves.slice(0, 1));
+		expectShownInPlace(await filmUntilStill(page, setUp), first, '');
 
 		await page.reload();
 		await dealt(page);
 		await page.waitForTimeout(500);
 		const resumed = await frames(page);
 		expect(resumed.filter((f) => f.pieces !== '').map((f) => f.pieces)).toEqual(
-			resumed.filter((f) => f.pieces !== '').map(() => piecesOf(first.fen, first.moves.slice(0, 1)))
+			resumed.filter((f) => f.pieces !== '').map(() => setUp)
 		);
 		expect(Math.max(...resumed.map((f) => f.moving))).toBe(0);
 
 		await page.getByRole('button', { name: 'Solution' }).click();
 		await expect(page.getByText('Solution shown')).toBeVisible();
-		await expect.poll(async () => (await frames(page)).at(-1)?.moving).toBe(0);
+		// The solution plays out on the board a moment after the screen says so.
 		const solved = piecesOf(first.fen, first.moves);
+		await filmUntilStill(page, solved);
 		await page.getByRole('button', { name: 'Next puzzle' }).click();
 		const next = await dealt(page);
-		await page.waitForTimeout(500);
-		expectShownInPlace(await frames(page), next, solved);
+		expectShownInPlace(
+			await filmUntilStill(page, piecesOf(next.fen, next.moves.slice(0, 1))),
+			next,
+			solved
+		);
 	});
 
 	test('trains the theme picked on the hub, and keeps it picked', async ({ page }) => {
