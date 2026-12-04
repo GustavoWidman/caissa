@@ -98,10 +98,9 @@
 		try {
 			const signedIn = await session.signInWithPasskey();
 			if (signedIn.kind === 'key') offer(signedIn.key);
-			else if (signedIn.kind === 'unsupported')
-				error = 'Passkeys do not work with this browser or password manager. Scan a code instead.';
 			else if (signedIn.kind === 'unknown')
-				error = 'No account on this server goes with that passkey.';
+				error =
+					'No account on this server goes with that passkey. Scan a code from a signed-in device instead.';
 		} catch (failure) {
 			error = errorText(failure);
 		}
