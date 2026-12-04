@@ -33,8 +33,8 @@
 	interface Props {
 		fen: Fen;
 		/**
-		 * The positions from the start to `fen`, which ends it. A jump of more than one move
-		 * between two such lines replays the moves in between rather than jumping straight there.
+		 * The positions from the start to `fen`, which ends it. A jump of two or three moves
+		 * between two such lines replays the moves in between; a longer one animates straight there.
 		 */
 		line?: readonly Fen[];
 		orientation: Color;
