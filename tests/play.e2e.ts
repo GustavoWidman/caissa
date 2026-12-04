@@ -420,7 +420,7 @@ test.describe('premoves', () => {
 		release();
 	});
 
-	test('the button by your name drops every premove', async ({ page }) => {
+	test('the message area counts the premoves, and its button drops them all', async ({ page }) => {
 		const release = await holdBot(page);
 		await startAgainst(page, 'Pip');
 		await drag(page, 'e2e4');
@@ -429,9 +429,14 @@ test.describe('premoves', () => {
 		await expect(cancel).toHaveCount(0);
 		await premove(page, 'd2d4', 2);
 		await premove(page, 'b1c3', 4);
+		await expect(page.getByRole('status').filter({ hasText: 'premoves queued' })).toContainText(
+			'2'
+		);
+		const board = await page.locator('cg-board').boundingBox();
 		await cancel.click();
 		await expect(page.locator('square.premove:visible')).toHaveCount(0);
 		await expect(cancel).toHaveCount(0);
+		expect(await page.locator('cg-board').boundingBox()).toEqual(board);
 		release();
 	});
 
