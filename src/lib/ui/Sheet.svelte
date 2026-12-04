@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import IconButton from './IconButton.svelte';
+	import { closeAfterExit } from './dialog.ts';
 
 	interface Props {
 		open: boolean;
@@ -13,14 +14,21 @@
 	let { open = $bindable(), title, onclose, children }: Props = $props();
 
 	let dialog: HTMLDialogElement;
+	/** Whether the sheet is on its way out, sliding away before it closes. */
+	let closing = $state(false);
 
 	$effect(() => {
-		if (open && !dialog.open) {
-			dialog.showModal();
-			// The sheet takes focus itself, so its close button shows no focus ring on open.
-			dialog.focus();
+		if (open) {
+			closing = false;
+			if (!dialog.open) {
+				dialog.showModal();
+				// The sheet takes focus itself, so its close button shows no focus ring on open.
+				dialog.focus();
+			}
+		} else if (dialog.open && !closing) {
+			closing = true;
+			closeAfterExit(dialog, () => !open);
 		}
-		if (!open && dialog.open) dialog.close();
 	});
 
 	/** How far a finger has pulled the sheet down by its top, or null when nothing pulls. */
@@ -41,25 +49,35 @@
 
 	function release() {
 		if (pull === null) return;
-		const dismiss = pull > DISMISS_PX;
-		pull = null;
-		if (dismiss) dialog.close();
+		// A sheet pulled far enough slides away from where the finger left it.
+		if (pull > DISMISS_PX) open = false;
+		else pull = null;
 	}
 </script>
 
 <dialog
 	bind:this={dialog}
 	class="sheet"
+	class:closing
 	tabindex="-1"
 	aria-label={title}
+	aria-hidden={closing || undefined}
+	inert={closing}
 	onclose={() => {
 		// The close event arrives a task after closing, by which time a key may have reopened it.
 		if (dialog.open) return;
+		closing = false;
+		pull = null;
 		open = false;
 		onclose?.();
 	}}
-	oncancel={() => (open = false)}
-	onclick={(e) => e.target === dialog && dialog.close()}
+	oncancel={(e) => {
+		e.preventDefault();
+		open = false;
+	}}
+	onclick={(e) => {
+		if (e.target === dialog) open = false;
+	}}
 >
 	<div class="panel" class:pulled={pull !== null} style:translate={pull ? `0 ${pull}px` : null}>
 		<div
@@ -73,7 +91,7 @@
 			<span class="handle" aria-hidden="true"></span>
 			<header>
 				<h2>{title}</h2>
-				<IconButton icon="close" label="Close" onclick={() => dialog.close()} />
+				<IconButton icon="close" label="Close" onclick={() => (open = false)} />
 			</header>
 		</div>
 		<div class="body">
@@ -113,7 +131,11 @@
 
 	.sheet::backdrop {
 		background: var(--scrim);
-		animation: fade var(--dur) var(--ease);
+		animation: fade var(--dur) var(--ease-out);
+	}
+
+	.closing::backdrop {
+		animation: fade-out var(--dur) var(--ease-in) forwards;
 	}
 
 	.panel {
@@ -125,11 +147,15 @@
 		border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 		box-shadow: var(--shadow-3);
 		padding-bottom: var(--safe-bottom);
-		animation: rise var(--dur-slow) var(--ease);
+		animation: rise var(--dur-slow) var(--ease-out);
+	}
+
+	.closing .panel {
+		animation: sink var(--dur) var(--ease-in) forwards;
 	}
 
 	.panel:not(.pulled) {
-		transition: translate var(--dur) var(--ease);
+		transition: translate var(--dur) var(--ease-out);
 	}
 
 	/* A finger on the top of the sheet pulls it down, and far enough closes it. */
@@ -159,7 +185,9 @@
 	.body {
 		overflow-y: auto;
 		overscroll-behavior: contain;
-		padding: 0 var(--space-4) var(--space-4);
+		scrollbar-width: thin;
+		padding: 0 max(var(--space-4), var(--safe-right)) var(--space-4)
+			max(var(--space-4), var(--safe-left));
 	}
 
 	@media (min-width: 760px) {
@@ -177,6 +205,10 @@
 			animation-name: slide;
 		}
 
+		.closing .panel {
+			animation-name: slide-out;
+		}
+
 		.handle {
 			display: none;
 		}
@@ -192,14 +224,32 @@
 		}
 	}
 
+	@keyframes fade-out {
+		to {
+			opacity: 0;
+		}
+	}
+
 	@keyframes rise {
 		from {
 			translate: 0 100%;
 		}
 	}
 
+	@keyframes sink {
+		to {
+			translate: 0 100%;
+		}
+	}
+
 	@keyframes slide {
 		from {
+			translate: 100% 0;
+		}
+	}
+
+	@keyframes slide-out {
+		to {
 			translate: 100% 0;
 		}
 	}
