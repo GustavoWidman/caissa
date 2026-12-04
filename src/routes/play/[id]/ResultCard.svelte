@@ -42,7 +42,6 @@
 		rematchDisabled = false
 	}: Props = $props();
 
-	const OPEN_DELAY_MS = 700;
 	const MIN_PLIES = 4;
 	const SIDES: readonly Color[] = ['white', 'black'];
 	const ROWS: readonly MoveClass[] = ['brilliant', 'great', 'best', 'mistake', 'miss', 'blunder'];
@@ -88,7 +87,7 @@
 		// The engines go to the review. A game against a friend stays open, since the two
 		// sides may still settle its ending.
 		if (!session.vsRemote) session.dispose();
-		const timer = setTimeout(() => (shown = open = true), OPEN_DELAY_MS);
+		shown = open = true;
 		void (async () => {
 			const store = await getStore();
 			if (summarised) void analysis.load(store, record.id);
@@ -96,7 +95,6 @@
 			ratings = { before: playerRating(others), after: playerRating([...others, record]) };
 		})();
 		return () => {
-			clearTimeout(timer);
 			analysis.dispose();
 		};
 	});
