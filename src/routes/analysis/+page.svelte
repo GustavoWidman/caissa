@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { MediaQuery, SvelteMap } from 'svelte/reactivity';
-	import { slide } from 'svelte/transition';
-	import { duration, easeOut } from '#lib/ui/motion.ts';
 	import type { DrawShape } from '@lichess-org/chessground/draw';
 	import type { Key } from '@lichess-org/chessground/types';
 	import { page } from '$app/state';
@@ -25,6 +23,7 @@
 		type TreeNode
 	} from '#lib/analysis/tree.ts';
 	import Board from '#lib/board/Board.svelte';
+	import BoardScreen from '#lib/board/BoardScreen.svelte';
 	import { marksToShapes } from '#lib/board/overlays.ts';
 	import { loadOpeningBook, type OpeningBook } from '#lib/chess/openings.ts';
 	import { findMarks, type OverlayKind } from '#lib/chess/overlays.ts';
@@ -45,6 +44,7 @@
 	import Sheet from '#lib/ui/Sheet.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
 	import Toggle from '#lib/ui/Toggle.svelte';
+	import Toolbar, { type Tool } from '#lib/ui/Toolbar.svelte';
 	import { annotationShape } from '#lib/ui/classes.ts';
 	import { getStore } from '../store.ts';
 
@@ -64,7 +64,7 @@
 		{ value: '3', label: '3 lines' }
 	] as const;
 
-	const phone = new MediaQuery('(max-width: 759px)');
+	const desktop = new MediaQuery('(min-width: 760px)');
 
 	let tree = $state.raw<MoveTree>(treeFrom(START_FEN));
 	let selected = $state<NodeId>(ROOT);
@@ -79,6 +79,8 @@
 		checkable: settings.current.assists.checkable,
 		trapped: settings.current.assists.trapped
 	});
+	let aidsOpen = $state(false);
+	let menuOpen = $state(false);
 	let loadOpen = $state(false);
 	let loadText = $state('');
 	let loadError = $state('');
@@ -193,11 +195,19 @@
 	}
 
 	const lineEnd = $derived(lineFrom(tree, selected).at(-1)!.id);
+	/** Whether any move has been played, so the opening has a line to name. */
+	const played = $derived(rootOf(tree).children.length > 0);
 
 	function removeSelected() {
 		if (!node.move) return;
 		const parent = node.move.parent;
 		setTree(deleteNode(tree, selected), parent);
+	}
+
+	function openLoad() {
+		menuOpen = false;
+		loadError = '';
+		loadOpen = true;
 	}
 
 	function load(text: string) {
@@ -261,6 +271,8 @@
 		);
 	}
 
+	const flip = () => (orientation = other(orientation));
+
 	const typing = new MoveTyping(() => node.fen, playMove);
 	useShortcuts({
 		screen: () => 'analysis',
@@ -270,71 +282,127 @@
 			forward: { run: () => step(1) },
 			start: { run: () => (selected = ROOT) },
 			end: { run: () => (selected = lineEnd) },
-			flip: { run: () => (orientation = other(orientation)) }
+			flip: { run: flip }
 		}
 	});
+
+	const tools = $derived<Tool[]>([
+		{ icon: 'bolt', label: 'Engine', onclick: () => (engineOn = !engineOn), on: engineOn },
+		{ icon: 'flip', label: 'Flip', onclick: flip },
+		{ icon: 'pencil', label: 'Draw', onclick: () => (drawMode = !drawMode), on: drawMode },
+		{ icon: 'eye', label: 'Aids', onclick: () => (aidsOpen = true) },
+		{ icon: 'more', label: 'More', onclick: () => (menuOpen = true) }
+	]);
+	const deskTools: Tool[] = [{ icon: 'eye', label: 'Aids', onclick: () => (aidsOpen = true) }];
 </script>
 
 <svelte:head><title>Analysis · caissa</title></svelte:head>
 
-<div class="analysis">
-	<section class="stage" aria-label="Board">
-		<div class="board-row">
-			{#if engineOn}
-				<div
-					class="eval"
-					transition:slide={{ duration: phone.current ? duration('base') : 0, easing: easeOut }}
-				>
-					<EvalBar
-						score={evaluation?.score ?? null}
-						{orientation}
-						direction={phone.current ? 'horizontal' : 'vertical'}
-					/>
-				</div>
-			{/if}
-			<Board
-				fen={node.fen}
-				{line}
-				{orientation}
-				movable="both"
-				{lastMove}
-				lastMoveClass={moveClass}
-				{shapes}
-				{drawMode}
-				onmove={playMove}
-			/>
-			<TypedMove {typing} />
-		</div>
-		<div class="controls">
-			<IconButton
-				icon="first"
-				label="Start"
-				onclick={() => (selected = ROOT)}
-				disabled={!node.move}
-			/>
-			<IconButton
-				icon="prev"
-				label="Previous move"
-				onclick={() => step(-1)}
-				disabled={!node.move}
-			/>
-			<IconButton
-				icon="next"
-				label="Next move"
-				onclick={() => step(1)}
-				disabled={!node.children.length}
-			/>
-			<IconButton
-				icon="last"
-				label="End of line"
-				onclick={() => (selected = lineEnd)}
-				disabled={!node.children.length}
-			/>
-			<IconButton
-				icon="flip"
-				label="Flip board"
-				onclick={() => (orientation = other(orientation))}
-			/>
+{#snippet steps()}
+	{@const size = desktop.current ? 'md' : 'lg'}
+	<IconButton
+		icon="first"
+		label="Start"
+		{size}
+		onclick={() => (selected = ROOT)}
+		disabled={!node.move}
+	/>
+	<IconButton
+		icon="prev"
+		label="Previous move"
+		{size}
+		onclick={() => step(-1)}
+		disabled={!node.move}
+	/>
+	<IconButton
+		icon="next"
+		label="Next move"
+		{size}
+		onclick={() => step(1)}
+		disabled={!node.children.length}
+	/>
+	<IconButton
+		icon="last"
+		label="End of line"
+		{size}
+		onclick={() => (selected = lineEnd)}
+		disabled={!node.children.length}
+	/>
+{/snippet}
+
+{#snippet depth()}
+	<span class="depth tabular">
+		{#if engineOn}{evaluation ? `Depth ${evaluation.depth}` : 'Starting…'}{/if}
+	</span>
+{/snippet}
+
+<!-- Each line keeps to one row, and shows only the moves that fit it whole. -->
+{#snippet engineLines()}
+	<ol class="lines" aria-label="Engine lines">
+		{#if engineOn}
+			{#each evaluation?.lines ?? [] as pv, i (i)}
+				<li>
+					<button type="button" class="line" onclick={() => pv.pv[0] && playMove(pv.pv[0])}>
+						<span class="score tabular" class:black={signedScore(pv.score).includes('−')}>
+							{signedScore(pv.score)}
+						</span>
+						<span class="pv">
+							{#each sanLine(node.fen, pv.pv) as move, j (j)}<span>{move}</span>{/each}
+						</span>
+					</button>
+				</li>
+			{/each}
+		{/if}
+	</ol>
+{/snippet}
+
+{#snippet moveTree()}
+	<div class="moves">
+		<TreeMoves {tree} {selected} {classOf} onselect={(id) => (selected = id)} />
+	</div>
+{/snippet}
+
+<!-- On a phone the row stays while the engine is off, so the board keeps its place. -->
+{#snippet evalRow()}
+	{#if engineOn}
+		<EvalBar
+			score={evaluation?.score ?? null}
+			{orientation}
+			direction={desktop.current ? 'vertical' : 'horizontal'}
+		/>
+	{:else if !desktop.current}
+		<div class="track" aria-hidden="true"></div>
+	{/if}
+{/snippet}
+
+{#if !desktop.current}<h1 class="visually-hidden">Analysis</h1>{/if}
+
+<BoardScreen screen="analysis" nav={false} phoneBars={false} evaluation={evalRow}>
+	{#snippet board()}
+		<Board
+			fen={node.fen}
+			{line}
+			{orientation}
+			movable="both"
+			{lastMove}
+			lastMoveClass={moveClass}
+			{shapes}
+			{drawMode}
+			onmove={playMove}
+		/>
+		<TypedMove {typing} />
+	{/snippet}
+
+	<!-- On a wider screen the bar over the board names the opening, the bar under it steps. -->
+	{#snippet opponent()}
+		{#if played}<OpeningName fens={line} />{/if}
+	{/snippet}
+
+	{#snippet own()}
+		<div class="steps">
+			{@render steps()}
+			<span class="spacer"></span>
+			<IconButton icon="flip" label="Flip board" onclick={flip} />
 			<IconButton
 				icon="pencil"
 				label="Draw arrows"
@@ -342,39 +410,49 @@
 				onclick={() => (drawMode = !drawMode)}
 			/>
 		</div>
-	</section>
+	{/snippet}
 
-	<aside class="panel">
-		<h1 class:visually-hidden={phone.current}>Analysis</h1>
-		<section class="engine" aria-label="Engine">
+	{#snippet strip()}
+		<div class="steps">{@render steps()}</div>
+	{/snippet}
+
+	{#snippet message()}
+		{#if desktop.current}
 			<div class="engine-head">
 				<Toggle label="Engine" bind:checked={engineOn} />
-				{#if engineOn}
-					<span class="depth tabular">
-						{evaluation ? `Depth ${evaluation.depth}` : 'Starting…'}
-					</span>
-				{/if}
+				{@render depth()}
 			</div>
+			{@render engineLines()}
+		{:else}
 			{#if engineOn}
-				<Segmented label="Engine lines" options={LINE_OPTIONS} bind:value={lineCount} />
-				<ol class="lines">
-					{#each evaluation?.lines ?? [] as line, i (i)}
-						<li>
-							<button type="button" class="line" onclick={() => line.pv[0] && playMove(line.pv[0])}>
-								<span class="score tabular" class:black={signedScore(line.score).includes('−')}>
-									{signedScore(line.score)}
-								</span>
-								<span class="pv">{sanLine(node.fen, line.pv)}</span>
-							</button>
-						</li>
-					{/each}
-				</ol>
+				<div class="engine" style:--count={lineCount}>
+					{@render depth()}
+					{@render engineLines()}
+				</div>
 			{/if}
-		</section>
+			{#if played}<OpeningName fens={line} />{/if}
+			{@render moveTree()}
+		{/if}
+	{/snippet}
 
-		<OpeningName fens={line} />
-		<TreeMoves {tree} {selected} {classOf} onselect={(id) => (selected = id)} />
+	{#snippet controls()}
+		<Toolbar
+			label="Analysis controls"
+			tools={desktop.current ? deskTools : tools}
+			variant={desktop.current ? 'tile' : 'bar'}
+		/>
+	{/snippet}
 
+	{#snippet head()}
+		<h1>Analysis</h1>
+		<div class="head-actions">
+			<Button size="sm" variant="ghost" icon="upload" onclick={openLoad}>Load</Button>
+			<IconButton icon="download" label="Download PGN" onclick={exportPgn} />
+		</div>
+	{/snippet}
+
+	{#snippet panel()}
+		{@render moveTree()}
 		<div class="node-actions">
 			<Button
 				size="sm"
@@ -387,25 +465,56 @@
 			<Button size="sm" variant="ghost" icon="trash" onclick={removeSelected} disabled={!node.move}>
 				Delete
 			</Button>
-			<span class="spacer"></span>
-			<Button
-				size="sm"
-				variant="ghost"
-				icon="upload"
-				onclick={() => ((loadError = ''), (loadOpen = true))}
-			>
-				Load
-			</Button>
-			<IconButton icon="download" label="Download PGN" onclick={exportPgn} />
 		</div>
+	{/snippet}
+</BoardScreen>
 
-		<section class="aids" aria-label="Aids">
-			{#each AIDS as aid (aid.key)}
-				<Toggle label={aid.label} bind:checked={aids[aid.key]} />
-			{/each}
-		</section>
-	</aside>
-</div>
+<Sheet bind:open={aidsOpen} title="Aids">
+	<div class="line-count">
+		<span>Engine lines</span>
+		<Segmented label="Engine lines" options={LINE_OPTIONS} bind:value={lineCount} />
+	</div>
+	{#each AIDS as aid (aid.key)}
+		<Toggle label={aid.label} bind:checked={aids[aid.key]} />
+	{/each}
+</Sheet>
+
+<Sheet bind:open={menuOpen} title="Analysis">
+	<div class="menu">
+		<Button size="lg" icon="upload" onclick={openLoad}>Load</Button>
+		<Button
+			size="lg"
+			icon="download"
+			onclick={() => {
+				menuOpen = false;
+				exportPgn();
+			}}
+		>
+			Download PGN
+		</Button>
+		<Button
+			size="lg"
+			onclick={() => {
+				menuOpen = false;
+				tree = promote(tree, selected);
+			}}
+			disabled={!node.move || isMainline(tree, selected)}
+		>
+			Promote
+		</Button>
+		<Button
+			size="lg"
+			icon="trash"
+			onclick={() => {
+				menuOpen = false;
+				removeSelected();
+			}}
+			disabled={!node.move}
+		>
+			Delete
+		</Button>
+	</div>
+</Sheet>
 
 <Sheet bind:open={loadOpen} title="Load a position">
 	<form
@@ -439,78 +548,93 @@
 </Sheet>
 
 <style>
-	.analysis {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--space-3);
-		padding: calc(var(--space-2) + var(--status-bar)) var(--space-2) var(--space-4);
+	/* An evaluation bar's track, empty, holding its row while the engine is off. */
+	.track {
+		height: 18px;
+		border-radius: var(--radius-sm);
+		background: var(--surface-2);
+		outline: 1px solid var(--border);
+		outline-offset: -1px;
 	}
 
-	.stage {
+	.steps {
+		flex: 1;
 		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-		min-width: 0;
-	}
-
-	.board-row {
-		position: relative;
-	}
-
-	.eval {
-		padding-bottom: var(--space-2);
-	}
-
-	.controls {
-		display: flex;
-		justify-content: center;
+		align-items: center;
+		justify-content: space-evenly;
 		gap: var(--space-1);
 	}
 
-	.panel {
+	.spacer {
+		flex: 1;
+	}
+
+	h1 {
+		font-size: var(--text-lg);
+	}
+
+	.head-actions {
 		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-		min-width: 0;
-		padding: var(--space-3);
-		background: var(--surface);
-		border-radius: var(--radius-lg);
+		align-items: center;
+		gap: var(--space-1);
 	}
 
 	.engine {
+		flex: none;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2);
+		gap: var(--space-1);
+	}
+
+	.engine .lines {
+		--row: 1.5rem;
+		height: calc(var(--count) * var(--row));
 	}
 
 	.engine-head {
+		--row: 1.75rem;
+		flex: none;
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
+		height: var(--row);
 	}
 
 	.engine-head :global(.toggle) {
 		flex: 1;
+		min-height: 0;
+		padding: 0;
 	}
 
 	.depth {
 		color: var(--text-faint);
-		font-size: var(--text-sm);
+		font-size: var(--text-xs);
 	}
 
+	/* A line's row, the same height whether it holds a line or waits for one. */
 	.lines {
+		--row: 1.75rem;
+		flex: none;
 		margin: 0;
 		padding: 0;
 		list-style: none;
-		min-height: 1.75rem;
+	}
+
+	.engine-head + .lines {
+		height: calc(3 * var(--row));
+	}
+
+	.lines li {
+		height: var(--row);
 	}
 
 	.line {
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		gap: var(--space-2);
 		width: 100%;
-		padding: var(--space-1);
+		height: 100%;
+		padding: 0 var(--space-1);
 		border: 0;
 		border-radius: var(--radius-sm);
 		background: none;
@@ -540,53 +664,68 @@
 		color: var(--white-side);
 	}
 
+	/* The moves that do not fit the row whole wrap onto a second one, out of sight. */
 	.pv {
+		flex: 1;
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: 0.3em;
+		height: 1lh;
 		min-width: 0;
 		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 		color: var(--text-muted);
 	}
 
-	.panel :global(.tree) {
-		min-height: 6rem;
-		max-height: 14rem;
-		border-top: 1px solid var(--border);
-		border-bottom: 1px solid var(--border);
+	.pv > span {
+		white-space: nowrap;
+	}
+
+	.moves {
+		flex: 1 1 0;
+		display: flex;
+		flex-direction: column;
+		min-height: 3rem;
+	}
+
+	.moves :global(.tree) {
+		flex: 1;
+		min-height: 0;
 	}
 
 	.node-actions {
 		display: flex;
 		align-items: center;
 		gap: var(--space-1);
+		padding: var(--space-2);
+		border-top: 1px solid var(--border);
 	}
 
-	.spacer {
-		flex: 1;
+	.line-count {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+		min-height: 3rem;
 	}
 
-	.aids {
+	.line-count :global(.segmented) {
+		flex: none;
+		width: 15rem;
+	}
+
+	.menu {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
-		column-gap: var(--space-4);
+		grid-template-columns: 1fr 1fr;
+		gap: var(--space-2);
+		padding-bottom: var(--space-3);
 	}
 
+	/* Room above the text area for its focus ring, which the sheet's scrolling body would cut. */
 	.load {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-	}
-
-	@media (max-width: 759px) {
-		/* The board spans the screen, out past the page's padding, square at the screen's edges. */
-		.board-row {
-			--board-radius: 0;
-			margin-inline: calc(-1 * var(--space-2));
-		}
-
-		.eval {
-			padding-inline: var(--space-2);
-		}
+		padding-top: var(--space-1);
 	}
 
 	.error {
@@ -617,47 +756,5 @@
 
 	.file:focus-within {
 		outline: 2px solid var(--focus);
-	}
-
-	@media (min-width: 760px) {
-		.analysis {
-			grid-template-columns: minmax(0, min(100%, calc(var(--app-height) - 7rem))) min(
-					24rem,
-					max(20rem, 30vw)
-				);
-			justify-content: center;
-			align-items: start;
-			gap: var(--space-5);
-			padding: var(--space-5) calc(var(--space-5) + var(--eval-gutter));
-		}
-
-		.eval {
-			position: absolute;
-			inset: 0 calc(100% + var(--space-2)) 0 auto;
-			padding: 0;
-		}
-
-		.panel {
-			position: sticky;
-			top: var(--space-5);
-			max-height: calc(var(--app-height) - 2 * var(--space-5));
-			padding: var(--space-4);
-		}
-
-		.panel :global(.tree) {
-			flex: 1;
-			max-height: none;
-		}
-	}
-
-	@media (min-width: 760px) and (max-aspect-ratio: 5/6) {
-		.analysis {
-			grid-template-columns: minmax(0, min(100%, calc(var(--app-height) - 24rem)));
-		}
-
-		.panel {
-			position: static;
-			max-height: none;
-		}
 	}
 </style>
