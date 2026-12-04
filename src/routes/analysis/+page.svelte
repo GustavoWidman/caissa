@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import { fade, fly } from 'svelte/transition';
 	import { MediaQuery, SvelteMap } from 'svelte/reactivity';
 	import type { DrawShape } from '@lichess-org/chessground/draw';
 	import type { Key } from '@lichess-org/chessground/types';
@@ -39,6 +40,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import EvalBar from '#lib/ui/EvalBar.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
+	import { duration, easeIn, easeOut, glide, leave } from '#lib/ui/motion.ts';
 	import OpeningName from '#lib/ui/OpeningName.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
@@ -71,6 +73,12 @@
 	let orientation = $state<Color>('white');
 	let drawMode = $state(false);
 	let engineOn = $state(true);
+	// On a phone what follows the engine's lines glides to where their coming or going leaves it.
+	$effect.pre(() => {
+		void engineOn;
+		const following = document.querySelectorAll('[data-region=message] > :not(.engine)');
+		void tick().then(glide(following));
+	});
 	let lineCount = $state<'1' | '2' | '3'>('2');
 	let aids = $state<Record<Aid, boolean>>({
 		annotations: true,
@@ -341,7 +349,10 @@
 	<ol class="lines" aria-label="Engine lines">
 		{#if engineOn}
 			{#each evaluation?.lines ?? [] as pv, i (i)}
-				<li>
+				<li
+					in:fade|global={{ duration: duration('base'), easing: easeOut }}
+					out:fade|global={{ duration: duration('fast'), easing: easeIn }}
+				>
 					<button type="button" class="line" onclick={() => pv.pv[0] && playMove(pv.pv[0])}>
 						<span class="score tabular" class:black={signedScore(pv.score).includes('−')}>
 							{signedScore(pv.score)}
@@ -425,7 +436,12 @@
 			{@render engineLines()}
 		{:else}
 			{#if engineOn}
-				<div class="engine" style:--count={lineCount}>
+				<div
+					class="engine"
+					style:--count={lineCount}
+					in:fly={{ y: -8, duration: duration('base'), easing: easeOut }}
+					out:leave
+				>
 					{@render depth()}
 					{@render engineLines()}
 				</div>
