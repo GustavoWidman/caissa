@@ -151,8 +151,8 @@
 	}
 
 	.accuracy {
-		min-width: 5rem;
-		padding: var(--space-half) var(--space-3);
+		min-width: 4rem;
+		padding: var(--space-half) var(--space-2);
 		border-radius: var(--radius-sm);
 		font-size: var(--text-xl);
 		font-weight: var(--weight-heavy);
@@ -211,7 +211,7 @@
 
 	.count,
 	.rating {
-		width: 3.5rem;
+		width: 2.5rem;
 		text-align: center;
 		font-weight: var(--weight-heavy);
 	}

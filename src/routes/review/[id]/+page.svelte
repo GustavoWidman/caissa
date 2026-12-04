@@ -689,6 +689,10 @@
 		.head-flip {
 			display: none;
 		}
+
+		.title {
+			font-size: var(--text-lg);
+		}
 	}
 
 	.head-tools {
@@ -715,7 +719,7 @@
 
 	@media (min-width: 760px) {
 		.summary-pane {
-			padding: var(--space-3) var(--space-4);
+			padding: var(--space-3);
 		}
 	}
 </style>
