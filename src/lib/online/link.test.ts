@@ -31,14 +31,16 @@ async function side(
 	relay: MemoryRelay,
 	direct?: MemoryDirect,
 	instance?: string,
-	pace: { ratePerSecond?: number; burst?: number } = { ratePerSecond: 100_000, burst: 1000 }
+	pace: { ratePerSecond?: number; burst?: number; retransmitMs?: number } = {}
 ): Promise<Side> {
 	const link = new Link({
 		cipher: await createCipher({ invite, role }),
 		relay: relay.end(role),
 		direct: direct?.connector(role),
-		retransmitMs: 40,
 		instance,
+		ratePerSecond: 100_000,
+		burst: 1000,
+		retransmitMs: 40,
 		...pace
 	});
 	links.push(link);
@@ -49,13 +51,13 @@ async function side(
 	return s;
 }
 
-async function setup({ seed = 1, direct = false } = {}) {
+async function setup({ seed = 1, direct = false, retransmitMs = 40 } = {}) {
 	const invite = newInvite();
 	const random = mulberry32(seed);
 	const relay = new MemoryRelay(random);
 	const dc = direct ? new MemoryDirect(random) : undefined;
-	const host = await side(invite, 'host', relay, dc);
-	const guest = await side(invite, 'guest', relay, dc);
+	const host = await side(invite, 'host', relay, dc, undefined, { retransmitMs });
+	const guest = await side(invite, 'guest', relay, dc, undefined, { retransmitMs });
 	relay.connect();
 	return { invite, relay, direct: dc, host, guest };
 }
@@ -225,7 +227,8 @@ describe('link under faults', () => {
 	});
 
 	it('sends what waited once, not once per event, when the relay comes back', async () => {
-		const { relay, host, guest } = await setup({ seed: 13 });
+		// No timer resends within the test, however slowly the acknowledgements come back.
+		const { relay, host, guest } = await setup({ seed: 13, retransmitMs: 60_000 });
 		await exchange(host, guest, 3);
 		relay.disconnect('host');
 		await until(() => host.link.state === 'reconnecting');
