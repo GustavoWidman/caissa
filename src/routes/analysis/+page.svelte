@@ -345,6 +345,7 @@
 	</section>
 
 	<aside class="panel">
+		<h1 class:visually-hidden={phone.current}>Analysis</h1>
 		<section class="engine" aria-label="Engine">
 			<div class="engine-head">
 				<Toggle label="Engine" bind:checked={engineOn} />
