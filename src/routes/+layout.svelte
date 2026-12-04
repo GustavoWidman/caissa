@@ -7,6 +7,7 @@
 	import { afterNavigate, beforeNavigate, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import { loadPieceSet } from '#lib/board/themes.ts';
 	import { ownFaceSpec } from '#lib/faces/own.ts';
 	import ShortcutsSheet from '#lib/keys/ShortcutsSheet.svelte';
 	import { SCREEN_MOTION, moveOf, screenOf, type Tab } from '#lib/shell/screens.ts';
@@ -102,6 +103,12 @@
 			})
 		);
 	});
+
+	/**
+	 * Loads the pieces ahead of any board, so a board that comes in with a step or a screen, as a
+	 * review's moves or the puzzles, has its pieces in its first frame.
+	 */
+	$effect(() => void loadPieceSet(settings.current.pieces));
 
 	/** Whether the browser animated the last step through history itself, as Safari does a swipe. */
 	let animated = false;
