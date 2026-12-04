@@ -71,13 +71,15 @@ Some password managers have no `prf`, such as Bitwarden on iPhone and in Firefox
 browsers. Their passkeys can only be server-held.
 
 1. **Add a passkey.** The app asks the server for a registration challenge, then creates a
-   discoverable credential for the host with that challenge and the `prf` extension.
-   - With `prf`, the app runs one assertion that evaluates PRF on the fixed salt
-     `SHA-256("caissa sync passkey")`. The 32-byte output gives a wrapping key through
-     HKDF-SHA-256 with the info `caissa sync passkey`. The app stores
-     `nonce ‖ AES-GCM(wrapping key, sync key)` on the server under `SHA-256(credential id)`.
-     The server never verifies this passkey: the wrapped key is useless without the PRF
-     output, and only the authenticator can compute that.
+   discoverable credential for the host with that challenge and the `prf` extension. It then
+   runs one assertion with the new credential that evaluates PRF on the fixed salt
+   `SHA-256("caissa sync passkey")`, whatever the creation said of `prf`: some password
+   managers leave it out of a new credential's results yet run it on an assertion.
+   - With a PRF output, the 32 bytes give a wrapping key through HKDF-SHA-256 with the info
+     `caissa sync passkey`. The app stores `nonce ‖ AES-GCM(wrapping key, sync key)` on the
+     server under `SHA-256(credential id)`. The server never verifies this passkey: the
+     wrapped key is useless without the PRF output, and only the authenticator can compute
+     that.
    - Without a PRF output, the app asks the player first. It says that caissa's server will
      keep the sync key for this passkey and could read the account's synced games, and that
      scanning a code links a device without that. When the player agrees, the app sends the
