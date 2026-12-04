@@ -2,7 +2,7 @@
 	import type { Color, Score } from '#lib/chess/types.ts';
 	import { expectedPoints } from '#lib/review/points.ts';
 	import { fade } from 'svelte/transition';
-	import { formatScore } from './format.ts';
+	import { formatLead } from './format.ts';
 	import { duration, easeIn, easeOut } from './motion.ts';
 
 	interface Props {
@@ -21,13 +21,7 @@
 
 	const share = $derived(score ? expectedPoints(score) : 0.5);
 	/** White's lead as a number, signed only when Black leads, since the label stays put. */
-	const label = $derived.by(() => {
-		if (!score) return '';
-		const text = formatScore(score);
-		if (score.kind === 'mate')
-			return score.moves === 0 ? text : `${score.winner === 'black' ? '−' : ''}${text}`;
-		return score.cp < 0 ? `−${text}` : text;
-	});
+	const label = $derived(score ? formatLead(score) : '');
 	/** The label is a chip in the leading side's colour, so it reads whatever fill lies under it. */
 	const whiteLeads = $derived(share >= 0.5);
 </script>
