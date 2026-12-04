@@ -191,6 +191,15 @@
 	--navbar-height: 2.75rem;
 	/** The smallest area a finger hits for sure, which every control reaches on a touch screen. */
 	--touch-target: 2.75rem;
+	/** How far a scrolling row fades out at either edge, and the mask that fades it. */
+	--edge-fade: 1.25rem;
+	--edge-fade-mask: linear-gradient(
+		to right,
+		transparent,
+		black var(--edge-fade),
+		black calc(100% - var(--edge-fade)),
+		transparent
+	);
 	/** The height of the app's screen, for layouts that fill it. */
 	--app-height: 100dvh;
 	/** The band over the status bar that every screen keeps clear and covers. */
