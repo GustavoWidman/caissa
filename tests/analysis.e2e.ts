@@ -8,12 +8,18 @@ async function clickSquare(page: Page, square: string) {
 	await page.mouse.click(box.x + (file + 0.5) * size, box.y + (7.5 - rank) * size);
 }
 
+/** Opens the Load sheet, which a phone keeps behind More. */
+async function openLoad(page: Page) {
+	if (page.viewportSize()!.width < 760) await page.getByRole('button', { name: 'More' }).click();
+	await page.getByRole('button', { name: 'Load', exact: true }).click();
+}
+
 test('steps through a pasted PGN, shows engine lines and branches a variation', async ({
 	page
 }) => {
 	await page.goto('/analysis');
-	await page.getByRole('button', { name: 'Load', exact: true }).click();
-	const sheet = page.getByRole('dialog');
+	await openLoad(page);
+	const sheet = page.getByRole('dialog', { name: 'Load a position' });
 	await sheet.getByLabel('PGN or FEN').fill('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *');
 	await sheet.getByRole('button', { name: 'Load', exact: true }).click();
 
@@ -35,7 +41,7 @@ test('steps through a pasted PGN, shows engine lines and branches a variation', 
 	await expect(moves.getByRole('button', { name: 'Nf3' })).toBeVisible();
 });
 
-test('places the eval bar above the board on a phone and beside it on a desktop', async ({
+test('places the eval bar above the board on a phone and beside it on a desktop, and the board stays put without it', async ({
 	page
 }, testInfo) => {
 	await page.goto('/analysis');
@@ -61,10 +67,7 @@ test('places the eval bar above the board on a phone and beside it on a desktop'
 
 	await page.getByText('Engine', { exact: true }).click();
 	await expect(bar).toHaveCount(0);
-	const off = (await board.boundingBox())!;
-	expect(off.width).toBeCloseTo(b.width, 0);
-	if (phone) expect(off.y).toBeLessThan(b.y);
-	else expect(off).toEqual(b);
+	expect(await board.boundingBox()).toEqual(b);
 });
 
 test('arrows and square highlights drawn by hand, with the mouse or by tapping', async ({
@@ -94,7 +97,7 @@ test('arrows and square highlights drawn by hand, with the mouse or by tapping',
 	await page.mouse.click(e4.x, e4.y, { button: 'right', delay: 50 });
 	await expect(page.locator('square.highlight:visible')).toHaveCount(0);
 
-	await page.getByRole('button', { name: 'Draw arrows' }).click();
+	await page.getByRole('button', { name: /^Draw/ }).click();
 	await clickSquare(page, 'd2');
 	await clickSquare(page, 'd4');
 	await expect(arrows).toHaveCount(2);
@@ -154,7 +157,9 @@ test('the board keeps following the moves after a promotion picked while the eng
 	expect(await pieceOn(page, 'e8')).toBe('');
 });
 
-test('a drag lands on the right squares after the eval bar moves the board', async ({ page }) => {
+test('a drag lands on the right squares after the engine is turned off and on', async ({
+	page
+}) => {
 	await page.goto('/analysis');
 	await expect(page.getByRole('meter', { name: 'Evaluation' })).toHaveCount(1, { timeout: 30_000 });
 	await page.getByText('Engine', { exact: true }).click();

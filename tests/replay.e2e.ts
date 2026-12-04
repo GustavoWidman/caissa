@@ -118,8 +118,10 @@ async function watch(page: Page) {
 
 async function loadAnalysis(page: Page, pgn: string) {
 	await page.goto('/analysis');
+	// A phone keeps Load behind More.
+	if (page.viewportSize()!.width < 760) await page.getByRole('button', { name: 'More' }).click();
 	await page.getByRole('button', { name: 'Load', exact: true }).click();
-	const sheet = page.getByRole('dialog');
+	const sheet = page.getByRole('dialog', { name: 'Load a position' });
 	await sheet.getByLabel('PGN or FEN').fill(pgn);
 	await sheet.getByRole('button', { name: 'Load', exact: true }).click();
 	// The board is measured next, so the sheet has to have finished sliding away.
