@@ -36,15 +36,32 @@
 	let scroller: HTMLElement;
 	let list: HTMLOListElement;
 
+	const current = () => scroller.querySelector<HTMLElement>(`[data-ply="${ply}"]`);
+
+	/** Whether the move on the board shows whole, clear of the faded edges. */
+	function whole(): boolean {
+		const el = current();
+		if (!el) return true;
+		const box = scroller.getBoundingClientRect();
+		const at = el.getBoundingClientRect();
+		const fade = parseFloat(getComputedStyle(scroller).getPropertyValue('--fade')) || 0;
+		return at.left >= box.left + fade - 1 && at.right <= box.right - fade + 1;
+	}
+
+	let check: ReturnType<typeof setTimeout> | undefined;
+
 	/** Centres the move on the board in the list, as far as the list can scroll. */
 	function reveal(behavior: ScrollBehavior) {
-		const current = scroller.querySelector<HTMLElement>(`[data-ply="${ply}"]`);
-		if (!current) return void (ply === 0 && scroller.scrollTo({ left: 0, top: 0, behavior }));
+		const el = current();
+		if (!el) return void (ply === 0 && scroller.scrollTo({ left: 0, top: 0, behavior }));
 		const box = scroller.getBoundingClientRect();
-		const el = current.getBoundingClientRect();
-		const left = el.left - box.left + scroller.scrollLeft - (box.width - el.width) / 2;
-		const top = el.top - box.top + scroller.scrollTop - (box.height - el.height) / 2;
+		const at = el.getBoundingClientRect();
+		const left = at.left - box.left + scroller.scrollLeft - (box.width - at.width) / 2;
+		const top = at.top - box.top + scroller.scrollTop - (box.height - at.height) / 2;
 		scroller.scrollTo({ left, top, behavior });
+		// A glide that a change of layout cut short, as a badge landing on the move, ends at once.
+		clearTimeout(check);
+		if (behavior === 'smooth') check = setTimeout(() => whole() || reveal('instant'), 600);
 	}
 
 	const glide = (): ScrollBehavior => (prefersReducedMotion.current ? 'instant' : 'smooth');
@@ -58,7 +75,10 @@
 			first = false;
 		});
 		observer.observe(list);
-		return () => observer.disconnect();
+		return () => {
+			observer.disconnect();
+			clearTimeout(check);
+		};
 	});
 </script>
 
@@ -165,10 +185,13 @@
 	}
 
 	@media (max-width: 759px) {
+		/* The strip fades at its edges, so a move passing out of sight never shows sliced. */
 		.move-list {
+			--fade: var(--edge-fade);
 			overflow-x: auto;
 			overflow-y: hidden;
 			scrollbar-width: none;
+			mask-image: var(--edge-fade-mask);
 		}
 
 		.move-list::-webkit-scrollbar {
@@ -181,7 +204,7 @@
 			gap: var(--space-1);
 			width: max-content;
 			margin-inline: auto;
-			padding: var(--space-1) var(--space-2);
+			padding: var(--space-1) var(--fade);
 		}
 
 		li,
@@ -199,7 +222,15 @@
 		}
 
 		.move {
+			position: relative;
 			font-size: var(--text-lg);
+		}
+
+		/* A finger's target reaches the strip's full height, past the move's own box. */
+		.move::after {
+			content: '';
+			position: absolute;
+			inset: calc((100% - 2.75rem) / 2) 0;
 		}
 
 		.move.empty:empty {

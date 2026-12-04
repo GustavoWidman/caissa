@@ -295,3 +295,28 @@ test.describe('the result card on a phone', () => {
 		await expectFits(page);
 	});
 });
+
+test('the move strip shows the move on the board whole, clear of its faded edges', async ({
+	page,
+	isMobile
+}) => {
+	test.skip(!isMobile, 'the moves stand in a strip under the board on a phone');
+	test.setTimeout(120_000);
+	await startAgainst(page, 'Pip');
+	const strip = page.locator('[data-region="strip"] .move-list');
+	for (let i = 0; i < 8; i++) {
+		await playQuietly(page, 1);
+		await page.waitForTimeout(800);
+		const box = (await strip.boundingBox())!;
+		const move = (await strip.locator('button.move.current').boundingBox())!;
+		const fade = await strip.evaluate((el) =>
+			parseFloat(getComputedStyle(el).getPropertyValue('--fade'))
+		);
+		expect(fade).toBeGreaterThan(0);
+		expect(move.x).toBeGreaterThanOrEqual(box.x + fade - 1);
+		expect(move.x + move.width).toBeLessThanOrEqual(box.x + box.width - fade + 1);
+	}
+	// The strip scrolls once the moves outgrow it, and fades rather than slices at its edges.
+	expect(await strip.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+	expect(await strip.evaluate((el) => getComputedStyle(el).maskImage)).toContain('gradient');
+});
