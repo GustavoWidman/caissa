@@ -18,7 +18,7 @@ export function rematchOf(game: GameRecord): boolean {
 			bot,
 			color: you,
 			timeControl: game.timeControl,
-			assists: { ...settings.current.assists },
+			assists: settings.current.assists,
 			playerName: settings.current.playerName
 		})
 	);

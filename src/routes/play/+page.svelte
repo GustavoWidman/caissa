@@ -112,7 +112,7 @@
 				bot: against,
 				color: side,
 				timeControl: TIME_CONTROLS.find((t) => t.id === time)?.control ?? null,
-				assists: $state.snapshot(assists),
+				assists,
 				playerName: settings.current.playerName
 			})
 		);

@@ -80,8 +80,9 @@ export function newGame({ bot, color, timeControl, assists, playerName }: NewGam
 		startFen: START_FEN,
 		moves: [],
 		clocks: [],
-		timeControl,
-		assists,
+		// Copies, so the record holds plain data whatever the caller passes, reactive state included.
+		timeControl: timeControl && { ...timeControl },
+		assists: { ...assists },
 		takebacks: 0,
 		hints: 0,
 		result: null
