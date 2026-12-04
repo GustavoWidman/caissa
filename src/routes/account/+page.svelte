@@ -293,7 +293,7 @@
 >
 	Your password manager cannot keep your sync key end to end. caissa's server can keep it for this
 	passkey instead, and the server could then read your synced games, puzzles and settings. Scanning
-	the code under Link a device links a new device without that.
+	the code under Link another device links a new device without that.
 </Dialog>
 
 <Dialog

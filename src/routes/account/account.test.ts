@@ -162,7 +162,7 @@ describe('a passkey', () => {
 			note: 'Passkey added. The server keeps your key for it.'
 		});
 		expect(addedText('declined')).toEqual({
-			note: 'No passkey added. To link a new device, scan the code under Link a device.'
+			note: 'No passkey added. To link a new device, scan the code under Link another device.'
 		});
 		const unsupported = addedText('unsupported');
 		expect(unsupported).toHaveProperty('error');

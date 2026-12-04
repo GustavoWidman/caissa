@@ -100,7 +100,7 @@ browsers. Their passkeys can only be server-held.
    made with, so a server cannot sign a device in to an account of its own choosing and sync the
    device's games into it. An assertion with no user handle signs in to nothing.
 
-**Settings › Account** lists the account's passkeys, each as end to end or as held by the
+**More › Account** lists the account's passkeys, each as end to end or as held by the
 server, and deletes any of them. Deleting a passkey, or the account, deletes what the server
 keeps for it.
 
