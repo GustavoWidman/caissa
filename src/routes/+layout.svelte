@@ -69,6 +69,8 @@
 	}
 
 	const systemDark = new MediaQuery('(prefers-color-scheme: dark)');
+	/** Only the theme: a change to any other setting leaves the page's transitions running. */
+	const theme = $derived(settings.current.theme);
 	let recolourings = 0;
 
 	/**
@@ -78,7 +80,6 @@
 	 * and the browser's bar switched at once.
 	 */
 	$effect(() => {
-		const { theme } = settings.current;
 		void systemDark.current;
 		const root = document.documentElement;
 		const recolouring = ++recolourings;
