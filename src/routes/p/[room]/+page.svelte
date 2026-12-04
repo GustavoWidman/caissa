@@ -18,6 +18,7 @@
 	import { playerRating } from '#lib/store/rating.ts';
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
+	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ConnectionChip from '#lib/ui/ConnectionChip.svelte';
 	import NavBar from '#lib/ui/NavBar.svelte';
 	import OpeningName from '#lib/ui/OpeningName.svelte';
@@ -196,10 +197,14 @@
 {:else if missing}
 	<div class="under-nav">
 		<Page title="Play a friend">
-			<div class="missing">
-				<p>This link is missing its key. Ask your friend to send it again.</p>
-				<Button variant="primary" href={resolve('/friend')} icon="link">Make a new link</Button>
-			</div>
+			<EmptyState
+				size="page"
+				text="This link is missing its key. Ask your friend to send it again."
+			>
+				{#snippet action()}
+					<Button variant="primary" href={resolve('/friend')} icon="link">Make a new link</Button>
+				{/snippet}
+			</EmptyState>
 		</Page>
 	</div>
 {/if}
@@ -212,14 +217,6 @@
 	}
 
 	.elsewhere {
-		color: var(--text-muted);
-	}
-
-	.missing {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--space-4);
 		color: var(--text-muted);
 	}
 </style>

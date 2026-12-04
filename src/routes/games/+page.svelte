@@ -5,14 +5,15 @@
 	import { REVIEW_DEPTH, covers } from '#lib/analysis/runner.ts';
 	import { studentOf } from '#lib/analysis/session.svelte.ts';
 	import { CAISSA_FACE } from '#lib/bots/faces.ts';
-	import Face from '#lib/faces/Face.svelte';
 	import type { GameId, GameRecord } from '#lib/store/index.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import GameRow from '#lib/ui/GameRow.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import Result from '#lib/ui/Result.svelte';
+	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { summarize } from '#lib/ui/games.ts';
 	import { library } from '../library.svelte.ts';
 	import { getStore } from '../store.ts';
@@ -43,16 +44,34 @@
 </script>
 
 <Page title="Games">
-	{#if games && games.length === 0}
-		<div class="empty panel">
-			<Face spec={CAISSA_FACE} size={56} />
-			<div class="empty-copy">
-				<p>No games yet. Play a bot, and every game you finish waits here for a review with me.</p>
-				<Button variant="primary" size="sm" href={resolve('/play')} icon="pawn">Play a bot</Button>
-			</div>
+	{#if !games}
+		<ul class="card list loading" aria-hidden="true">
+			{#each { length: 3 }, i (i)}
+				<li class="placeholder">
+					<Skeleton circle height="var(--row-media)" />
+					<span class="lines">
+						<Skeleton width="8rem" height="0.875rem" />
+						<Skeleton width="5rem" height="0.75rem" />
+					</span>
+				</li>
+			{/each}
+		</ul>
+	{:else if games.length === 0}
+		<div class="card padded">
+			<EmptyState
+				size="page"
+				face={CAISSA_FACE}
+				text="No games yet. Play a bot, and every game you finish waits here for a review with me."
+			>
+				{#snippet action()}
+					<Button variant="primary" size="sm" href={resolve('/play')} icon="pawn">
+						Play a bot
+					</Button>
+				{/snippet}
+			</EmptyState>
 		</div>
-	{:else if games}
-		<table class="panel">
+	{:else}
+		<table class="card">
 			<thead>
 				<tr>
 					<th scope="col">Opponent</th>
@@ -100,7 +119,7 @@
 			</tbody>
 		</table>
 
-		<ul class="panel list">
+		<ul class="card list">
 			{#each games as game (game.id)}
 				<li>
 					<GameRow {game} accuracy={accuracy[game.id]}>
@@ -123,26 +142,6 @@
 </Page>
 
 <style>
-	.panel {
-		background: var(--surface);
-		border-radius: var(--radius-lg);
-	}
-
-	.empty {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-4);
-		padding: var(--space-4);
-		color: var(--text-muted);
-	}
-
-	.empty-copy {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--space-3);
-	}
-
 	.list {
 		margin: 0;
 		padding: var(--space-1) 0;
@@ -156,6 +155,20 @@
 		height: 1px;
 		margin-left: calc(var(--space-4) + var(--row-media) + var(--space-3));
 		background: var(--border);
+	}
+
+	.placeholder {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		min-height: 3.5rem;
+		padding: var(--space-2) var(--space-4);
+	}
+
+	.lines {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
 	}
 
 	.actions {
@@ -247,7 +260,7 @@
 			display: table;
 		}
 
-		.list {
+		.list:not(.loading) {
 			display: none;
 		}
 	}

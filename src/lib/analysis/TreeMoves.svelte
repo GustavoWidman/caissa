@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { MoveClass } from '#lib/review/index.ts';
 	import ClassBadge from '#lib/ui/ClassBadge.svelte';
+	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import {
 		writeTree,
 		type MoveTree,
@@ -55,7 +56,7 @@
 
 <div class="tree" bind:this={scroller} aria-label="Moves">
 	{#if written.length === 0}
-		<p class="empty">Play a move on the board.</p>
+		<EmptyState text="Play a move on the board." />
 	{:else}
 		<p class="mainline">{@render line(written)}</p>
 	{/if}
@@ -132,10 +133,5 @@
 
 	.variation .move.current {
 		color: var(--text);
-	}
-
-	.empty {
-		color: var(--text-faint);
-		font-size: var(--text-sm);
 	}
 </style>

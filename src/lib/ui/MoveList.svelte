@@ -11,6 +11,7 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import type { Color } from '#lib/chess/types.ts';
 	import ClassBadge from './ClassBadge.svelte';
+	import EmptyState from './EmptyState.svelte';
 
 	interface Props {
 		moves: readonly MoveListItem[];
@@ -83,7 +84,7 @@
 
 <div class="move-list" bind:this={scroller}>
 	{#if moves.length === 0}
-		<p class="placeholder">No moves yet</p>
+		<div class="placeholder"><EmptyState text="No moves yet" /></div>
 	{/if}
 	<ol bind:this={list}>
 		{#each rows as row (row.number)}
@@ -161,8 +162,6 @@
 
 	.placeholder {
 		padding: var(--space-4);
-		color: var(--text-faint);
-		font-size: var(--text-sm);
 	}
 
 	@media (max-width: 759px) {

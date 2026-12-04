@@ -116,7 +116,7 @@
 	{:else if phase.kind === 'scanning'}
 		<Scanner onscan={(text) => read(text, 'code')} oncancel={() => (phase = { kind: 'choose' })} />
 	{:else if phase.kind === 'confirm'}
-		<div class="card ask">
+		<div class="card padded ask">
 			<h2>Link this device?</h2>
 			<p>Its games, puzzles and settings join your account and sync with your other devices.</p>
 			<div class="actions">
@@ -127,7 +127,7 @@
 			</div>
 		</div>
 	{:else if phase.kind === 'switch'}
-		<div class="card ask">
+		<div class="card padded ask">
 			<h2>Switch accounts?</h2>
 			<p>
 				This device syncs with another account. Switching adds its games, puzzles and settings to
@@ -141,7 +141,7 @@
 			</div>
 		</div>
 	{:else if phase.kind === 'same'}
-		<div class="card ask">
+		<div class="card padded ask">
 			<h2>Already linked</h2>
 			<p>This device already syncs with this account.</p>
 			<div class="actions">
@@ -226,7 +226,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
-		padding: var(--space-5);
 	}
 
 	.ask p {

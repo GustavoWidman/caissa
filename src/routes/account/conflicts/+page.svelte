@@ -47,7 +47,7 @@
 		{#each conflicts as conflict (conflict.id)}
 			{@const game = summarize(conflict.local)}
 			<section
-				class="conflict"
+				class="card padded conflict"
 				aria-labelledby="conflict-{conflict.id}"
 				out:slide={{ duration: duration('base'), easing: easeIn }}
 			>
@@ -109,9 +109,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-		padding: var(--space-4);
-		border-radius: var(--radius-lg);
-		background: var(--surface);
 	}
 
 	header {
