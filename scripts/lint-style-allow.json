@@ -32,9 +32,6 @@
 	"src/lib/ui/CoachBubble.svelte": {
 		"weight": 2
 	},
-	"src/lib/ui/ConnectionChip.svelte": {
-		"weight": 1
-	},
 	"src/lib/ui/EvalBar.svelte": {
 		"motion": 1
 	},
@@ -56,20 +53,19 @@
 		"weight": 8
 	},
 	"src/routes/p/[room]/Lobby.svelte": {
-		"weight": 3
+		"weight": 2
 	},
 	"src/routes/p/[room]/TermsSheet.svelte": {
 		"weight": 1
 	},
 	"src/routes/play/+page.svelte": {
-		"weight": 1,
 		"z-index": 1
 	},
 	"src/routes/play/[id]/Count.svelte": {
 		"motion": 1
 	},
 	"src/routes/play/[id]/Game.svelte": {
-		"weight": 2,
+		"weight": 1,
 		"z-index": 1
 	},
 	"src/routes/play/[id]/ResultCard.svelte": {

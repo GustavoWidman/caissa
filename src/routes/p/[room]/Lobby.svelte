@@ -11,6 +11,7 @@
 	} from '#lib/online/index.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import Chip from '#lib/ui/Chip.svelte';
 	import ConnectionChip from '#lib/ui/ConnectionChip.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { colorOf, friendName, lobbyView, termRows } from '../lobby.ts';
@@ -107,7 +108,9 @@
 		</span>
 		{#if mine || lobby.peer}
 			{@const ready = mine ? readyMe : readyThem}
-			<span class="ready-chip" class:on={ready}>{ready ? 'Ready' : 'Not ready'}</span>
+			<span class="ready">
+				<Chip tone={ready ? 'positive' : 'neutral'}>{ready ? 'Ready' : 'Not ready'}</Chip>
+			</span>
 		{/if}
 	</div>
 {/snippet}
@@ -141,11 +144,11 @@
 					<span class="t-label">{row.label}</span>
 					<span class="t-value">{row.value}</span>
 					{#if row.changed}
-						<span class="t-state warn">
+						<Chip tone="warning">
 							{view.pending === 'friend' ? `${friend} changed this` : `Waiting for ${friend}`}
-						</span>
+						</Chip>
 					{:else if view.settled}
-						<span class="t-state ok"><Icon name="check" size={16} />Both agree</span>
+						<Chip tone="positive" icon="check">Both agree</Chip>
 					{/if}
 				</div>
 			{/each}
@@ -288,21 +291,8 @@
 		font-weight: var(--weight-bold);
 	}
 
-	.ready-chip {
+	.ready {
 		margin-top: var(--space-2);
-		padding: 3px var(--space-2);
-		border-radius: var(--radius-sm);
-		background: var(--surface-3);
-		color: var(--text-muted);
-		font-size: var(--text-xs);
-		font-weight: var(--weight-bold);
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-	}
-
-	.ready-chip.on {
-		background: var(--primary);
-		color: var(--on-primary);
 	}
 
 	.notice {
@@ -348,23 +338,6 @@
 
 	.t-value {
 		font-weight: 650;
-	}
-
-	.t-state {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-		font-size: var(--text-xs);
-		font-weight: 650;
-		white-space: nowrap;
-	}
-
-	.t-state.ok {
-		color: var(--primary-text);
-	}
-
-	.t-state.warn {
-		color: var(--warning-text);
 	}
 
 	@media (max-width: 479px) {

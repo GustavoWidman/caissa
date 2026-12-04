@@ -18,6 +18,7 @@
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import Chip from '#lib/ui/Chip.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import Toggle from '#lib/ui/Toggle.svelte';
@@ -243,7 +244,7 @@
 			<div class="field">
 				<span class="label">
 					Assists
-					{#if rated}<span class="badge">Rated</span>{/if}
+					{#if rated}<Chip tone="positive">Rated</Chip>{/if}
 				</span>
 				<Choices options={PRESET_OPTIONS} value={preset} label="Assists" onchange={pickPreset} />
 				{#if preset === 'custom'}
@@ -512,15 +513,6 @@
 	.kings img {
 		width: 1.75rem;
 		margin-inline: -0.25rem;
-	}
-
-	.badge {
-		padding: 1px var(--space-2);
-		border-radius: var(--radius-sm);
-		background: var(--primary);
-		color: var(--on-primary);
-		font-size: var(--text-xs);
-		font-weight: 750;
 	}
 
 	.toggles {
