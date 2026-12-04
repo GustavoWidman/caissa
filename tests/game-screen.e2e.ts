@@ -320,3 +320,37 @@ test('the move strip shows the move on the board whole, clear of its faded edges
 	expect(await strip.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
 	expect(await strip.evaluate((el) => getComputedStyle(el).maskImage)).toContain('gradient');
 });
+
+test('the game screen holds its title, keeps the bot’s line off the board’s edge, and steps back clear of the board', async ({
+	page,
+	isMobile
+}) => {
+	await startAgainst(page, 'Pip');
+	const message = page.locator('[data-region="message"]');
+	const greeting = page.getByText('Hi! Which one is the horse again?');
+	await expect(greeting).toBeVisible();
+	// The bot speaks in the message area, on a phone and a wider screen alike.
+	const said = (await greeting.boundingBox())!;
+	const area = (await message.boundingBox())!;
+	expect(said.y).toBeGreaterThanOrEqual(area.y);
+	expect(said.y + said.height).toBeLessThanOrEqual(area.y + area.height + 1);
+	if (!isMobile) await expect(page.getByText('No moves yet')).toHaveCount(0);
+
+	const title = page.locator('.navbar .title').filter({ visible: true });
+	const before = isMobile ? (await title.boundingBox())!.y : 0;
+	await shuffle(page, 1);
+	if (isMobile) {
+		await expect(page.locator('.navbar .opening').filter({ visible: true })).toContainText(/\w/);
+		expect((await title.boundingBox())!.y).toBe(before);
+	}
+
+	// Looking back, the way back to the game stands clear of the board, not over its pieces.
+	await page.locator('.move-list button.move').filter({ visible: true }).first().click();
+	const back = page.getByRole('button', { name: 'Back to game' });
+	await expect(back).toBeVisible();
+	const board = (await page.locator('cg-board').boundingBox())!;
+	const button = (await back.boundingBox())!;
+	const below = button.y >= board.y + board.height;
+	const beside = button.x >= board.x + board.width;
+	expect(below || beside).toBe(true);
+});

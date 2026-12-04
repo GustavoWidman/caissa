@@ -398,19 +398,14 @@
 			{/if}
 		{/snippet}
 	</PlayerBar>
-	<!-- On a wider screen the bot speaks over its bar; on a phone, in the message area. -->
-	{#if p.isBot && desktop.current}
-		<div class="speech-anchor">{@render speech('above')}</div>
-	{/if}
 {/snippet}
 
-<!-- The result card says the bot's last line, so the bubble stays quiet once it opens. -->
-{#snippet speech(placement: 'above' | 'inline')}
-	<Speech
-		line={over && !endedBefore ? null : said}
-		{placement}
-		speaker={placement === 'inline' ? speaker : undefined}
-	/>
+<!--
+	The bot speaks in the message area, its face beside the line. The result card says its last
+	line, so the bubble stays quiet once it opens.
+-->
+{#snippet speech()}
+	<Speech line={over && !endedBefore ? null : said} placement="inline" {speaker} />
 {/snippet}
 
 {#snippet speaker()}
@@ -605,13 +600,6 @@
 			onmove={play}
 		/>
 		<TypedMove {typing} />
-		{#if !session.isLive}
-			<div class="live">
-				<Chip solid icon="last" onclick={() => session.view(record.moves.length)}>
-					Back to game
-				</Chip>
-			</div>
-		{/if}
 	{/snippet}
 
 	<!-- On a phone the moves sit under the board, stepped through with the arrows at either end. -->
@@ -648,10 +636,16 @@
 				</p>
 			{:else}
 				{@render coach(desktop.current, desktop.current ? 'card' : 'speech')}
-				{#if session.bot && !desktop.current}{@render speech('inline')}{/if}
+				{#if session.bot}{@render speech()}{/if}
 			{/if}
 		</div>
 		<div class="asks">
+			<!-- Clear of the board, so the pieces of the move looked at stay in sight. -->
+			{#if !session.isLive}
+				{@render prompt('An earlier move is on the board.', [
+					{ label: 'Back to game', run: () => session.view(record.moves.length), primary: true }
+				])}
+			{/if}
 			{@render prompts()}
 			{#if premoveCount && !over}
 				<div
@@ -774,19 +768,6 @@
 {/if}
 
 <style>
-	.speech-anchor {
-		position: absolute;
-		inset: 0 0 auto;
-	}
-
-	.live {
-		position: absolute;
-		left: 50%;
-		bottom: var(--space-3);
-		z-index: var(--z-board-overlay);
-		translate: -50% 0;
-	}
-
 	.voices {
 		display: flex;
 		flex-direction: column;
