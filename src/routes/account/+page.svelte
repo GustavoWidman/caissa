@@ -93,7 +93,6 @@
 		autocapitalize="off"
 		spellcheck="false"
 		bind:value={invite}
-		--field-width="16rem"
 	/>
 {/snippet}
 
@@ -242,6 +241,7 @@
 </Dialog>
 
 <style>
+	/* Under the text, the field takes the row's width and the button ends it. */
 	.controls {
 		display: flex;
 		align-items: center;
