@@ -3,6 +3,7 @@ import { Chess } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
 import { makeUci } from 'chessops/util';
 import {
+	clickTool,
 	drag,
 	installed,
 	moves,
@@ -66,9 +67,7 @@ test('a game against Pip: moves, reload, resign, then it is in the list', async 
 	next = await playOne(page, KNIGHT_SHUFFLE, next);
 	await botReplies(page, 5);
 
-	const narrow = (page.viewportSize()?.width ?? 0) < 760;
-	if (narrow) await page.getByRole('button', { name: 'More' }).click();
-	await page.getByRole('button', { name: 'Resign' }).click();
+	await clickTool(page, 'Resign');
 	await page.getByRole('dialog').getByRole('button', { name: 'Resign' }).click();
 	await expect(page.getByRole('heading', { name: 'Pip won' })).toBeVisible();
 
@@ -85,9 +84,7 @@ test('a rematch from the result card opens a new game against the same bot', asy
 		await botReplies(page, await moves(page).count());
 	}
 	const finished = page.url();
-	const narrow = (page.viewportSize()?.width ?? 0) < 760;
-	if (narrow) await page.getByRole('button', { name: 'More' }).click();
-	await page.getByRole('button', { name: 'Resign' }).click();
+	await clickTool(page, 'Resign');
 	await page.getByRole('dialog').getByRole('button', { name: 'Resign' }).click();
 	const card = page.getByRole('dialog', { name: 'Pip won' });
 	await card.getByRole('button', { name: /Rematch/ }).click();
@@ -111,9 +108,7 @@ test('a rematch of a timed game opens a new game on the same clock', async ({ pa
 		await botReplies(page, await moves(page).count());
 	}
 	const finished = page.url();
-	const narrow = (page.viewportSize()?.width ?? 0) < 760;
-	if (narrow) await page.getByRole('button', { name: 'More' }).click();
-	await page.getByRole('button', { name: 'Resign' }).click();
+	await clickTool(page, 'Resign');
 	await page.getByRole('dialog').getByRole('button', { name: 'Resign' }).click();
 	const card = page.getByRole('dialog', { name: 'Pip won' });
 	await card.getByRole('button', { name: /Rematch/ }).click();
@@ -204,9 +199,7 @@ test('the result card sums up the game and hands its analysis to the review', as
 	// Ten moves each: the fewest whose accuracy the card sums up.
 	await playQuietly(page, 10);
 
-	const narrow = (page.viewportSize()?.width ?? 0) < 760;
-	if (narrow) await page.getByRole('button', { name: 'More' }).click();
-	await page.getByRole('button', { name: 'Resign' }).click();
+	await clickTool(page, 'Resign');
 	const ended = Date.now();
 	await page.getByRole('dialog').getByRole('button', { name: 'Resign' }).click();
 
