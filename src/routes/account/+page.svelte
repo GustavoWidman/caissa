@@ -198,7 +198,7 @@
 				{#if view.setAside}
 					<ListRow title="Waiting for an update" subtitle={view.setAside} />
 				{/if}
-				<ListRow title="Link a device" href={resolve('/account/code')} />
+				<ListRow title="Link another device" href={resolve('/account/code')} />
 				{#if passkeys}
 					<ListRow title="Passkey" subtitle="Sign in on a new device without this one.">
 						{#snippet trailing()}

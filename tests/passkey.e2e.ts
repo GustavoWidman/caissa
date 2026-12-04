@@ -29,7 +29,7 @@ test('a passkey added on a device signs it back in to the same account', async (
 	await page.goto('/account');
 	await page.getByRole('button', { name: 'Turn on' }).click();
 	await expect(status(page)).toHaveText(/^Synced /);
-	await page.getByRole('link', { name: 'Link a device' }).click();
+	await page.getByRole('link', { name: 'Link another device' }).click();
 	const key = (await page.getByTestId('sync-key').textContent())!.trim();
 
 	await page.goto('/account');
@@ -47,7 +47,7 @@ test('a passkey added on a device signs it back in to the same account', async (
 	await page.getByRole('button', { name: 'Use a passkey' }).click();
 	await expect(page).toHaveURL(/\/account$/);
 	await expect(status(page)).toHaveText(/^Synced /);
-	await page.getByRole('link', { name: 'Link a device' }).click();
+	await page.getByRole('link', { name: 'Link another device' }).click();
 	await expect(page.getByTestId('sync-key')).toHaveText(key);
 });
 

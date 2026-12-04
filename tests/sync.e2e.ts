@@ -64,12 +64,12 @@ async function device(browser: Browser): Promise<Page> {
 
 const syncStatus = (page: Page) => page.getByRole('main').getByRole('status');
 
-/** Turns sync on in Account, and resolves to the link Link a device shows. */
+/** Turns sync on in Account, and resolves to the link Link another device shows. */
 async function turnOn(page: Page): Promise<string> {
 	await page.goto('/account');
 	await page.getByRole('button', { name: 'Turn on' }).click();
 	await expect(syncStatus(page)).toHaveText(/^Synced /);
-	await page.getByRole('link', { name: 'Link a device' }).click();
+	await page.getByRole('link', { name: 'Link another device' }).click();
 	const key = (await page.getByTestId('sync-key').textContent())!.trim();
 	return `${new URL(page.url()).origin}/account/link#${key}`;
 }
