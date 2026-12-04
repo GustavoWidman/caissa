@@ -49,21 +49,24 @@
 	const SIDES: readonly Color[] = ['white', 'black'];
 </script>
 
+<!-- Sized to show in full on a phone and in the card beside a board: the graph takes the height to spare. -->
 <div class="summary">
 	<div class="players">
 		{#each SIDES as color (color)}
 			<div class="player {color}">
-				<Avatar name={players[color].name} face={players[color].face} size={40} />
-				<span class="name">{players[color].name}</span>
+				<span class="who">
+					<Avatar name={players[color].name} face={players[color].face} size={28} />
+					<span class="name">{players[color].name}</span>
+				</span>
 				<span class="accuracy tabular" aria-label="{players[color].name} accuracy">
 					{#if figures}<span class="settle">{figures.accuracy[color].toFixed(1)}</span>{:else}–{/if}
 				</span>
-				<span class="caption">Accuracy</span>
 			</div>
 		{/each}
+		<span class="caption">Accuracy</span>
 	</div>
 
-	{#if graph}{@render graph()}{/if}
+	{#if graph}<div class="graph">{@render graph()}</div>{/if}
 
 	<table class="counts">
 		<tbody>
@@ -74,7 +77,7 @@
 					</td>
 					<th scope="row">
 						<span class="label">
-							<ClassBadge {moveClass} size={20} />
+							<ClassBadge {moveClass} size={18} />
 							{MOVE_CLASSES[moveClass].label}
 						</span>
 					</th>
@@ -95,37 +98,51 @@
 			</tr>
 		</tfoot>
 	</table>
-
-	{#if review?.opening}
-		<p class="opening">
-			<span class="eco">{review.opening.eco}</span>
-			{review.opening.name}
-		</p>
-	{/if}
 </div>
 
 <style>
 	.summary {
+		flex: 1 0 auto;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-4);
+		gap: var(--space-3);
 	}
 
+	.summary > * {
+		flex: none;
+	}
+
+	/* The two players either side of the caption their figures share. */
 	.players {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: var(--space-3);
+		grid-template-columns: 1fr auto 1fr;
+		grid-template-rows: auto auto;
+		align-items: center;
+		column-gap: var(--space-2);
+		row-gap: var(--space-1);
 	}
 
 	.player {
 		display: grid;
+		grid-row: 1 / 3;
+		grid-template-rows: subgrid;
 		justify-items: center;
-		gap: var(--space-1);
 		min-width: 0;
 	}
 
-	.name {
+	.player.black {
+		grid-column: 3;
+	}
+
+	.who {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
 		max-width: 100%;
+	}
+
+	.name {
+		min-width: 0;
 		font-weight: var(--weight-medium);
 		font-size: var(--text-sm);
 		overflow: hidden;
@@ -134,10 +151,10 @@
 	}
 
 	.accuracy {
-		min-width: 5.5rem;
-		padding: var(--space-1) var(--space-3);
+		min-width: 5rem;
+		padding: var(--space-half) var(--space-3);
 		border-radius: var(--radius-sm);
-		font-size: var(--text-2xl);
+		font-size: var(--text-xl);
 		font-weight: var(--weight-heavy);
 		text-align: center;
 		line-height: var(--leading-tight);
@@ -156,9 +173,18 @@
 	}
 
 	.caption {
+		grid-column: 2;
+		grid-row: 2;
 		color: var(--text-faint);
 		font-size: var(--text-xs);
 		font-weight: var(--weight-medium);
+	}
+
+	.summary > .graph {
+		--graph-height: 100%;
+		flex: 1 1 4.5rem;
+		min-height: 4.5rem;
+		max-height: 8rem;
 	}
 
 	.counts {
@@ -180,7 +206,7 @@
 
 	.counts td,
 	.counts th {
-		padding: 0.3rem var(--space-1);
+		padding: var(--space-half) var(--space-1);
 	}
 
 	.count,
@@ -193,7 +219,7 @@
 	tfoot th,
 	tfoot td {
 		border-top: 1px solid var(--border);
-		padding-top: var(--space-3);
+		padding-top: var(--space-2);
 	}
 
 	tfoot th {
@@ -203,11 +229,6 @@
 	.rating {
 		color: var(--text);
 		font-size: var(--text-lg);
-	}
-
-	.opening {
-		color: var(--text-muted);
-		font-size: var(--text-sm);
 	}
 
 	.settle {
@@ -220,11 +241,5 @@
 			opacity: 0;
 			translate: 0 0.25em;
 		}
-	}
-
-	.eco {
-		margin-right: var(--space-1);
-		color: var(--text-faint);
-		font-weight: var(--weight-bold);
 	}
 </style>

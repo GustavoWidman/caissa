@@ -16,7 +16,7 @@
 	import Board from '#lib/board/Board.svelte';
 	import BoardScreen from '#lib/board/BoardScreen.svelte';
 	import { coachShapes } from '#lib/board/overlays.ts';
-	import { loadOpeningBook } from '#lib/chess/openings.ts';
+	import { loadOpeningBook, openingAlong, type OpeningBook } from '#lib/chess/openings.ts';
 	import { toPgn } from '#lib/chess/pgn.ts';
 	import { play, replay, sanOf, turnOf } from '#lib/chess/position.ts';
 	import type { Color, Fen, SquareName, Uci } from '#lib/chess/types.ts';
@@ -33,7 +33,6 @@
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import MoveList from '#lib/ui/MoveList.svelte';
 	import NavBar from '#lib/ui/NavBar.svelte';
-	import OpeningName from '#lib/ui/OpeningName.svelte';
 	import PlayerBar from '#lib/ui/PlayerBar.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
 	import Toolbar, { type Tool } from '#lib/ui/Toolbar.svelte';
@@ -70,8 +69,9 @@
 	const session = new ReviewSession();
 	/** The summary, or move by move: `?step=moves`, a step pushed within the screen. */
 	const mode = $derived(page.url.searchParams.get('step') === 'moves' ? 'moves' : 'summary');
-	let ply = $state(0);
-	let orientation = $state<Color>('white');
+	/** The position the move step went to, until it goes to one at the game's end. */
+	let chosen = $state<number | null>(null);
+	let flipped = $state(false);
 	let retry = $state.raw<Retry>({ kind: 'off' });
 	let copied = $state(false);
 	let moreOpen = $state(false);
@@ -82,18 +82,28 @@
 	const phase = $derived(session.phase);
 	const fens = $derived(game ? replay(game.startFen, game.moves) : []);
 	const student = $derived(game ? studentOf(game) : 'white');
+	const orientation = $derived<Color>(flipped ? other(student) : student);
+	const last = $derived(fens.length - 1);
+	/**
+	 * The position on the board: the start on the summary, which the move step then plays on
+	 * from, and in the move step the one it went to, or the game's end, so a move step opened by
+	 * a link or a reload shows its position from the first frame.
+	 */
+	const ply = $derived(mode === 'summary' ? 0 : (chosen ?? last));
 	const current = $derived(ply > 0 ? review?.plies[ply - 1] : undefined);
 	const progress = $derived(
 		phase.kind === 'analysing' ? Math.round((100 * phase.done) / phase.total) : 100
 	);
 
+	let book = $state.raw<OpeningBook | null>(null);
+	/** The opening the game reached, known from the book before the analysis is. */
+	const opening = $derived(book ? openingAlong(book, fens) : undefined);
+	/** The opening on the board in the move step. */
+	const openingNow = $derived(book ? openingAlong(book, fens.slice(0, ply + 1)) : undefined);
+
 	onMount(() => {
-		void (async () => {
-			await session.load(await getStore(), page.params.id as GameId);
-			if (!session.game) return;
-			orientation = studentOf(session.game);
-			ply = session.game.moves.length;
-		})();
+		void loadOpeningBook().then((b) => (book = b));
+		void getStore().then((store) => session.load(store, page.params.id as GameId));
 		return () => {
 			session.dispose();
 			void analyser?.then((a) => a.dispose());
@@ -261,7 +271,7 @@
 
 	function go(target: number) {
 		retry = { kind: 'off' };
-		ply = Math.max(0, Math.min(fens.length - 1, target));
+		chosen = Math.max(0, Math.min(last, target));
 	}
 
 	const summaryUrl = $derived(resolve('/review/[id]', { id: page.params.id! }));
@@ -277,7 +287,7 @@
 	}
 
 	function nextMistake() {
-		go(nextMoment ?? fens.length - 1);
+		go(nextMoment ?? last);
 	}
 
 	function evaluate(fen: Fen) {
@@ -308,7 +318,7 @@
 		setTimeout(() => (copied = false), 1600);
 	}
 
-	const flip = () => (orientation = other(orientation));
+	const flip = () => (flipped = !flipped);
 
 	const stepping = () => mode === 'moves';
 	useShortcuts({
@@ -317,14 +327,13 @@
 			back: { run: () => go(ply - 1), when: stepping },
 			forward: { run: () => go(ply + 1), when: stepping },
 			start: { run: () => go(0), when: stepping },
-			end: { run: () => go(fens.length - 1), when: stepping },
+			end: { run: () => go(last), when: stepping },
 			flip: { run: flip },
 			nextMoment: { run: nextMistake, when: () => stepping() && nextMoment !== undefined }
 		}
 	});
 
 	const top = $derived(other(orientation));
-	const last = $derived(fens.length - 1);
 
 	const steps = $derived<Tool[]>([
 		{ icon: 'first', label: 'Start', onclick: () => go(0), disabled: ply === 0 },
@@ -366,7 +375,7 @@
 		{points}
 		total={fens.length}
 		marks={graphMarks}
-		current={mode === 'summary' ? last : ply}
+		current={ply}
 		{describe}
 		onjump={enter}
 	/>
@@ -376,31 +385,25 @@
 	<div class="strip-graph">{@render graph()}</div>
 {/snippet}
 
+<!-- The whole summary, analysis state included, shown in full with nothing to scroll. -->
 {#snippet summary()}
-	<div class="summary-scroll">
+	<div class="summary-pane">
 		<ReviewSummary {review} settled={phase.kind === 'ready'} players={players!} {graph} />
-	</div>
-{/snippet}
-
-<!-- How far the analysis is, in a box that keeps its height once it is done. -->
-{#snippet analysisState(opening: boolean)}
-	<div class="analysis">
-		{#if phase.kind === 'analysing'}
-			<p class="status tabular" role="status">Analysing {progress}%</p>
-		{:else if phase.kind === 'failed'}
-			<p class="status failed" role="status">Analysis failed</p>
-		{:else}
-			<p class="status settled">{momentCount}</p>
-		{/if}
-		<div class="progress" class:done={phase.kind !== 'analysing'} aria-hidden="true">
-			<span style:scale="{progress / 100} 1"></span>
-		</div>
-		{#if opening && phase.kind === 'ready' && review?.opening}
+		<div class="analysis">
+			{#if phase.kind === 'analysing'}
+				<p class="status tabular" role="status">Analysing {progress}%</p>
+			{:else if phase.kind === 'failed'}
+				<p class="status failed" role="status">Analysis failed</p>
+			{:else if phase.kind === 'ready'}
+				<p class="status settled">{momentCount}</p>
+			{/if}
+			<div class="progress" class:done={phase.kind !== 'analysing'} aria-hidden="true">
+				<span style:scale="{progress / 100} 1"></span>
+			</div>
 			<p class="opening-line">
-				<span class="eco">{review.opening.eco}</span>
-				{review.opening.name}
+				{#if opening}<span class="eco">{opening.eco}</span> {opening.name}{/if}
 			</p>
-		{/if}
+		</div>
 	</div>
 {/snippet}
 
@@ -420,10 +423,33 @@
 	{/if}
 {/snippet}
 
+<!-- The review starts once the analysis is done; until then the status over it says how far it is. -->
 {#snippet startChoice()}
-	<Button variant="primary" size="lg" block onclick={() => enter(1)} disabled={!review}>
+	<Button
+		variant="primary"
+		size="lg"
+		block
+		onclick={() => enter(1)}
+		disabled={phase.kind !== 'ready'}
+	>
 		Start review
 	</Button>
+{/snippet}
+
+<!-- What is said: the coach, move by move, or on a phone the whole summary. -->
+{#snippet message()}
+	{#if mode === 'moves'}
+		<CoachBubble
+			tone={note.note.tone}
+			headline={note.note.headline}
+			body={note.note.body}
+			moveClass={note.moveClass}
+			actions={retryActions}
+			variant={desktop.current ? 'card' : 'speech'}
+		/>
+	{:else}
+		{@render summary()}
+	{/if}
 {/snippet}
 
 {#if phase.kind === 'missing'}
@@ -432,11 +458,18 @@
 		<Button size="sm" variant="ghost" href={resolve('/games')}>Your games</Button>
 	</p>
 {:else if game && players}
+	<!--
+		On a phone the move step leaves out the player bars, whom the summary names, to keep the board
+		as wide as the screen and the coach's note whole under it, with its buttons.
+	-->
 	<BoardScreen
 		screen="review"
 		phoneBoard={desktop.current || mode === 'moves'}
+		phoneBars={false}
 		strip={tall.current ? graphStrip : undefined}
+		message={desktop.current && mode === 'summary' ? undefined : message}
 		--desk-message="13rem"
+		--phone-message="9.5rem"
 	>
 		{#snippet opponent()}
 			<PlayerBar
@@ -474,24 +507,6 @@
 			/>
 		{/snippet}
 
-		{#snippet message()}
-			{#if mode === 'moves'}
-				<CoachBubble
-					tone={note.note.tone}
-					headline={note.note.headline}
-					body={note.note.body}
-					moveClass={note.moveClass}
-					actions={retryActions}
-					variant={desktop.current ? 'card' : 'speech'}
-				/>
-			{:else if desktop.current}
-				{@render analysisState(true)}
-			{:else}
-				{@render analysisState(false)}
-				{@render summary()}
-			{/if}
-		{/snippet}
-
 		{#snippet controls()}
 			<Toolbar
 				label="Review controls"
@@ -505,18 +520,8 @@
 		{#snippet head()}
 			<h1 class="title">Game review</h1>
 			<div class="head-tools">
-				<IconButton icon="flip" label="Flip board" onclick={flip} />
-				<IconButton
-					icon="analysis"
-					label="Analyse"
-					href={`${resolve('/analysis')}?game=${game.id}&ply=${ply}`}
-				/>
-				<IconButton
-					icon={copied ? 'check' : 'copy'}
-					label={copied ? 'Copied' : 'Copy PGN'}
-					onclick={copyPgn}
-				/>
-				<IconButton icon="download" label="Download PGN" onclick={() => downloadPgn(game)} />
+				<span class="head-flip"><IconButton icon="flip" label="Flip board" onclick={flip} /></span>
+				<IconButton icon="more" label="More" onclick={() => (moreOpen = true)} />
 			</div>
 		{/snippet}
 
@@ -525,7 +530,17 @@
 				{@render summary()}
 			{:else}
 				<div class="panel-graph">{@render graph()}</div>
-				<OpeningName fens={fens.slice(0, ply + 1)} />
+				<p
+					class="panel-opening"
+					title={openingNow ? `${openingNow.eco} ${openingNow.name}` : undefined}
+				>
+					{#if openingNow}
+						<span class="eco">{openingNow.eco}</span>
+						{openingNow.name}
+					{:else}
+						<span class="start">Starting position</span>
+					{/if}
+				</p>
 				<MoveList
 					moves={moveItems}
 					{ply}
@@ -583,25 +598,26 @@
 		padding: var(--space-1) var(--space-2);
 	}
 
-	.summary-scroll {
+	.summary-pane {
 		flex: 1 1 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
 		min-height: 0;
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		scrollbar-width: thin;
 	}
 
 	.analysis {
 		flex: none;
 		display: grid;
-		align-content: start;
-		gap: var(--space-2);
+		gap: var(--space-1);
 	}
 
 	.status {
+		min-height: calc(var(--text-sm) * var(--leading-snug));
 		color: var(--text-muted);
 		font-size: var(--text-sm);
 		font-weight: var(--weight-medium);
+		line-height: var(--leading-snug);
 	}
 
 	.settled {
@@ -632,9 +648,18 @@
 		transition: scale var(--dur-data) var(--ease-out);
 	}
 
-	.opening-line {
+	/* Two lines are kept for the opening, the most its name takes, so nothing under it moves. */
+	.opening-line,
+	.panel-opening {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		min-height: calc(2 * var(--text-sm) * var(--leading-snug));
 		color: var(--text-muted);
 		font-size: var(--text-sm);
+		line-height: var(--leading-snug);
 	}
 
 	.eco {
@@ -643,12 +668,31 @@
 		font-weight: var(--weight-bold);
 	}
 
+	.start {
+		color: var(--text-faint);
+	}
+
 	.title {
+		min-width: 0;
+		overflow: hidden;
 		font-size: var(--text-xl);
 		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	.head-flip {
+		display: contents;
+	}
+
+	/* A narrow card keeps the whole title beside Back and More, which has Flip as well. */
+	@container (max-width: 960px) {
+		.head-flip {
+			display: none;
+		}
 	}
 
 	.head-tools {
+		flex: none;
 		display: flex;
 		gap: var(--space-half);
 	}
@@ -664,8 +708,13 @@
 		padding-bottom: var(--space-3);
 	}
 
+	.panel-opening {
+		flex: none;
+		margin: var(--space-2) var(--space-3) 0;
+	}
+
 	@media (min-width: 760px) {
-		.summary-scroll {
+		.summary-pane {
 			padding: var(--space-3) var(--space-4);
 		}
 	}
