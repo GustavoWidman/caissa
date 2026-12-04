@@ -27,8 +27,8 @@
 	<div class="groups">
 		<List>
 			<ListRow
-				title={settings.current.playerName}
-				subtitle="Name and face"
+				title="Profile"
+				subtitle={settings.current.playerName}
 				href={resolve('/more/profile')}
 			>
 				{#snippet media()}<Face spec={ownFaceSpec(settings.current.face)} size={36} />{/snippet}

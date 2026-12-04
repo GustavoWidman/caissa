@@ -34,7 +34,7 @@ test.describe('the phone shell', () => {
 	test('More lists its screens, each pushed over it without the tab bar', async ({ page }) => {
 		await page.goto('/more');
 		const rows = [
-			'You',
+			'Profile',
 			'Account',
 			'Appearance',
 			'Gameplay',
@@ -45,13 +45,12 @@ test.describe('the phone shell', () => {
 		await expect(page.getByRole('main').getByRole('link')).toHaveText(
 			rows.map((row) => new RegExp(`^\\s*${row}`))
 		);
-		const screens: Record<string, string> = { You: 'Profile' };
 		for (const row of rows) {
 			await page
 				.getByRole('main')
 				.getByRole('link', { name: new RegExp(`^${row}`) })
 				.click();
-			await expect(heading(page, screens[row] ?? row)).toBeVisible();
+			await expect(heading(page, row)).toBeVisible();
 			await expect(tabs(page)).toHaveCount(0);
 			await settled(page);
 			await page.getByRole('button', { name: 'Back' }).click();
