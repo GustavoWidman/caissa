@@ -347,23 +347,22 @@
 <!-- Each line keeps to one row, and shows only the moves that fit it whole. -->
 {#snippet engineLines()}
 	<ol class="lines" aria-label="Engine lines">
-		{#if engineOn}
-			{#each evaluation?.lines ?? [] as pv, i (i)}
-				<li
-					in:fade|global={{ duration: duration('base'), easing: easeOut }}
-					out:fade|global={{ duration: duration('fast'), easing: easeIn }}
-				>
-					<button type="button" class="line" onclick={() => pv.pv[0] && playMove(pv.pv[0])}>
-						<span class="score tabular" class:black={signedScore(pv.score).includes('−')}>
-							{signedScore(pv.score)}
-						</span>
-						<span class="pv">
-							{#each sanLine(node.fen, pv.pv) as move, j (j)}<span>{move}</span>{/each}
-						</span>
-					</button>
-				</li>
-			{/each}
-		{/if}
+		<!-- Each line fades in as it comes and out as it goes, the engine turned off included. -->
+		{#each engineOn ? (evaluation?.lines ?? []) : [] as pv, i (i)}
+			<li
+				in:fade={{ duration: duration('base'), easing: easeOut }}
+				out:fade={{ duration: duration('fast'), easing: easeIn }}
+			>
+				<button type="button" class="line" onclick={() => pv.pv[0] && playMove(pv.pv[0])}>
+					<span class="score tabular" class:black={signedScore(pv.score).includes('−')}>
+						{signedScore(pv.score)}
+					</span>
+					<span class="pv">
+						{#each sanLine(node.fen, pv.pv) as move, j (j)}<span>{move}</span>{/each}
+					</span>
+				</button>
+			</li>
+		{/each}
 	</ol>
 {/snippet}
 
