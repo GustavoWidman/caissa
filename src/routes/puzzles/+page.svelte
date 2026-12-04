@@ -728,11 +728,9 @@
 
 	.themes h3 {
 		margin: var(--space-4) 0 var(--space-2);
-		color: var(--text-faint);
-		font-size: var(--text-xs);
-		font-weight: var(--weight-bold);
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
+		color: var(--text-muted);
+		font-size: var(--text-sm);
+		font-weight: var(--weight-medium);
 	}
 
 	.group {

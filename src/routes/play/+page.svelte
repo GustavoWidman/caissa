@@ -289,7 +289,7 @@
 		align-items: center;
 		gap: var(--space-2);
 		font-size: var(--text-sm);
-		font-weight: var(--weight-bold);
+		font-weight: var(--weight-medium);
 		color: var(--text-muted);
 	}
 
@@ -518,10 +518,6 @@
 
 		.grid {
 			--columns: 3;
-		}
-
-		.options .label {
-			font-size: var(--text-md);
 		}
 	}
 

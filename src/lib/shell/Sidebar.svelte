@@ -340,11 +340,9 @@
 
 	.heading {
 		padding: var(--space-1) var(--space-3) 0;
-		color: var(--text-faint);
-		font-size: 0.6875rem;
-		font-weight: var(--weight-bold);
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
+		color: var(--text-muted);
+		font-size: var(--text-sm);
+		font-weight: var(--weight-medium);
 	}
 
 	.continue {
