@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Fen } from '#lib/chess/types.ts';
 import { MOVE_CLASSES, annotationShape, badgeOnBoard } from './classes.ts';
-import { formatClock, formatScore } from './format.ts';
+import { formatClock, formatLead, formatScore } from './format.ts';
 import { materialOf } from './material.ts';
 
 describe('formatClock', () => {
@@ -28,6 +28,15 @@ describe('eval bar', () => {
 		expect(formatScore({ kind: 'cp', cp: 1520 })).toBe('15');
 		expect(formatScore({ kind: 'mate', winner: 'white', moves: 3 })).toBe('M3');
 		expect(formatScore({ kind: 'mate', winner: 'black', moves: 0 })).toBe('0-1');
+	});
+
+	it('signs a lead only when Black leads by a shown amount', () => {
+		expect(formatLead({ kind: 'cp', cp: -134 })).toBe('−1.3');
+		expect(formatLead({ kind: 'cp', cp: 134 })).toBe('1.3');
+		expect(formatLead({ kind: 'cp', cp: -4 })).toBe('0.0');
+		expect(formatLead({ kind: 'mate', winner: 'black', moves: 3 })).toBe('−M3');
+		expect(formatLead({ kind: 'mate', winner: 'white', moves: 3 })).toBe('M3');
+		expect(formatLead({ kind: 'mate', winner: 'black', moves: 0 })).toBe('0-1');
 	});
 });
 
