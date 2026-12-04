@@ -2,7 +2,6 @@
 	import { onMount } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import { duration, easeIn } from '#lib/ui/motion.ts';
-	import { resolve } from '$app/paths';
 	import Board from '#lib/board/Board.svelte';
 	import type { ConflictSide, GameId } from '#lib/store/index.ts';
 	import { session } from '#lib/sync/session.svelte.ts';
@@ -92,10 +91,8 @@
 		{/each}
 	{:else if conflicts}
 		<p class="lead">No games differ between devices.</p>
-		<Button href={resolve('/settings')}>Back to Settings</Button>
 	{:else if session.account.kind === 'signed-out'}
 		<p class="lead">This device does not sync.</p>
-		<Button href={resolve('/settings')}>Settings</Button>
 	{/if}
 </Screen>
 
