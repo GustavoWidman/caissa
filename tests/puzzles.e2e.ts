@@ -270,13 +270,21 @@ test.describe('puzzles', () => {
 		await page.getByRole('link', { name: 'Solve puzzles' }).click();
 		await expect(page).toHaveURL(/\/puzzles\/solve\?theme=fork$/);
 		await expect(page).toHaveTitle(/^Fork · Puzzles/);
-		expect((await dealt(page)).themes).toContain('fork');
+		const fork = await dealt(page);
+		expect(fork.themes).toContain('fork');
 
 		await page.goto('/puzzles');
 		await expect(themes.getByRole('radio', { name: 'Fork' })).toBeChecked();
 		await expect(page.getByRole('link', { name: 'Continue puzzle' })).toBeVisible();
+
+		// Another theme leaves the open puzzle and deals one of its own.
 		await themes.getByRole('radio', { name: 'Pin' }).click();
-		await expect(page.getByRole('link', { name: 'Solve puzzles' })).toBeVisible();
+		await page.getByRole('link', { name: 'Solve puzzles' }).click();
+		const pin = await dealt(page);
+		expect(pin.themes).toContain('pin');
+		expect(pin.id).not.toBe(fork.id);
+		await page.goto('/puzzles');
+		await expect(themes.getByRole('radio', { name: 'Pin' })).toBeChecked();
 	});
 
 	test('leaves the hub to resume the puzzle left unfinished', async ({ page }) => {
