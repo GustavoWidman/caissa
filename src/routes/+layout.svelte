@@ -103,15 +103,26 @@
 		);
 	});
 
+	/** Whether the browser animated the last step through history itself, as Safari does a swipe. */
+	let animated = false;
+	$effect(() => {
+		const note = (event: PopStateEvent) => (animated = event.hasUAVisualTransition === true);
+		// Ahead of the router's own listener, which starts the navigation.
+		window.addEventListener('popstate', note, { capture: true });
+		return () => window.removeEventListener('popstate', note, { capture: true });
+	});
+
 	/**
 	 * On a phone, a pushed screen slides in from the right and slides back out on the way back,
-	 * while the bars stay in place. A tab switch, or a change within one screen, is instant.
+	 * while the bars stay in place. A tab switch, a change within one screen, or a step the
+	 * browser already animated is instant.
 	 */
 	onNavigate((navigation) => {
 		const from = navigation.from?.route.id;
 		const to = navigation.to?.route.id;
 		if (!document.startViewTransition || prefersReducedMotion.current || !phone.current) return;
 		if (!from || !to || from === to || (depth(from) === 0 && depth(to) === 0)) return;
+		if (navigation.type === 'popstate' && animated) return;
 		const back =
 			depth(to) < depth(from) ||
 			(depth(to) === depth(from) && navigation.type === 'popstate' && (navigation.delta ?? 0) < 0);
