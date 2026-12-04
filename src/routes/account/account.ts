@@ -109,7 +109,7 @@ export function errorText(error: unknown): string {
 	}
 }
 
-const LINK_INSTEAD = 'To link a new device, scan the code under Link a device.';
+const LINK_INSTEAD = 'To link a new device, scan the code under Link another device.';
 
 /** What adding a passkey came to: a note, a problem, or nothing when the player cancelled. */
 export function addedText(
@@ -133,7 +133,7 @@ export function addedText(
 
 const DAY = new Intl.DateTimeFormat('en', { dateStyle: 'medium' });
 
-/** A passkey as Settings › Account lists it, saying who can unwrap the key it carries. */
+/** A passkey as More › Account lists it, saying who can unwrap the key it carries. */
 export function passkeyText(passkey: ListedPasskey): {
 	readonly title: string;
 	readonly subtitle: string;

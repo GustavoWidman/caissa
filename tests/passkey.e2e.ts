@@ -113,7 +113,9 @@ test('declining to let the server keep the key leaves no passkey anywhere', asyn
 	await expect.poll(held).toBe(1);
 	await answer(page, false);
 	await expect(
-		page.getByText('No passkey added. To link a new device, scan the code under Link a device.')
+		page.getByText(
+			'No passkey added. To link a new device, scan the code under Link another device.'
+		)
 	).toBeVisible();
 	await expect(page.getByText('Server-held passkey')).toHaveCount(0);
 	// The browser told the password manager to drop it.
@@ -128,7 +130,9 @@ test('a stray Enter does not let the server keep the key', async ({ page }) => {
 	await expect(page.getByRole('dialog', { name: 'Let the server keep your key?' })).toBeVisible();
 	await page.keyboard.press('Enter');
 	await expect(
-		page.getByText('No passkey added. To link a new device, scan the code under Link a device.')
+		page.getByText(
+			'No passkey added. To link a new device, scan the code under Link another device.'
+		)
 	).toBeVisible();
 	await expect(page.getByText('Server-held passkey')).toHaveCount(0);
 });
