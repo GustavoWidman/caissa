@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { importGame, open, openGame, REVIEW_GAME_ID } from './app.ts';
+import { importGame, moves, open, openGame, REVIEW_GAME_ID } from './app.ts';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -41,7 +41,7 @@ test('a double click on the chrome selects none of its text', async ({ page }) =
 	await expect(bar).toBeVisible();
 	const game: Record<string, Locator> = {
 		'a player bar': bar.getByText('Bram', { exact: true }),
-		'a move': page.locator('.move-list button.move').first(),
+		'a move': moves(page).first(),
 		'the board': page.locator('cg-board')
 	};
 	for (const [name, target] of Object.entries(game))

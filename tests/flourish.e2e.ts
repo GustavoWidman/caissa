@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { MOVE_CLASSES } from '#lib/ui/classes.ts';
-import { importGame, open, openGame, openReview, settled, storedSetting } from './app.ts';
+import { importGame, moves, open, openGame, openReview, settled, storedSetting } from './app.ts';
 
 /** In both fixtures White's Qg8+ sacrifices the queen into smothered mate: a brilliant move. */
 const REVIEW = 'tests/fixtures/brilliant-review.json';
@@ -218,7 +218,7 @@ test('a live game holds the bot’s reply until the flourish settles', async ({ 
 		if (isMobile) await page.touchscreen.tap(x, y);
 		else await page.mouse.click(x, y);
 	}
-	await expect(page.locator('.move-list button.move')).toHaveCount(2, { timeout: 20_000 });
+	await expect(moves(page)).toHaveCount(2, { timeout: 20_000 });
 	const { log, overlap, early } = await seen(page);
 	const trace = JSON.stringify(log);
 	const start = log.find((m) => m.kind === 'show');

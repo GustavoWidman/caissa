@@ -153,7 +153,7 @@ test('on a position nobody touches, the lines keep their order and the label its
 		};
 		requestAnimationFrame(look);
 	});
-	await page.goto('/analysis');
+	await open(page, 'analysis');
 	await expect(page.getByText(/^Depth (1[6-9]|[2-9]\d)$/)).toBeVisible({ timeout: 45_000 });
 	const seen = await page.evaluate(
 		() => (window as unknown as { seen: { first: string; label: string }[] }).seen
