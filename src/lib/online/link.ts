@@ -119,7 +119,9 @@ const RETIRED_KEPT = 64;
  * which the other side can write only after hearing from it, so a frame recorded before this
  * run began is never delivered, whatever the encryption makes of it. Anything else is answered
  * with a hello addressed to its sender, and once that sender addresses this run back, it is
- * the peer and resends what it holds. A run of the peer that has been replaced is ignored.
+ * the peer and resends what it holds. A hello from the peer is answered with an acknowledgement,
+ * which no side answers, so a peer that lost this run's greeting hears it again without the two
+ * greeting each other forever. A run of the peer that has been replaced is ignored.
  */
 export class Link extends Emitter<LinkEvents> {
 	readonly instance: string;
@@ -461,6 +463,9 @@ export class Link extends Emitter<LinkEvents> {
 
 		if (f.t === 'd') {
 			if (f.s! >= this.#recvNext && this.#early.size < MAX_EARLY) this.#early.set(f.s!, f.m);
+			this.#ack();
+		} else if (f.t === 'h') {
+			// The peer greets until it hears this run, so it may have lost what this run said.
 			this.#ack();
 		} else if (f.t === 's') {
 			this.#connector?.signal(f.m);

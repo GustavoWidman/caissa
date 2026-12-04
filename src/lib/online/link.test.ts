@@ -238,6 +238,22 @@ describe('link under faults', () => {
 		expect(sent()).toBeLessThan(16);
 	});
 
+	it('answers the hellos of a peer that lost its greeting after the relay came back', async () => {
+		const { relay, host, guest } = await setup({ seed: 14 });
+		await exchange(host, guest, 3);
+		// Whatever the host says to the guest is lost until the host has heard the guest again.
+		const end = relay.end('guest');
+		const handlers = end.handlers!;
+		end.listen({ ...handlers, frame: () => undefined });
+		relay.disconnect('guest');
+		relay.reconnect('guest');
+		await new Promise((r) => setTimeout(r, 100));
+		end.listen(handlers);
+		guest.link.send('after');
+		await until(() => host.got.length === 4, 2000);
+		expect(host.got.at(-1)).toBe('after');
+	});
+
 	it('tells both sides when a peer comes back as a new run, and delivers what it missed', async () => {
 		const { invite, relay, host, guest } = await setup({ seed: 8 });
 		await exchange(host, guest, 5);
