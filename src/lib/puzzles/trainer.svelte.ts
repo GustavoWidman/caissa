@@ -49,6 +49,8 @@ export class PuzzleTrainer {
 	phase = $state.raw<TrainerPhase>({ kind: 'loading' });
 	/** Every puzzle dealt, newest first, the one on the board included. */
 	records = $state.raw<PuzzleRecord[]>([]);
+	/** Whether the store has answered, so `records` and `rating` are the player's own. */
+	known = $state(false);
 	/** The puzzle on the board. */
 	record = $state.raw<PuzzleRecord | null>(null);
 	/** A move of the player's past the solution's moves: a wrong one, or a mate the solution did not give. */
@@ -96,6 +98,7 @@ export class PuzzleTrainer {
 		this.#store = await this.#deps.store;
 		const [open, ...older] = (await this.#store?.puzzles.list().catch(() => undefined)) ?? [];
 		this.theme = theme;
+		this.known = true;
 		if (open && !open.done && open.theme === theme) {
 			this.records = [open, ...older];
 			this.#show(open);
