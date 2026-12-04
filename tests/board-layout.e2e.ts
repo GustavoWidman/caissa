@@ -45,6 +45,8 @@ interface Screen {
 	readonly states: readonly string[];
 	/** On a phone, how the states split into groups; all in one by default. */
 	readonly phone?: readonly Group[];
+	/** On a wider screen, how the states split into groups; all in one by default. */
+	readonly desktop?: readonly Group[];
 }
 
 /** What every board screen shows, with the side card on a desktop. */
@@ -75,6 +77,14 @@ const SCREENS = {
 		phone: [
 			{ states: ['summary while analysing', 'summary'], shows: ['controls'] },
 			{ states: ['first move', 'mistake', 'retry'], shows: SHOWN }
+		],
+		// On a wider screen the summary fills the card, which has a message area move by move.
+		desktop: [
+			{
+				states: ['summary while analysing', 'summary', 'first move', 'mistake', 'retry'],
+				shows: ['board', 'controls', 'side']
+			},
+			{ states: ['first move', 'mistake', 'retry'], shows: SHOWN_ON_DESKTOP }
 		]
 	},
 	puzzles: {
@@ -581,7 +591,7 @@ for (const [form, viewports] of [
 					const groups =
 						form === 'phone'
 							? (screen.phone ?? [{ states: screen.states, shows: SHOWN }])
-							: [{ states: screen.states, shows: SHOWN_ON_DESKTOP }];
+							: (screen.desktop ?? [{ states: screen.states, shows: SHOWN_ON_DESKTOP }]);
 					expect(problemsOf(seen, groups, form === 'phone')).toEqual([]);
 				});
 			}
