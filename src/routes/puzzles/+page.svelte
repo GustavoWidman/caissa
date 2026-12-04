@@ -29,6 +29,7 @@
 	import CoachBubble from '#lib/ui/CoachBubble.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
+	import ToolButton from '#lib/ui/ToolButton.svelte';
 	import { annotationShape } from '#lib/ui/classes.ts';
 	import type { IconName } from '#lib/ui/icons.ts';
 	import { ownFaceSpec } from '#lib/faces/own.ts';
@@ -338,24 +339,23 @@
 	{/if}
 {/snippet}
 
-{#snippet toolButtons(iconSize: number)}
+{#snippet toolButtons(variant: 'bar' | 'tile')}
 	{#each tools as tool (tool.icon)}
-		<button type="button" class="tool" disabled={tool.disabled} onclick={tool.onclick}>
-			<Icon name={tool.icon} size={iconSize} />
-			<span>{tool.label}</span>
-		</button>
+		<ToolButton
+			{variant}
+			icon={tool.icon}
+			label={tool.label}
+			disabled={tool.disabled}
+			onclick={tool.onclick}
+		/>
 	{/each}
-	{#if canAnalyse}
-		<a class="tool" href={analyse}>
-			<Icon name="analysis" size={iconSize} />
-			<span>Analyse</span>
-		</a>
-	{:else}
-		<button type="button" class="tool" disabled>
-			<Icon name="analysis" size={iconSize} />
-			<span>Analyse</span>
-		</button>
-	{/if}
+	<ToolButton
+		{variant}
+		icon="analysis"
+		label="Analyse"
+		href={canAnalyse ? analyse : undefined}
+		disabled={!canAnalyse}
+	/>
 {/snippet}
 
 <!-- The puzzle on the board, and whether it waits for the player's move, for the end-to-end tests. -->
@@ -386,7 +386,7 @@
 				{#if deciding}
 					<div class="decision">{@render actions('md')}</div>
 				{:else}
-					<div class="tools">{@render toolButtons(20)}</div>
+					<div class="tools">{@render toolButtons('tile')}</div>
 				{/if}
 			</aside>
 		</div>
@@ -405,7 +405,7 @@
 			{#if deciding}
 				<div class="decision">{@render actions('lg')}</div>
 			{:else}
-				<nav class="toolbar" aria-label="Puzzle controls">{@render toolButtons(24)}</nav>
+				<nav class="toolbar" aria-label="Puzzle controls">{@render toolButtons('bar')}</nav>
 			{/if}
 		</div>
 	{/if}
@@ -575,44 +575,6 @@
 		font-weight: 650;
 	}
 
-	.tool {
-		--icon-stroke: 2.1;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 3px;
-		min-width: 0;
-		padding: var(--space-1) 0;
-		border: 0;
-		border-radius: var(--radius-lg);
-		background: none;
-		color: var(--text-muted);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-bold);
-		text-decoration: none;
-		cursor: pointer;
-		transition:
-			var(--transition-control),
-			scale var(--dur-fast) var(--ease-out);
-	}
-
-	@media (hover: hover) {
-		.tool:hover:not(:disabled) {
-			background: var(--surface-2);
-			color: var(--text);
-		}
-	}
-
-	.tool:active:not(:disabled) {
-		scale: 0.94;
-	}
-
-	.tool:disabled {
-		opacity: 0.35;
-		cursor: not-allowed;
-	}
-
 	.decision {
 		display: grid;
 		grid-auto-flow: column;
@@ -689,17 +651,6 @@
 		gap: var(--space-1);
 		padding: var(--space-2);
 		border-top: 1px solid var(--border);
-	}
-
-	.desktop .tools .tool {
-		min-height: 3.5rem;
-		background: var(--surface-2);
-	}
-
-	@media (hover: hover) {
-		.desktop .tools .tool:hover:not(:disabled) {
-			background: var(--surface-3);
-		}
 	}
 
 	.desktop .decision {

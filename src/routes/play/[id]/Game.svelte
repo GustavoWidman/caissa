@@ -33,6 +33,7 @@
 	import Sheet from '#lib/ui/Sheet.svelte';
 	import Speech from '#lib/ui/Speech.svelte';
 	import Toggle from '#lib/ui/Toggle.svelte';
+	import ToolButton from '#lib/ui/ToolButton.svelte';
 	import { annotationShape } from '#lib/ui/classes.ts';
 	import type { IconName } from '#lib/ui/icons.ts';
 	import { termRows } from '../../p/lobby.ts';
@@ -625,16 +626,14 @@
 				{:else}
 					<div class="tools">
 						{#each tools as tool (tool.icon)}
-							<button
-								type="button"
-								class="tool"
-								class:on={tool.active}
+							<ToolButton
+								variant="tile"
+								icon={tool.icon}
+								label={tool.label}
+								on={tool.active}
 								disabled={tool.disabled}
 								onclick={tool.onclick}
-							>
-								<Icon name={tool.icon} size={20} />
-								<span>{tool.label}</span>
-							</button>
+							/>
 						{/each}
 					</div>
 					<div class="game-actions">{@render gameActions('md')}</div>
@@ -670,21 +669,15 @@
 			{:else}
 				<nav class="toolbar" aria-label="Game controls">
 					{#each tools as tool (tool.icon)}
-						<button
-							type="button"
-							class="tool"
-							class:on={tool.active}
+						<ToolButton
+							icon={tool.icon}
+							label={tool.label}
+							on={tool.active}
 							disabled={tool.disabled}
 							onclick={tool.onclick}
-						>
-							<Icon name={tool.icon} size={24} />
-							<span>{tool.label}</span>
-						</button>
+						/>
 					{/each}
-					<button type="button" class="tool" onclick={() => (menuOpen = true)}>
-						<Icon name="more" size={24} />
-						<span>More</span>
-					</button>
+					<ToolButton icon="more" label="More" onclick={() => (menuOpen = true)} />
 				</nav>
 			{/if}
 		</div>
@@ -813,47 +806,6 @@
 		cursor: pointer;
 	}
 
-	.tool {
-		--icon-stroke: 2.1;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 3px;
-		min-width: 0;
-		padding: var(--space-1) 0;
-		border: 0;
-		border-radius: var(--radius-lg);
-		background: none;
-		color: var(--text-muted);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-bold);
-		cursor: pointer;
-		transition:
-			var(--transition-control),
-			scale var(--dur-fast) var(--ease-out);
-	}
-
-	@media (hover: hover) {
-		.tool:hover:not(:disabled) {
-			background: var(--surface-2);
-			color: var(--text);
-		}
-	}
-
-	.tool:active:not(:disabled) {
-		scale: 0.94;
-	}
-
-	.tool:disabled {
-		opacity: 0.35;
-		cursor: not-allowed;
-	}
-
-	.tool.on {
-		color: light-dark(color-mix(in srgb, var(--primary-edge) 75%, var(--text)), var(--primary));
-	}
-
 	.result-line {
 		color: var(--text-muted);
 	}
@@ -909,17 +861,6 @@
 		gap: var(--space-1);
 		padding: var(--space-2);
 		border-top: 1px solid var(--border);
-	}
-
-	.side .tool {
-		min-height: 3.5rem;
-		background: var(--surface-2);
-	}
-
-	@media (hover: hover) {
-		.side .tool:hover:not(:disabled) {
-			background: var(--surface-3);
-		}
 	}
 
 	.game-actions {
@@ -1096,10 +1037,6 @@
 		grid-template-columns: 1fr 1fr;
 		gap: var(--space-2);
 		padding: var(--space-2) var(--space-3) var(--space-3);
-	}
-
-	.toolbar .tool {
-		min-height: 3.25rem;
 	}
 
 	.phone-end {
