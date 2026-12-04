@@ -30,10 +30,13 @@ const clientData = (type: string, challenge: BufferSource) =>
 /**
  * A password manager that syncs its passkeys between the player's devices. Each passkey's `prf`
  * is HMAC-SHA-256 of the salt under a secret of its own; `prf: false` makes the manager run
- * without it, as Bitwarden on iPhone does. An assertion carries the user handle the passkey was
- * made with, unless `userHandle: false`.
+ * without it, as Bitwarden on iPhone does, and `announcesPrf: false` leaves it unsaid when a
+ * passkey is made, though assertions still run it. An assertion carries the user handle the
+ * passkey was made with, unless `userHandle: false`.
  */
-function passwordManager(options: { prf?: boolean; userHandle?: boolean } = {}) {
+function passwordManager(
+	options: { prf?: boolean; announcesPrf?: boolean; userHandle?: boolean } = {}
+) {
 	const secrets = new Map<string, Buffer>();
 	const users = new Map<string, ArrayBuffer>();
 	const seen: Seen[] = [];
@@ -60,14 +63,10 @@ function passwordManager(options: { prf?: boolean; userHandle?: boolean } = {}) 
 			secrets.set(id, randomBytes(32));
 			users.set(id, buffer(request!.publicKey!.user.id as Uint8Array));
 			picked = id;
-			return credential(
-				id,
-				{ enabled: prf },
-				{
-					clientDataJSON: clientData('webauthn.create', request!.publicKey!.challenge),
-					attestationObject: buffer(randomBytes(64))
-				}
-			);
+			return credential(id, options.announcesPrf === false ? {} : { enabled: prf }, {
+				clientDataJSON: clientData('webauthn.create', request!.publicKey!.challenge),
+				attestationObject: buffer(randomBytes(64))
+			});
 		},
 		async get(request) {
 			seen.push(request!);
@@ -220,6 +219,17 @@ describe('a passkey with prf', () => {
 		expect(check.publicKey?.extensions?.prf?.eval?.first).toEqual(SALT);
 		expect(signedIn.publicKey?.allowCredentials).toBeUndefined();
 		expect(signedIn.publicKey?.extensions?.prf?.eval?.first).toEqual(SALT);
+	});
+
+	it('carries the sync key end to end when the password manager leaves prf unsaid as the passkey is made', async () => {
+		const server = new FakeServer();
+		const manager = passwordManager({ announcesPrf: false });
+		const { key, client, result, asked } = await added(server, manager);
+
+		expect(result).toBe('added');
+		expect(asked.times).toBe(0);
+		expect((await client.passkeys()).map((p) => p.held)).toEqual([false]);
+		expect(await signIn(server, manager)).toEqual({ kind: 'key', key });
 	});
 
 	it('works end to end on a server that keeps no keys for passkeys', async () => {
