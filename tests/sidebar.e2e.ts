@@ -17,12 +17,14 @@ test.describe('the desktop sidebar', () => {
 		expect((await main(page).boundingBox())!.width).toBeCloseTo(248, 0);
 
 		await page.getByRole('button', { name: 'Narrow the sidebar' }).click();
+		await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
 		expect((await main(page).boundingBox())!.width).toBeCloseTo(76, 0);
 		await page.reload();
 		await expect(main(page).getByRole('link', { name: 'Play', exact: true })).toBeVisible();
 		expect((await main(page).boundingBox())!.width).toBeCloseTo(76, 0);
 
 		await page.getByRole('button', { name: 'Widen the sidebar' }).click();
+		await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
 		expect((await main(page).boundingBox())!.width).toBeCloseTo(248, 0);
 	});
 
@@ -118,3 +120,39 @@ function pixel(page: Page, png: Buffer, x: number): Promise<number[]> {
 		{ data: png.toString('base64'), x }
 	);
 }
+
+test.describe('the sidebar narrowing to the rail', () => {
+	test.skip(({ isMobile }) => isMobile, 'phones keep the tab bar');
+	test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 } });
+
+	test('eases to its width and back, with a board holding its place in the screen', async ({
+		page
+	}) => {
+		// Notes the motion of every screen transition the page starts.
+		await page.addInitScript(() => {
+			const start = document.startViewTransition.bind(document);
+			(window as unknown as { motions: string[] }).motions = [];
+			document.startViewTransition = ((update: () => void) => {
+				const transition = start(update);
+				(window as unknown as { motions: string[] }).motions.push(
+					document.documentElement.dataset.navigation ?? ''
+				);
+				return transition;
+			}) as typeof document.startViewTransition;
+		});
+		await page.goto('/analysis');
+		const board = page.locator('cg-board');
+		await expect(board).toBeVisible();
+		const motions = () => page.evaluate(() => (window as unknown as { motions: string[] }).motions);
+		const before = await motions();
+
+		await page.getByRole('button', { name: 'Narrow the sidebar' }).click();
+		await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+		const narrowed = (await board.boundingBox())!;
+		await page.getByRole('button', { name: 'Widen the sidebar' }).click();
+		await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+
+		expect((await motions()).slice(before.length)).toEqual(['sidebar', 'sidebar']);
+		expect(narrowed.y).toBeCloseTo((await board.boundingBox())!.y, 0);
+	});
+});
