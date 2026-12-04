@@ -71,6 +71,24 @@ async function botReplies(page: Page, after: number) {
 	await expect.poll(() => moveCount(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(after + 1);
 }
 
+test('a game, against a bot or a friend on this device, hides the tab bar on a phone', async ({
+	page,
+	isMobile
+}) => {
+	test.skip(!isMobile, 'the tab bar is a phone’s');
+	const tabs = page.getByRole('navigation', { name: 'Main' });
+	await startAgainst(page, 'Pip');
+	await expect(tabs).toBeHidden();
+	await page.goto('/play');
+	await page.getByRole('radio', { name: /^A friend on this device/ }).click();
+	const choose = page.getByRole('button', { name: 'Choose' });
+	if (await choose.isVisible()) await choose.click();
+	await page.getByRole('button', { name: 'Start', exact: true }).click();
+	await expect(page).toHaveURL(/\/play\/[^/]+$/);
+	await expect(page.locator('cg-board')).toBeVisible();
+	await expect(tabs).toBeHidden();
+});
+
 test('a game against Pip: moves, reload, resign, then it is in the list', async ({ page }) => {
 	await settle(page);
 	await startAgainst(page, 'Pip');
