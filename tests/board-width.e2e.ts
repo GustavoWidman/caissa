@@ -1,17 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { drag, importGame, open, openReview, startBotGame } from './app.ts';
 
 /** On a phone the board spans the screen from edge to edge, the most room there is to move. */
-
-async function start(page: Page, preset: 'Friendly' | 'Challenge') {
-	await page.goto('/play');
-	await page.getByRole('radio', { name: /^Pip\b/ }).click();
-	const choose = page.getByRole('button', { name: 'Choose' });
-	if (await choose.isVisible()) await choose.click();
-	await page.getByRole('radio', { name: preset }).click();
-	await page.getByRole('button', { name: 'Play Pip' }).click();
-	await expect(page).toHaveURL(/\/play\/[^/]+$/);
-	await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
-}
 
 /**
  * Chessground rounds the board down to a multiple of 8 device pixels, so it may fall short of
@@ -35,27 +25,6 @@ async function expectFullWidth(page: Page) {
 		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
 	);
 	expect(overflow).toBe(0);
-}
-
-async function point(page: Page, square: string) {
-	const box = (await page.locator('cg-board').boundingBox())!;
-	const size = box.width / 8;
-	return {
-		x: box.x + (square.charCodeAt(0) - 96.5) * size,
-		y: box.y + (8.5 - Number(square[1])) * size
-	};
-}
-
-async function drag(page: Page, uci: string) {
-	const a = await point(page, uci.slice(0, 2));
-	const b = await point(page, uci.slice(2, 4));
-	await page.mouse.move(a.x, a.y);
-	await page.mouse.down();
-	for (let i = 1; i <= 8; i++) {
-		await page.mouse.move(a.x + ((b.x - a.x) * i) / 8, a.y + ((b.y - a.y) * i) / 8);
-		await page.waitForTimeout(16);
-	}
-	await page.mouse.up();
 }
 
 /** The game's controls stay on screen, above the home indicator. */
@@ -91,7 +60,7 @@ for (const standalone of [false, true]) {
 
 		for (const preset of ['Friendly', 'Challenge'] as const)
 			test(`fills the width in a ${preset.toLowerCase()} game`, async ({ page }) => {
-				await start(page, preset);
+				await startBotGame(page, 'Pip', { preset });
 				await expectFullWidth(page);
 				await expectControlsOnScreen(page, safeBottom);
 			});
@@ -99,7 +68,7 @@ for (const standalone of [false, true]) {
 		test('lets Caissa and the bot speak under the board, one at a time, without moving it', async ({
 			page
 		}) => {
-			await start(page, 'Friendly');
+			await startBotGame(page, 'Pip', { preset: 'Friendly' });
 			const board = page.locator('cg-board');
 			await expect(board).toBeVisible();
 			const before = (await board.boundingBox())!;
@@ -126,7 +95,7 @@ for (const standalone of [false, true]) {
 		});
 
 		test('keeps the moves under the board, empty until the first', async ({ page }) => {
-			await start(page, 'Challenge');
+			await startBotGame(page, 'Pip', { preset: 'Challenge' });
 			const strip = page.locator('[data-region="strip"]');
 			const board = page.locator('cg-board');
 			await expect(board).toBeVisible();
@@ -150,17 +119,15 @@ for (const standalone of [false, true]) {
 		});
 
 		test('fills the width in a review', async ({ page }) => {
-			await page.goto('/more/data');
-			await page.locator('input[type=file]').setInputFiles('tests/fixtures/brilliant-review.json');
-			await expect(page.getByText('Imported 1 game.')).toBeVisible();
-			await page.goto('/review/e2e-brilliant-review');
+			await importGame(page, 'tests/fixtures/brilliant-review.json');
+			await openReview(page, 'e2e-brilliant-review');
 			await expect(page.getByRole('status')).toHaveCount(0, { timeout: 120_000 });
 			await page.getByRole('button', { name: 'Start review' }).click();
 			await expectFullWidth(page);
 		});
 
 		test('fills the width in analysis', async ({ page }) => {
-			await page.goto('/analysis');
+			await open(page, 'analysis');
 			await expectFullWidth(page);
 		});
 	});

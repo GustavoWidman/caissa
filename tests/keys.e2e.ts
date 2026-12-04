@@ -1,64 +1,20 @@
 import { expect, test, type Page } from '@playwright/test';
+import { clickMove, moves, open, startBotGame, storedSetting } from './app.ts';
 
 test.skip(({ isMobile }) => isMobile, 'keyboard shortcuts are for a desktop keyboard');
 test.use({ serviceWorkers: 'block' });
 
-const moves = (page: Page) => page.locator('.move-list button.move');
-
-async function start(page: Page, preset: 'Friendly' | 'Challenge') {
-	await page.goto('/play?opponent=pip&step=options');
-	await page.getByRole('radio', { name: preset }).click();
-	await page.getByRole('button', { name: 'Play Pip' }).click();
-	await expect(page).toHaveURL(/\/play\/[^/]+$/);
-	await expect(page.locator('cg-board')).toBeVisible();
-	await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
-}
-
-async function point(page: Page, square: string) {
-	const box = (await page.locator('cg-board').boundingBox())!;
-	const size = box.width / 8;
-	const file = square.charCodeAt(0) - 97;
-	const rank = Number(square[1]) - 1;
-	return { x: box.x + (file + 0.5) * size, y: box.y + (7 - rank + 0.5) * size };
-}
-
-async function click(page: Page, uci: string) {
-	for (const square of [uci.slice(0, 2), uci.slice(2, 4)]) {
-		const at = await point(page, square);
-		await page.mouse.click(at.x, at.y);
-	}
-}
-
 async function typeMovesOn(page: Page) {
-	await page.goto('/more/gameplay');
+	await open(page, 'gameplay');
 	const toggle = page.getByRole('switch', { name: 'Type moves with the keyboard' });
 	await page.getByText('Type moves with the keyboard').click();
 	await expect(toggle).toBeChecked();
-	await expect.poll(() => storedTypeMoves(page)).toBe(true);
-}
-
-/** The typed-moves setting in IndexedDB, once its write has committed. */
-function storedTypeMoves(page: Page): Promise<boolean | undefined> {
-	return page.evaluate(
-		() =>
-			new Promise<boolean | undefined>((done) => {
-				const open = indexedDB.open('caissa');
-				open.onsuccess = () => {
-					const get = open.result.transaction('settings').objectStore('settings').get('settings');
-					get.onsuccess = () => {
-						done(get.result?.typeMoves);
-						open.result.close();
-					};
-					get.onerror = () => done(undefined);
-				};
-				open.onerror = () => done(undefined);
-			})
-	);
+	await expect.poll(() => storedSetting(page, 'typeMoves')).toBe(true);
 }
 
 test('arrows, Home and End step through the game, and F flips the board', async ({ page }) => {
-	await start(page, 'Challenge');
-	await click(page, 'e2e4');
+	await startBotGame(page, 'Pip', { preset: 'Challenge' });
+	await clickMove(page, 'e2e4');
 	await expect(moves(page)).toHaveCount(2, { timeout: 15_000 });
 	const back = page.getByRole('button', { name: 'Back to game' });
 
@@ -85,8 +41,8 @@ test('arrows, Home and End step through the game, and F flips the board', async 
 
 test('H goes one hint deeper per press, and Ctrl or Cmd+Z takes back', async ({ page }) => {
 	test.setTimeout(60_000);
-	await start(page, 'Friendly');
-	await click(page, 'e2e4');
+	await startBotGame(page, 'Pip', { preset: 'Friendly' });
+	await clickMove(page, 'e2e4');
 	await expect(moves(page)).toHaveCount(2, { timeout: 15_000 });
 
 	const hint = page.locator('main .side .tool').first();
@@ -103,7 +59,7 @@ test('H goes one hint deeper per press, and Ctrl or Cmd+Z takes back', async ({ 
 });
 
 test('Shift+R asks before resigning: Esc keeps playing, Enter resigns', async ({ page }) => {
-	await start(page, 'Challenge');
+	await startBotGame(page, 'Pip', { preset: 'Challenge' });
 	const confirm = page.getByRole('dialog', { name: 'Resign this game?' });
 
 	await page.keyboard.press('Shift+R');
@@ -119,7 +75,7 @@ test('Shift+R asks before resigning: Esc keeps playing, Enter resigns', async ({
 });
 
 test('? lists the shortcuts of the screen on show', async ({ page }) => {
-	await start(page, 'Challenge');
+	await startBotGame(page, 'Pip', { preset: 'Challenge' });
 	const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
 	await page.keyboard.press('?');
 	await expect(sheet).toBeVisible();
@@ -132,7 +88,7 @@ test('? lists the shortcuts of the screen on show', async ({ page }) => {
 
 test('with typed moves on, typing a move plays it and letters wait for Alt', async ({ page }) => {
 	await typeMovesOn(page);
-	await start(page, 'Challenge');
+	await startBotGame(page, 'Pip', { preset: 'Challenge' });
 
 	await page.keyboard.type('e4');
 	await expect(moves(page).nth(0)).toHaveText(/e4/);
@@ -157,7 +113,7 @@ test('with typed moves on, typing a move plays it and letters wait for Alt', asy
 });
 
 test('with typed moves off, typing letters plays nothing and ends nothing', async ({ page }) => {
-	await start(page, 'Challenge');
+	await startBotGame(page, 'Pip', { preset: 'Challenge' });
 	const url = page.url();
 	await page.keyboard.type('Nf3 e4 Bb5 O-O Qd2 Kd1 bxc3 g6');
 	await expect(moves(page)).toHaveCount(0);
