@@ -13,7 +13,7 @@
 	import PushedPage from '#lib/ui/PushedPage.svelte';
 	import Result from '#lib/ui/Result.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
-	import { summarize } from '#lib/ui/games.ts';
+	import { NO_GAMES, summarize } from '#lib/ui/games.ts';
 	import { library } from '../library.svelte.ts';
 	import { accuracies } from '../accuracy.svelte.ts';
 
@@ -44,15 +44,9 @@
 		</ul>
 	{:else if games.length === 0}
 		<div class="card padded" in:fade={{ duration: duration('base'), easing: easeOut }}>
-			<EmptyState
-				size="page"
-				face={CAISSA_FACE}
-				text="No games yet. Play a bot, and every game you finish waits here for a review with me."
-			>
+			<EmptyState face={CAISSA_FACE} text={NO_GAMES}>
 				{#snippet action()}
-					<Button variant="primary" size="sm" href={resolve('/play')} icon="pawn">
-						Play a bot
-					</Button>
+					<Button variant="primary" href={resolve('/play')} icon="pawn">Play a bot</Button>
 				{/snippet}
 			</EmptyState>
 		</div>

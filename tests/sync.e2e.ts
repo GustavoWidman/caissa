@@ -198,7 +198,7 @@ test('a device linked through the screens shows the account’s games, and erasi
 	await laptop.goto('/account');
 	await expect(laptop.getByRole('button', { name: 'Turn on' })).toBeVisible();
 	await laptop.goto('/games');
-	await expect(laptop.getByText(/^No games yet/)).toBeVisible();
+	await expect(laptop.getByText(/^The games you finish show up here/)).toBeVisible();
 
 	// The account still holds the game: the phone keeps it, and a new device gets it.
 	await phone.goto('/account');
