@@ -371,7 +371,9 @@
 				{/if}
 			</header>
 			{#if phase.kind === 'analysing'}
-				<div class="progress" aria-hidden="true"><span style:width="{progress}%"></span></div>
+				<div class="progress" aria-hidden="true">
+					<span style:scale="{progress / 100} 1"></span>
+				</div>
 			{/if}
 
 			{#snippet graph()}
@@ -543,7 +545,7 @@
 
 	.progress {
 		height: 4px;
-		border-radius: 2px;
+		border-radius: var(--radius-full);
 		background: var(--surface-3);
 		overflow: hidden;
 	}
@@ -552,7 +554,8 @@
 		display: block;
 		height: 100%;
 		background: var(--primary);
-		transition: width var(--dur) var(--ease);
+		transform-origin: left;
+		transition: scale var(--dur-data) var(--ease-out);
 	}
 
 	.controls {
