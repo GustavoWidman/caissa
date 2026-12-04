@@ -279,6 +279,7 @@ async function startGame(page: Page, opponent: RegExp, start: string, preset?: s
 		.getByRole('radio', { name: opponent })
 		.or(page.getByRole('button', { name: opponent }))
 		.click();
+	await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
 	const choose = page.getByRole('button', { name: 'Choose' });
 	if (await choose.isVisible()) await choose.click();
 	await page.getByRole('radio', { name: 'White', exact: true }).click();
