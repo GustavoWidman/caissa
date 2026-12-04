@@ -26,9 +26,6 @@
 		"leading": 1,
 		"weight": 2
 	},
-	"src/lib/shell/UpdateBar.svelte": {
-		"motion": 1
-	},
 	"src/lib/ui/Clock.svelte": {
 		"transition-list": 1
 	},
@@ -50,9 +47,6 @@
 	"src/lib/ui/PlayerBar.svelte": {
 		"motion": 1
 	},
-	"src/lib/ui/Speech.svelte": {
-		"motion": 2
-	},
 	"src/lib/ui/Toggle.svelte": {
 		"leading": 2,
 		"transition-list": 1
@@ -61,12 +55,6 @@
 		"leading": 2,
 		"transition-list": 2,
 		"weight": 8
-	},
-	"src/routes/account/conflicts/+page.svelte": {
-		"motion": 1
-	},
-	"src/routes/analysis/+page.svelte": {
-		"motion": 1
 	},
 	"src/routes/p/[room]/Lobby.svelte": {
 		"weight": 3
@@ -85,7 +73,6 @@
 		"motion": 1
 	},
 	"src/routes/play/[id]/Game.svelte": {
-		"motion": 1,
 		"weight": 2,
 		"z-index": 1
 	},
