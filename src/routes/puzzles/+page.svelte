@@ -798,7 +798,7 @@
 		width: 100%;
 		min-height: 2.75rem;
 		padding: 0 var(--space-3);
-		border: 0;
+		border: 1px solid transparent;
 		border-radius: var(--radius-md);
 		background: var(--surface-2);
 		color: var(--text);
@@ -806,14 +806,17 @@
 		font-weight: var(--weight-medium);
 		text-align: left;
 		cursor: pointer;
+		transition: var(--transition-control);
 	}
 
 	.choice[aria-pressed='true'] {
-		box-shadow: inset 0 0 0 2px var(--text);
+		border-color: var(--primary);
+		box-shadow: var(--ring-selected);
+		background: var(--primary-soft);
 	}
 
 	@media (hover: hover) {
-		.choice:hover {
+		.choice:hover:not([aria-pressed='true']) {
 			background: var(--surface-3);
 		}
 	}

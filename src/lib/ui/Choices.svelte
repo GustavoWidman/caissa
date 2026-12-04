@@ -96,7 +96,7 @@
 		background: var(--surface);
 		color: var(--text);
 		font-size: var(--text-md);
-		font-weight: 650;
+		font-weight: var(--weight-medium);
 		text-align: center;
 		transition: var(--transition-control);
 	}
@@ -107,10 +107,11 @@
 		}
 	}
 
+	/* What is picked: the look every picked tile in the app shares. */
 	.choice[aria-checked='true'] {
 		border-color: var(--primary);
-		box-shadow: inset 0 0 0 1px var(--primary);
-		background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+		box-shadow: var(--ring-selected);
+		background: var(--primary-soft);
 	}
 
 	.wide {
