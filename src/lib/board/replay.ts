@@ -1,8 +1,7 @@
 /**
- * Replays the moves between two positions on the board instead of jumping straight from one to
- * the other. A jump goes back along the line on screen to the last position it shares with the
- * new line, then forward along the new one, at one even pace chosen so the whole replay stays
- * short however many moves it crosses.
+ * Replays the moves of a short jump between two positions on the board instead of jumping straight
+ * from one to the other. A jump goes back along the line on screen to the last position it shares
+ * with the new line, then forward along the new one, a move at a time.
  */
 import { ROLES, type Piece, type Role } from 'chessops';
 import type { Board } from 'chessops/board';
@@ -79,36 +78,22 @@ export interface ReplayStep {
 
 /**
  * The shortest step a replay takes. Chessground skips animations under 70 ms, and a slide much
- * shorter than this reads as a jump; once moves come faster, a step plays several at once.
+ * shorter than this reads as a jump.
  */
 export const MIN_STEP_MS = 80;
 /**
- * The time a replay takes at most, as a number of normal move animations, held within bounds so
- * a fast setting still shows the moves and a slow one stays brief.
+ * The most moves a jump replays. A longer jump would churn the whole board for most of a second,
+ * so the board goes straight to its target in one animation instead.
  */
-const SPAN_MOVES = 3.6;
-const SPAN_MS = { min: 600, max: 900 } as const;
-
-/** The longest a replay takes when a move animates over `stepMs`. */
-export const replaySpan = (stepMs: number): number =>
-	Math.min(SPAN_MS.max, Math.max(SPAN_MS.min, SPAN_MOVES * stepMs));
+export const MAX_REPLAY_PLIES = 3;
 
 /**
- * How to replay `plies` moves when one move animates over `stepMs`. Empty when there is nothing
- * to replay: a single move, or an animation too short to show one.
- *
- * The replay takes `span · tanh(plies · stepMs / span)` in all: about one move animation per move
- * for a few moves, and never more than the span. It keeps one pace from start to end, so a short
- * jump plays at about a move's pace and a long one plays fast throughout. When a move would take
- * less than `MIN_STEP_MS`, the moves are spread evenly over as many equal steps as fit.
+ * How to replay `plies` moves when one move animates over `stepMs`: one step per move, each a
+ * little quicker than a move on its own. Empty when the jump goes straight to its target: a single
+ * move, a jump of more than `MAX_REPLAY_PLIES`, or an animation too short to show a move.
  */
 export function replaySchedule(plies: number, stepMs: number): ReplayStep[] {
-	if (plies < 2 || stepMs < MIN_STEP_MS) return [];
-	const span = replaySpan(stepMs);
-	const total = span * Math.tanh((plies * stepMs) / span);
-	const count = Math.max(1, Math.min(plies, Math.floor(total / MIN_STEP_MS)));
-	return Array.from({ length: count }, (_, k) => ({
-		to: Math.round(((k + 1) * plies) / count),
-		ms: total / count
-	}));
+	if (plies < 2 || plies > MAX_REPLAY_PLIES || stepMs < MIN_STEP_MS) return [];
+	const ms = Math.max(MIN_STEP_MS, 0.8 * stepMs);
+	return Array.from({ length: plies }, (_, k) => ({ to: k + 1, ms }));
 }

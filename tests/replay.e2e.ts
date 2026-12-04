@@ -1,4 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { Chess } from 'chessops/chess';
+import { makeBoardFen } from 'chessops/fen';
+import { parsePgn } from 'chessops/pgn';
+import { parseSan } from 'chessops/san';
 
 /** A game of 44 plies with captures, castling and checks. */
 const LONG = {
@@ -72,6 +76,18 @@ function lastMoveSquares(page: Page): Promise<string[]> {
 
 const frame = (page: Page) => page.locator('.board-frame');
 
+/** The pieces after the first `ply` moves of `pgn`, as the first field of a FEN. */
+function placementAt(pgn: string, ply: number): string {
+	const pos = Chess.default();
+	const sans = parsePgn(pgn)[0]!.moves.mainline();
+	let i = 0;
+	for (const node of sans) {
+		if (i++ === ply) break;
+		pos.play(parseSan(pos, node.san)!);
+	}
+	return makeBoardFen(pos.board);
+}
+
 /** Waits for the board to rest on `placement`. */
 async function expectBoard(page: Page, placement: string) {
 	await expect(frame(page)).not.toHaveClass(/replaying/);
@@ -133,9 +149,28 @@ const moveTo = (page: Page, ply: number) =>
 	page.locator('.tree .mainline > button.move').nth(ply - 1);
 
 test.describe('a jump of several moves', () => {
-	test('replays the moves and lands on the target, its marks shown only at the end', async ({
+	test('replays a jump of a few moves and lands on the target, its marks shown only at the end', async ({
 		page
 	}) => {
+		await loadAnalysis(page, LONG.pgn);
+		await expectBoard(page, LONG.start);
+
+		const frames = await watch(page);
+		await moveTo(page, 3).click();
+		await expectBoard(page, placementAt(LONG.pgn, 3));
+		await expect.poll(() => lastMoveSquares(page)).toEqual(['f3', 'g1']);
+
+		const seen = await frames();
+		const during = seen.filter((f) => f.replaying);
+		expect(new Set(during.map((f) => f.pieces)).size).toBeGreaterThan(1);
+		expect(during.every((f) => f.lastMove === 0 && !f.arrows)).toBe(true);
+
+		await moveTo(page, 1).click();
+		await expectBoard(page, LONG.ply1);
+		await expect.poll(() => lastMoveSquares(page)).toEqual(['e2', 'e4']);
+	});
+
+	test('goes straight to the target of a longer jump, in one animation', async ({ page }) => {
 		await loadAnalysis(page, LONG.pgn);
 		await expectBoard(page, LONG.start);
 
@@ -143,15 +178,20 @@ test.describe('a jump of several moves', () => {
 		await page.getByRole('button', { name: 'End of line' }).click();
 		await expectBoard(page, LONG.end);
 		await expect.poll(() => lastMoveSquares(page)).toEqual(['e2', 'e8']);
-
-		const seen = await frames();
-		const during = seen.filter((f) => f.replaying);
-		expect(new Set(during.map((f) => f.pieces)).size).toBeGreaterThan(4);
-		expect(during.every((f) => f.lastMove === 0 && !f.arrows)).toBe(true);
-
 		await page.getByRole('button', { name: 'Start' }).click();
 		await expectBoard(page, LONG.start);
 		await expect.poll(() => lastMoveSquares(page)).toEqual([]);
+		const seen = await frames();
+		expect(seen.some((f) => f.replaying)).toBe(false);
+		// The start, the end and their animations: no position in between ever shows.
+		const between = [placementAt(LONG.pgn, 12), placementAt(LONG.pgn, 30)].map((p) =>
+			Object.entries(piecesOf(p))
+				.map(([square, piece]) => `${square}${piece}`)
+				.sort()
+				.join()
+		);
+		const shown = seen.map((f) => f.pieces.replaceAll(/ ?anim| ?fading/g, ''));
+		for (const position of between) expect(shown).not.toContain(position);
 
 		await moveTo(page, 24).click();
 		await expectBoard(page, LONG.ply24);
@@ -163,10 +203,11 @@ test.describe('a jump of several moves', () => {
 
 	test('un-plays en passant, promotions and castling on the way back', async ({ page }) => {
 		await loadAnalysis(page, SPECIAL.pgn);
-		await page.getByRole('button', { name: 'End of line' }).click();
-		await expectBoard(page, SPECIAL.end);
-		await moveTo(page, 9).click();
-		await expectBoard(page, SPECIAL.ply9);
+		// Each jump crosses a special move: en passant at 5, the promotion at 9, castling at 17.
+		for (const ply of [3, 6, 9, 7, 4, 6, 9, 15, 18, 15]) {
+			await moveTo(page, ply).click();
+			await expectBoard(page, placementAt(SPECIAL.pgn, ply));
+		}
 		await page.getByRole('button', { name: 'Start' }).click();
 		await expectBoard(page, SPECIAL.start);
 		await page.getByRole('button', { name: 'End of line' }).click();
@@ -175,13 +216,13 @@ test.describe('a jump of several moves', () => {
 
 	test('turns toward a new target when one comes during a replay', async ({ page }) => {
 		await loadAnalysis(page, LONG.pgn);
-		await page.getByRole('button', { name: 'End of line' }).click();
+		await moveTo(page, 3).click();
 		await expect(frame(page)).toHaveClass(/replaying/);
 		await moveTo(page, 9).click();
 		await expectBoard(page, LONG.ply9);
 		await expect.poll(() => lastMoveSquares(page)).toEqual(['e1', 'g1']);
 
-		await page.getByRole('button', { name: 'End of line' }).click();
+		await moveTo(page, 6).click();
 		await expect(frame(page)).toHaveClass(/replaying/);
 		await page.getByRole('button', { name: 'Start' }).click();
 		await expectBoard(page, LONG.start);
@@ -206,8 +247,8 @@ test.describe('a jump of several moves', () => {
 
 	test('a press on the board puts a replay on its target before it acts', async ({ page }) => {
 		await loadAnalysis(page, LONG.pgn);
-		await page.getByRole('button', { name: 'End of line' }).click();
-		await expectBoard(page, LONG.end);
+		await moveTo(page, 3).click();
+		await expectBoard(page, placementAt(LONG.pgn, 3));
 		await page.getByRole('button', { name: 'Start' }).click();
 		await expect(frame(page)).toHaveClass(/replaying/);
 		const box = (await frame(page).boundingBox())!;
@@ -355,7 +396,8 @@ test.describe('back to the game from its history', () => {
 			for (const each of [white, black]) await expect(moves(each)).toHaveCount(i + 1);
 		}
 
-		await moves(white).first().click();
+		// Three moves back, few enough for the way back to replay them.
+		await moves(white).nth(1).click();
 		await expect(frame(white)).not.toHaveClass(/replaying/);
 		await white.getByRole('button', { name: 'Back to game' }).click();
 		const pressed = await notePress(white);
