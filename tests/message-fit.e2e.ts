@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
 	clickMove,
 	importGame,
@@ -39,6 +39,45 @@ const box = (page: Page, selector: string) =>
 			return { top: r.top, bottom: r.bottom, height: r.height, width: r.width };
 		});
 
+/** Whether a tap anywhere in a 44 px square around the control's centre lands on it. */
+function reachesFinger(control: Locator): Promise<boolean> {
+	return control.evaluate((el) => {
+		const r = el.getBoundingClientRect();
+		const [x, y, reach] = [r.left + r.width / 2, r.top + r.height / 2, 21];
+		return [
+			[x, y - reach],
+			[x, y + reach],
+			[x - reach, y],
+			[x + reach, y]
+		].every(([px, py]) => {
+			const hit = document.elementFromPoint(px!, py!);
+			return !!hit && (hit === el || el.contains(hit));
+		});
+	});
+}
+
+/** What of the speaker a box lies over: a face, or the bubble that holds the words. */
+function coveredBy(
+	page: Page,
+	over: { x: number; y: number; width: number; height: number }
+): Promise<string[]> {
+	return page.evaluate((o) => {
+		const covered: string[] = [];
+		const area = document.querySelector('[data-region="message"]')!;
+		for (const [selector, name] of [
+			['.face', 'face'],
+			['.bubble', 'words']
+		] as const)
+			for (const el of area.querySelectorAll(selector)) {
+				const r = el.getBoundingClientRect();
+				const apart =
+					r.right <= o.x || r.left >= o.x + o.width || r.bottom <= o.y || r.top >= o.y + o.height;
+				if (!apart) covered.push(name);
+			}
+		return covered;
+	}, over);
+}
+
 /**
  * What is wrong with how the message area shows what it holds: nothing when it fits whole, or
  * when it fades out with Read more, which opens all of it, `parts` included, without moving the
@@ -57,6 +96,9 @@ async function problemsOf(page: Page, parts: readonly string[]): Promise<string[
 	if (!(await more.isVisible())) return [...problems, 'cut short with no Read more'];
 	const moreBox = (await more.boundingBox())!;
 	if (moreBox.y + moreBox.height > area.bottom + 0.5) problems.push('Read more out of the area');
+	if (!(await reachesFinger(more))) problems.push('Read more under a finger’s size');
+	for (const covered of await coveredBy(page, moreBox))
+		problems.push(`Read more over the ${covered}`);
 	const board = await box(page, '[data-region="board"]');
 	const controls = await box(page, '[data-region="controls"]');
 	await more.click();

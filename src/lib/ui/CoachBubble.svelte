@@ -64,7 +64,8 @@
 
 {#if variant === 'speech'}
 	<div class="coach spoken {tone}" style:--accent={accent} aria-live="polite">
-		<Bubble as="div" tail="end" tailAt="0.875rem">{@render note()}</Bubble>
+		<!-- The tail points at the face beside the headline, measured from the bubble's foot. -->
+		<Bubble as="div" tail="end" tailAt="calc(100% - 1.625rem)">{@render note()}</Bubble>
 		<Face spec={face} mood={shownMood} size={40} />
 	</div>
 {:else}
@@ -98,9 +99,13 @@
 		background: var(--surface-2);
 	}
 
+	/*
+	 * The face stands by the headline, so a note cut short under its fade keeps it in sight,
+	 * with the column under it free for the message area's Read more.
+	 */
 	.spoken {
 		display: flex;
-		align-items: flex-end;
+		align-items: flex-start;
 		justify-content: flex-end;
 		gap: var(--space-3);
 	}
