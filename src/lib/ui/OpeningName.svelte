@@ -29,6 +29,9 @@
 			<span class="name start">Starting position</span>
 		{/if}
 	</p>
+{:else if subtitle && fromStart}
+	<!-- The line is kept until the opening has a name, so the title over it holds still. -->
+	<p class="opening subtitle" aria-hidden="true">&nbsp;</p>
 {/if}
 
 <style>
