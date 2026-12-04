@@ -120,6 +120,19 @@ test('declining to let the server keep the key leaves no passkey anywhere', asyn
 	await expect.poll(held).toBe(0);
 });
 
+test('a stray Enter does not let the server keep the key', async ({ page }) => {
+	await authenticator(page, false);
+	await turnOn(page);
+
+	await addPasskey(page);
+	await expect(page.getByRole('dialog', { name: 'Let the server keep your key?' })).toBeVisible();
+	await page.keyboard.press('Enter');
+	await expect(
+		page.getByText('No passkey added. To link a new device, scan the code under Link a device.')
+	).toBeVisible();
+	await expect(page.getByText('Server-held passkey')).toHaveCount(0);
+});
+
 test('a deleted server-held passkey links no device', async ({ page }) => {
 	await authenticator(page, false);
 	await turnOn(page);
