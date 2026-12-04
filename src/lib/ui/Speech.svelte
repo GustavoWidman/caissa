@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { fade, scale } from 'svelte/transition';
-	import { duration as motion, easeIn, easeOut } from './motion.ts';
+	import Bubble from './Bubble.svelte';
 
 	interface Props {
 		/** What the player says. A new line shows at once and replaces the one on screen. */
@@ -27,13 +26,7 @@
 <div class="speech {placement}" aria-live="polite">
 	{#key shown}
 		{#if shown}
-			<p
-				class="bubble"
-				in:scale={{ start: 0.94, duration: motion('base'), easing: easeOut }}
-				out:fade={{ duration: motion('base'), easing: easeIn }}
-			>
-				{shown}
-			</p>
+			<Bubble tail={placement === 'below' ? 'top' : 'bottom'}>{shown}</Bubble>
 		{/if}
 	{/key}
 </div>
@@ -57,56 +50,11 @@
 		max-width: 100%;
 	}
 
-	.inline .bubble {
+	.inline :global(.bubble) {
 		margin-top: var(--space-1);
 	}
 
 	.below {
 		top: calc(100% - 2px);
-	}
-
-	.bubble {
-		position: relative;
-		width: max-content;
-		max-width: 100%;
-		padding: var(--space-2) var(--space-3);
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-lg);
-		background: var(--surface);
-		box-shadow: var(--shadow-2);
-		color: var(--text);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-medium);
-		line-height: var(--leading-snug);
-		transform-origin: 1.125rem 100%;
-	}
-
-	.below .bubble {
-		transform-origin: 1.125rem 0;
-	}
-
-	/* The tail points at the speaker's face. */
-	.bubble::after {
-		content: '';
-		position: absolute;
-		left: 0.75rem;
-		width: 0.625rem;
-		height: 0.625rem;
-		background: var(--surface);
-		border: 1px solid var(--border-strong);
-		rotate: 45deg;
-	}
-
-	.above .bubble::after,
-	.inline .bubble::after {
-		bottom: -6px;
-		border-top: 0;
-		border-left: 0;
-	}
-
-	.below .bubble::after {
-		top: -6px;
-		border-right: 0;
-		border-bottom: 0;
 	}
 </style>
