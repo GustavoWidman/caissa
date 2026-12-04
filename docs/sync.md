@@ -3,7 +3,9 @@
 caissa keeps every game, puzzle and setting on the device. Sync copies them between a player's
 devices through the `caissa` server. Each device keeps a full copy and works offline, and a
 device syncs whenever it is online. The devices encrypt every record before it leaves them, so
-the server can neither read nor alter the games.
+the server can neither read nor alter the games. The one exception is a passkey whose password
+manager cannot keep the sync key end to end: the player may let the server keep the key for it,
+and the server can then read that account (see [Passkeys](#passkeys)).
 
 ## What a host chooses
 
@@ -49,31 +51,82 @@ What the server can see:
 It cannot see moves, names, results, settings or which records are games. A device rejects a
 record whose `rev` is lower than one it has already seen.
 
-The sync key leaves a device in clear only when the player shows it. It can appear as a link,
+The sync key leaves a device in clear only when the player shows it, or when the player lets
+the server keep it for a passkey. It can appear as a link,
 `https://<host>/account/link#<base64url key>`, as the QR code of that link, or as the
 43-character key.
 
 ### Passkeys
 
-A passkey can carry the sync key to a new device. Apple Passwords and Google Password Manager
-sync passkeys between a player's devices, so a new phone signs in with Face ID and no other
-device.
+A passkey can carry the sync key to a new device. Apple Passwords, Google Password Manager and
+Bitwarden sync passkeys between a player's devices, so a new phone signs in with Face ID and no
+other device. A passkey keeps the key in one of two ways:
 
-1. **Add a passkey.** The app creates a discoverable credential for the host with the `prf`
-   extension. It then runs one assertion that evaluates PRF on the fixed salt
-   `SHA-256("caissa sync passkey")`. The 32-byte output gives a wrapping key through
-   HKDF-SHA-256 with the info `caissa sync passkey`. The app stores
-   `nonce ‖ AES-GCM(wrapping key, sync key)` on the server under `SHA-256(credential id)`.
-2. **Sign in with a passkey.** The app runs an assertion with no allowed credentials, so the
-   player picks the passkey. It reads the credential id and the PRF output from the result,
-   fetches the wrapped key by the credential id's hash, and unwraps it.
+| Kind        | Who can unwrap the sync key | Needs                        |
+| ----------- | --------------------------- | ---------------------------- |
+| End to end  | Only the authenticator      | The WebAuthn `prf` extension |
+| Server-held | The server, after a check   | The player's consent         |
 
-The server never verifies a WebAuthn assertion. The wrapped key is useless without the PRF
-output, and only the authenticator can compute that.
+Some password managers have no `prf`, such as Bitwarden on iPhone and in Firefox-based
+browsers. Their passkeys can only be server-held.
 
-A browser or password manager without PRF support cannot use this. The app finds out from
-`getClientExtensionResults().prf.enabled` when the passkey is created. It then says passkeys do
-not work on this device and offers the other ways to sign in.
+1. **Add a passkey.** The app asks the server for a registration challenge, then creates a
+   discoverable credential for the host with that challenge and the `prf` extension.
+   - With `prf`, the app runs one assertion that evaluates PRF on the fixed salt
+     `SHA-256("caissa sync passkey")`. The 32-byte output gives a wrapping key through
+     HKDF-SHA-256 with the info `caissa sync passkey`. The app stores
+     `nonce ‖ AES-GCM(wrapping key, sync key)` on the server under `SHA-256(credential id)`.
+     The server never verifies this passkey: the wrapped key is useless without the PRF
+     output, and only the authenticator can compute that.
+   - Without a PRF output, the app asks the player first. It says that caissa's server will
+     keep the sync key for this passkey and could read the account's synced games, and that
+     scanning a code links a device without that. When the player agrees, the app sends the
+     credential's attestation and the sync key to the server, which verifies the attestation
+     and keeps the key (see [Server-held passkeys](#server-held-passkeys)). When the player
+     declines, nothing is stored, and the app tells the password manager the credential is
+     unknown where the browser can (`PublicKeyCredential.signalUnknownCredential`).
+2. **Sign in with a passkey.** The app asks the server for a sign-in challenge and runs an
+   assertion with it, with no allowed credentials, so the player picks the passkey, and with
+   PRF on the same salt.
+   - With a PRF output, the app fetches the wrapped key by the credential id's hash and
+     unwraps it.
+   - Otherwise, or when the server holds no wrapped key under the hash, the app sends the
+     assertion to the server, which verifies it and answers the sync key.
+
+**Settings › Account** lists the account's passkeys, each as end to end or as held by the
+server, and deletes any of them. Deleting a passkey, or the account, deletes what the server
+keeps for it.
+
+#### Server-held passkeys
+
+The server checks a new server-held passkey as WebAuthn's registration ceremony lays out, with
+the `webauthn-rs` crate:
+
+- the challenge is one the server issued for this account in the last 5 minutes, and not yet
+  used: each challenge is taken on its first use, whatever the outcome;
+- the client data's type is `webauthn.create`, its challenge is that challenge, and its origin is
+  the origin the challenge was issued to, one of `caissa serve`'s `--origin`s;
+- the RP ID hash is `SHA-256` of that origin's host;
+- the user present and user verified flags are set;
+- the public key is ES256, ES384 or RS256;
+- the sync key derives the account the bearer token names.
+
+It then keeps the credential, as `webauthn-rs` serializes it with its public key and sign count,
+and the sync key, sealed together under a server key (see [The server key](#the-server-key)).
+
+A sign-in is checked the same way against the stored credential: a challenge issued for sign-in
+in the last 5 minutes and not yet used, the type `webauthn.get`, the origin, the RP ID hash, both
+flags, the signature over the authenticator data and the client data's hash, and the sign
+count, which must be above the stored one unless both are zero. The user handle must be the account id the passkey
+was added for. When every check passes, the server answers the sync key and stores the new
+sign count. Any failure answers the same `passkey_refused`, so a guesser cannot tell an unknown
+credential from a bad signature, and every request counts against the address's request rate.
+
+So a server-held passkey trades away what end-to-end encryption gives that account: the server,
+or whoever runs it or takes it over with its server key, can unwrap the sync key and read and
+alter every record. A copy of the database alone does not reveal the key. The server forgets it
+when the passkey or the account is deleted. Every end-to-end passkey and every account without a
+server-held passkey keeps the guarantees above.
 
 ### Linking a device
 
@@ -160,8 +213,13 @@ All routes live under `/sync/v1` and take the account id and the auth token as
 | `POST /sync/v1/accounts`                 | Creates an account from `{id, auth, invite?}`. No auth.                                                |
 | `GET /sync/v1/changes?since=<seq>`       | Every record written after `seq`, oldest first, in pages, with the account's `epoch` and latest `seq`. |
 | `POST /sync/v1/push`                     | Writes records. Each write names the `rev` it started from.                                            |
-| `PUT`, `DELETE /sync/v1/passkeys/<hash>` | Stores or removes a wrapped sync key.                                                                  |
+| `PUT`, `DELETE /sync/v1/passkeys/<hash>` | Stores an end-to-end passkey's wrapped key, or removes either kind of passkey.                         |
 | `GET /sync/v1/passkeys/<hash>`           | Reads a wrapped sync key. No auth.                                                                     |
+| `GET /sync/v1/passkeys`                  | Lists the account's passkeys.                                                                          |
+| `POST /sync/v1/passkeys/registrations`   | A challenge for adding a server-held passkey.                                                          |
+| `POST /sync/v1/passkeys`                 | Verifies a new server-held passkey and keeps the sync key for it.                                      |
+| `POST /sync/v1/passkeys/sign-ins`        | A challenge for signing in with a passkey. No auth.                                                    |
+| `POST /sync/v1/passkeys/assertions`      | Verifies a server-held passkey's assertion and answers the sync key. No auth.                          |
 | `DELETE /sync/v1/account`                | Deletes the account and every record.                                                                  |
 
 The server gives each account a counter, `seq`. Every accepted write increments it and stamps
@@ -189,6 +247,8 @@ unpadded base64url, and the server rejects padding and stray trailing bits:
 | Passkey hash | 32       | 43         | `SHA-256(credential id)`, in the path.                     |
 | Blob         | 1–64 KiB | any        | `nonce ‖ AES-GCM(…)`. The cap is `--max-blob-bytes`.       |
 | Wrapped key  | 1–256    | any        | `AES-GCM(wrapping key, sync key)` with its nonce in front. |
+| Challenge    | 32       | 43         | Random, from the server, for one WebAuthn ceremony.        |
+| Sync key     | 32       | 43         | The account's sync key, for a server-held passkey only.    |
 
 The bearer token is the account id and the auth token joined by a dot, both base64url as above.
 The server stores `SHA-256` of the 32 auth token bytes.
@@ -205,7 +265,9 @@ An error answers with its status and `{"error":"<code>"}`:
 | 401    | `unauthorized`      | No bearer token, a malformed one, an unknown account or a wrong auth token.               |
 | 403    | `invite_required`   | `invite` mode, and the account creation carries no invite.                                |
 | 403    | `invite_invalid`    | The invite is unknown, used up or expired.                                                |
+| 403    | `passkey_refused`   | A server-held passkey's attestation or assertion did not verify, for any reason.          |
 | 404    | `not_found`         | No wrapped key under the hash, or none of this account's.                                 |
+| 404    | `not_found`         | A challenge asked for from an origin that is not one of the server's `--origin`s.         |
 | 409    | `account_exists`    | The account id is taken with another auth token.                                          |
 | 409    | `passkey_taken`     | Another account stores a wrapped key under the hash.                                      |
 | 409    | `too_many_passkeys` | The account holds 20 wrapped keys.                                                        |
@@ -295,13 +357,80 @@ applies the writes in order, in one transaction, and answers 200:
 A name that appears twice in one push is two writes, and the second meets the first's `rev`.
 
 **`PUT /sync/v1/passkeys/<hash>`** takes `{"wrapped": "<wrapped key>"}` and answers 204. It
-replaces the account's own key under that hash.
+replaces the account's own passkey under that hash.
 
-**`GET /sync/v1/passkeys/<hash>`** answers 200 with `{"wrapped": "<wrapped key>"}`, or 404.
+**`GET /sync/v1/passkeys/<hash>`** answers 200 with `{"wrapped": "<wrapped key>"}`, or 404, as
+it does for a server-held passkey.
 
-**`DELETE /sync/v1/passkeys/<hash>`** answers 204, or 404 when the account stores no key there.
+**`DELETE /sync/v1/passkeys/<hash>`** answers 204, or 404 when the account stores no passkey
+there. It deletes either kind.
 
-**`DELETE /sync/v1/account`** deletes the account, its records and its wrapped keys, and answers 204. The same sync key can then create the account again, empty and in a new epoch.
+**`GET /sync/v1/passkeys`** answers 200 with the account's passkeys, newest first:
+
+```json
+{ "passkeys": [{ "hash": "<passkey hash>", "held": true, "created": 1733270400 }] }
+```
+
+`held` is true for a server-held passkey, and `created` is when the server stored it, in seconds
+since the Unix epoch.
+
+**`POST /sync/v1/passkeys/registrations`** and **`POST /sync/v1/passkeys/sign-ins`** take an
+empty body, `{}`, and answer 200:
+
+```json
+{ "challenge": "<challenge>" }
+```
+
+The challenge works for one ceremony, for 5 minutes, from the origin in the request's `Origin`
+header. A registration challenge works only for the account that asked for it. A request whose
+`Origin` is not one of the server's `--origin`s answers 404 `not_found`, and the app then offers
+end-to-end passkeys only. A browser sends `Origin` with every `POST`, which is why these are not
+`GET`s. The server keeps at most 100,000 open challenges, and answers 429 `too_many_requests`
+past that.
+
+**`POST /sync/v1/passkeys`** takes the challenge, the sync key and the credential that
+`navigator.credentials.create()` gave, with each binary field in base64url:
+
+```json
+{
+	"challenge": "<challenge>",
+	"key": "<sync key>",
+	"credential": {
+		"id": "<credential id>",
+		"rawId": "<credential id>",
+		"type": "public-key",
+		"response": { "clientDataJSON": "<…>", "attestationObject": "<…>" }
+	}
+}
+```
+
+It answers 201 with `{"hash": "<passkey hash>"}`, or 403 `passkey_refused`, or 409
+`passkey_taken` or `too_many_passkeys` as `PUT` does.
+
+**`POST /sync/v1/passkeys/assertions`** takes the challenge and the credential that
+`navigator.credentials.get()` gave:
+
+```json
+{
+	"challenge": "<challenge>",
+	"credential": {
+		"id": "<credential id>",
+		"rawId": "<credential id>",
+		"type": "public-key",
+		"response": {
+			"clientDataJSON": "<…>",
+			"authenticatorData": "<…>",
+			"signature": "<…>",
+			"userHandle": "<account id>"
+		}
+	}
+}
+```
+
+It answers 200 with `{"key": "<sync key>"}`, or 403 `passkey_refused`.
+
+**`DELETE /sync/v1/account`** deletes the account, its records and its passkeys, server-held
+ones included, and answers 204. The same sync key can then create the account again, empty and in a new epoch.
 
 ### A sync
 
@@ -338,12 +467,15 @@ accounts (id TEXT PRIMARY KEY, auth_hash BLOB, epoch BLOB, seq INTEGER, bytes IN
           created_at INTEGER)
 records  (account TEXT, name BLOB, rev INTEGER, seq INTEGER, blob BLOB,
           PRIMARY KEY (account, name))               -- and an index on (account, seq)
-passkeys (hash BLOB PRIMARY KEY, account TEXT, wrapped BLOB, created_at INTEGER)
+passkeys (hash BLOB PRIMARY KEY, account TEXT, created_at INTEGER,
+          wrapped BLOB,                 -- an end-to-end passkey's wrapped key
+          sealed BLOB, key_id BLOB)     -- a server-held passkey's credential and sync key
 invites  (hash BLOB PRIMARY KEY, uses_left INTEGER, expires_at INTEGER, created_at INTEGER)
 migrations (version INTEGER PRIMARY KEY, applied_at INTEGER)
 ```
 
-The database is `--db`, or `caissa.db` in `$STATE_DIRECTORY`. It runs in WAL mode, so the admin
+A passkey row holds `wrapped` or both of `sealed` and `key_id`, never both kinds. The database
+is `--db`, or `caissa.db` in `$STATE_DIRECTORY`. It runs in WAL mode, so the admin
 commands work beside a running server, and syncs every commit to disk before the server answers.
 A device saves the `seq` of a write the server accepted, so a server that lost that write would
 later hand its `seq` to another record, which the device would skip. Each schema change is a
@@ -368,6 +500,32 @@ space: a push that leaves the account smaller always goes through. Each cap is a
 An address is counted as the relay counts it: the proxy's `--client-ip-header` when set, and an
 IPv6 address by its /56.
 
+### The server key
+
+A server-held passkey's row keeps `nonce ‖ AES-256-GCM(server key, {sync key, credential})`,
+with the passkey hash and the account id as associated data, so a sealed value is good only in
+its own row. `key_id` is the first 8 bytes of `SHA-256(server key)`, and names the key that
+sealed the row. The server keys live in a file apart from the database, so a copy of the
+database alone, such as a backup, hands out no sync key.
+
+The file is `--passkey-keys`, or `passkey-keys` beside the database. It holds one server key per
+line, 32 bytes in unpadded base64url. The first line seals, and every line opens. When the file
+does not exist, `caissa serve` creates it, readable by its own user only, with one new key.
+
+To rotate the key, put a new one on the first line, keep the old ones below it, and restart the
+server:
+
+```sh
+head -c 32 /dev/urandom | basenc --base64url | tr -d = > passkey-keys.new
+cat passkey-keys >> passkey-keys.new && mv passkey-keys.new passkey-keys
+```
+
+At start, the server seals every row again under the first key and says how many it sealed.
+After that start, the old lines can go. A row sealed under a key that is no longer in the file
+cannot be opened, and its passkey no longer signs in; the server says at start how many such rows
+it found. Losing the file loses every server-held passkey, but no data: each device still holds
+its games, and a code or a link still links a device.
+
 ### Invites
 
 `caissa invite create [--uses N] [--expires <duration>]` prints a code such as
@@ -386,8 +544,8 @@ every other device then merges its whole copy into it and nothing is skipped.
 
 A database restored from a backup goes back in time. Restore one only with `caissa restore`,
 which gives every account a new epoch so that each device merges its whole copy into the
-restored account. The database holds only blobs that devices encrypted, so a backup of it can
-be stored anywhere. Take one with SQLite, as `sqlite3 caissa.db ".backup backup.db"` does; a
+restored account. The database holds only blobs that devices encrypted and sync keys sealed
+under the server key, so a backup of it can be stored anywhere the passkey keys file is not. Take one with SQLite, as `sqlite3 caissa.db ".backup backup.db"` does; a
 plain copy of the file misses what still sits in its WAL.
 
 `caissa serve` holds an exclusive lock on `caissa.db.lock`, beside the database, for as long as
