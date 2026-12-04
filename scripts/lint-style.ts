@@ -7,9 +7,24 @@
  * - no `border-radius` (or `--radius-*` token) above 8px, except 50% and 999px;
  * - no `:hover` outside `@media (hover: hover)`, since a tap on a touch screen leaves it on.
  *
+ * Weights, line heights, stacking, motion and control transitions come from the tokens in
+ * src/app.css. Outside that file a ratchet counts the values written by hand:
+ *
+ * - `weight`: a `font-weight` that is a number;
+ * - `leading`: a `line-height` that is a number;
+ * - `z-index`: a `z-index` that is a number;
+ * - `motion`: a duration in `ms` or `s`, or a `cubic-bezier(`, in CSS, and a Svelte transition
+ *   or tween `duration` that is a number;
+ * - `transition-list`: a `transition` that lists a control's colours by hand rather than through
+ *   `var(--transition-control)`.
+ *
+ * scripts/lint-style-allow.json holds each file's allowance per rule. A file over its allowance
+ * fails, and so does one under it, so the allowance only ever comes down: `--ratchet` lowers
+ * every allowance to the file's count.
+ *
  * Prints `file:line  rule  text` for each hit and exits 1 when there is any.
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const COLOUR_HOMES = new Set([
 	'src/app.css',
@@ -42,6 +57,19 @@ const sources = readdirSync('src', { recursive: true, encoding: 'utf8' })
 	.filter((f) => /\.(svelte|css|ts)$/.test(f) && !/\.test\.ts$/.test(f))
 	.sort();
 
+const ALLOW_FILE = 'scripts/lint-style-allow.json';
+type Ratchet = 'weight' | 'leading' | 'z-index' | 'motion' | 'transition-list';
+const allowed: Record<string, Partial<Record<Ratchet, number>>> = JSON.parse(
+	readFileSync(ALLOW_FILE, 'utf8')
+);
+const counted: Record<string, Partial<Record<Ratchet, { line: number; text: string }[]>>> = {};
+
+const NUMBER = /^-?\d*\.?\d+$/;
+const DURATION = /(?<![\w-])\d*\.?\d+m?s\b|cubic-bezier\(/;
+const SCRIPT_DURATION = /\bduration:[^,}]*?\d{2,}/;
+const CONTROL_PROPERTIES =
+	/(?:^|[\s,])(?:background-color|background|color|border-color|box-shadow)\s/;
+
 const hits: string[] = [];
 
 for (const file of sources) {
@@ -50,8 +78,37 @@ for (const file of sources) {
 	/** The open CSS blocks, true for each `@media (hover: hover)`. */
 	const blocks: boolean[] = [];
 	let css = file.endsWith('.css');
+	/** A `transition` declaration that runs over several lines, until its `;`. */
+	let transition: { line: number; value: string } | null = null;
+	const ratchet = (rule: Ratchet, line: number, text: string) => {
+		if (file === 'src/app.css') return;
+		((counted[file] ??= {})[rule] ??= []).push({ line, text: text.trim() });
+	};
 	lines.forEach((line, i) => {
 		const report = (rule: string) => hits.push(`${file}:${i + 1}  ${rule}  ${line.trim()}`);
+		if (css) {
+			for (const [, property, value] of line.matchAll(
+				/(?<![\w-])(font-weight|line-height|z-index)\s*:\s*([^;{}]+)/g
+			)) {
+				const rule = { 'font-weight': 'weight', 'line-height': 'leading', 'z-index': 'z-index' }[
+					property!
+				] as Ratchet;
+				if (NUMBER.test(value!.trim())) ratchet(rule, i + 1, line);
+			}
+			const declaration = /(?<![\w-])transition\s*:(.*)$/.exec(line);
+			if (declaration) transition = { line: i + 1, value: '' };
+			if (transition) {
+				transition.value += ` ${declaration ? declaration[1] : line}`;
+				if (transition.value.includes(';') || line.trim().endsWith('}')) {
+					const value = transition.value.split(';')[0]!;
+					if (DURATION.test(value)) ratchet('motion', transition.line, value);
+					if (!value.includes('--transition-control') && CONTROL_PROPERTIES.test(` ${value} `))
+						ratchet('transition-list', transition.line, value);
+					transition = null;
+				}
+			} else if (DURATION.test(line.replace(/\/\*.*?\*\//g, '')) && !line.includes('--'))
+				ratchet('motion', i + 1, line);
+		} else if (SCRIPT_DURATION.test(line)) ratchet('motion', i + 1, line);
 		if (styled && file !== 'src/app.css' && line.includes('gradient(')) report('no-gradient');
 		if (line.startsWith('<style')) css = true;
 		if (line.startsWith('</style')) css = false;
@@ -65,6 +122,31 @@ for (const file of sources) {
 			if (value && radiusTooLarge(value)) report('max-radius');
 	});
 }
+
+if (process.argv.includes('--ratchet')) {
+	for (const [file, rules] of Object.entries(allowed))
+		for (const rule of Object.keys(rules) as Ratchet[]) {
+			const count = counted[file]?.[rule]?.length ?? 0;
+			if (count < rules[rule]!) rules[rule] = count;
+			if (rules[rule] === 0) delete rules[rule];
+		}
+	for (const file of Object.keys(allowed))
+		if (Object.keys(allowed[file]!).length === 0) delete allowed[file];
+	writeFileSync(ALLOW_FILE, `${JSON.stringify(allowed, null, '\t')}\n`);
+}
+
+for (const file of new Set([...Object.keys(counted), ...Object.keys(allowed)]))
+	for (const rule of ['weight', 'leading', 'z-index', 'motion', 'transition-list'] as Ratchet[]) {
+		const found = counted[file]?.[rule] ?? [];
+		const allowance = allowed[file]?.[rule] ?? 0;
+		if (found.length > allowance)
+			for (const { line, text } of found)
+				hits.push(`${file}:${line}  ${rule}  ${text}  (allowed ${allowance} in this file)`);
+		else if (found.length < allowance)
+			hits.push(
+				`${file}  ${rule}  ${found.length} left of ${allowance} allowed: run \`bun scripts/lint-style.ts --ratchet\``
+			);
+	}
 
 if (hits.length > 0) {
 	console.error(hits.join('\n'));
