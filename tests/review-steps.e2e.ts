@@ -351,3 +351,29 @@ test.describe('on a wider screen', () => {
 		expect(opacity).toBeLessThan(0.4);
 	});
 });
+
+test.describe('the evaluation graph', () => {
+	test.skip(({ isMobile }) => isMobile, 'a pointer');
+
+	test('fades its curve in when the evaluations arrive', async ({ page }) => {
+		await importGame(page);
+		await page.goto(REVIEW);
+		const curve = page.getByRole('slider', { name: 'Evaluation graph' }).locator('path');
+		await expect(curve).toBeAttached();
+		const fading = await curve.evaluate((el) =>
+			el.getAnimations().some((a) => a.playState === 'running')
+		);
+		expect(fading).toBe(true);
+	});
+
+	test('marks where the pointer is on the curve', async ({ page }) => {
+		await importGame(page);
+		await openSummary(page);
+		const graph = page.getByRole('slider', { name: 'Evaluation graph' });
+		const box = (await graph.boundingBox())!;
+		await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2);
+		await expect(graph.locator('.cross')).toBeVisible();
+		await expect(graph.locator('.spot')).toBeVisible();
+		await expect(graph.locator('.tip')).toHaveText(/\d/);
+	});
+});

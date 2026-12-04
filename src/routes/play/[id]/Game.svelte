@@ -87,6 +87,16 @@
 
 	const record = $derived(session.record);
 	const phase = $derived(session.phase);
+	/**
+	 * Whether a note shows in Caissa's place. On a phone the bot's line then waits rather than
+	 * sitting under it, so the message area holds one note, whole.
+	 */
+	const noted = $derived(
+		phase.kind === 'coach' ||
+			session.hint?.fen === session.liveFen ||
+			!!session.notice ||
+			!!session.coachNote
+	);
 	const over = $derived(phase.kind === 'over' ? phase.result : null);
 
 	const sans = $derived(record.moves.map((uci, i) => sanOf(session.fens[i]!, uci)));
@@ -638,7 +648,7 @@
 				</p>
 			{:else}
 				{@render coach(desktop.current, desktop.current ? 'card' : 'speech')}
-				{#if session.bot}{@render speech()}{/if}
+				{#if session.bot && (desktop.current || !noted)}{@render speech()}{/if}
 			{/if}
 		</div>
 		<div class="asks">
