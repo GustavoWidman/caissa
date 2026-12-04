@@ -209,9 +209,32 @@ export async function clickTool(page: Page, name: string) {
 /** The moves of the game on the board, in its move list. */
 export const moves = (page: Page) => page.locator('.move-list button.move');
 
+/**
+ * The board's box once the screen is in place and the board holds still for a frame: a press
+ * while a screen or the board still slides would land somewhere else.
+ */
+async function boardBox(page: Page) {
+	await settled(page);
+	return page.locator('cg-board').evaluate(
+		(board) =>
+			new Promise<{ x: number; y: number; width: number }>((done) => {
+				let last = '';
+				let frames = 0;
+				const look = () => {
+					const { x, y, width } = board.getBoundingClientRect();
+					const now = JSON.stringify({ x, y, width });
+					if (now === last || ++frames > 90) done({ x, y, width });
+					else requestAnimationFrame(look);
+					last = now;
+				};
+				requestAnimationFrame(look);
+			})
+	);
+}
+
 /** The middle of a square on the board, whichever way up the board is. */
 export async function squareAt(page: Page, square: string) {
-	const box = (await page.locator('cg-board').boundingBox())!;
+	const box = await boardBox(page);
 	const black = await page.locator('.cg-wrap.orientation-black').count();
 	const size = box.width / 8;
 	const file = square.charCodeAt(0) - 97;
