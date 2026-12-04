@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import IconButton from './IconButton.svelte';
+	import { screenBack } from './back.svelte.ts';
 
 	interface Props {
 		title: string;
@@ -25,6 +26,14 @@
 		if (returnable) history.back();
 		else void goto(parent);
 	}
+
+	// Offered to a wider screen, which hides this bar.
+	$effect(() => {
+		screenBack.go = back;
+		return () => {
+			if (screenBack.go === back) screenBack.go = null;
+		};
+	});
 </script>
 
 <header class="navbar">

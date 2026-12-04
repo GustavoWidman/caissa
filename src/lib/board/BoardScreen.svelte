@@ -10,16 +10,19 @@
 	- `board`: a square as wide as the screen, or as the height left allows;
 	- `own`: the lower player's bar;
 	- `strip`: one row under the board, such as the moves;
-	- `message`: whatever the height left is, at least `--message-min`, holding what is said
-	  (the coach, the bot, a prompt); it scrolls inside itself when that runs long;
+	- `message`: whatever the height left is, at least `--phone-message` (5rem by default),
+	  holding what is said (the coach, the bot, a prompt); it scrolls inside itself only when that
+	  runs longer than the screen has room for;
 	- `controls`: the toolbar, or the choice that stands in for it, `--controls` tall;
 	then the home indicator, or the tab bar on a tab's screen. Without `phoneBoard`, only the
 	message area and the controls.
 
 	On a wider screen the board stands between the two bars, with room over the upper bar for
 	what the opponent says and a gutter to its left for the evaluation bar. Beside it a card as
-	tall holds `head`, then `panel` filling the height left, then `message` and `controls`, each
-	of a fixed height: `--desk-message` and `--desk-controls`, set by the screen.
+	tall as the screen allows holds Back, when the screen's nav bar offers one, and `head`, then
+	`panel` filling the height left, then `message` and `controls`, each of a fixed height:
+	`--desk-message` and `--desk-controls`, set by the screen. Without `message` the panel takes
+	its height as well, as a review's summary does.
 
 	The board's size comes from the space left once every other region has its height, so the
 	same screen at the same size always draws the same board in the same place.
@@ -27,6 +30,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import IconButton from '#lib/ui/IconButton.svelte';
+	import { screenBack } from '#lib/ui/back.svelte.ts';
 
 	interface Props {
 		/** Which screen this is, named in `data-board-screen`. */
@@ -47,7 +52,8 @@
 		board: Snippet;
 		/** A phone's row under the lower bar. */
 		strip?: Snippet;
-		message: Snippet;
+		/** What is said. Every phone layout has the area; a wider one only with this. */
+		message?: Snippet;
 		controls: Snippet;
 		/** The top of the card beside the board, on a wider screen. */
 		head?: Snippet;
@@ -89,9 +95,18 @@
 				<div class="bar" data-region="own">{@render own?.()}</div>
 			</div>
 			<aside class="side card" data-region="side">
-				{#if head}<header class="head">{@render head()}</header>{/if}
+				{#if head || screenBack.go}
+					<header class="head">
+						{#if screenBack.go}
+							<span class="back">
+								<IconButton icon="prev" label="Back" onclick={screenBack.go} />
+							</span>
+						{/if}
+						{@render head?.()}
+					</header>
+				{/if}
 				<div class="panel">{@render panel?.()}</div>
-				<div class="message" data-region="message">{@render message()}</div>
+				{#if message}<div class="message" data-region="message">{@render message()}</div>{/if}
 				<div class="controls" data-region="controls">{@render controls()}</div>
 			</aside>
 		</div>
@@ -114,7 +129,7 @@
 				{/if}
 				{#if strip}<div class="strip" data-region="strip">{@render strip()}</div>{/if}
 			{/if}
-			<div class="message" data-region="message">{@render message()}</div>
+			<div class="message" data-region="message">{@render message?.()}</div>
 			<div class="controls" data-region="controls">{@render controls()}</div>
 		</div>
 	{/if}
@@ -168,7 +183,7 @@
 	.column {
 		--strip: 3rem;
 		--controls: 4.25rem;
-		--message-min: 5rem;
+		--message-min: var(--phone-message, 5rem);
 		--eval-row: calc(18px + var(--space-2));
 		--above: var(--status-bar);
 		--below: calc(var(--tabbar-height) + var(--safe-bottom));
@@ -250,13 +265,17 @@
 	.stage {
 		--pad: var(--space-5);
 		--say: var(--space-6);
-		--side: clamp(16rem, 30cqw, 23rem);
+		/* The width the screen lays out in. */
+		--room: 100cqw;
+		--side: clamp(16rem, 0.3 * var(--room), 23rem);
 		--gap: var(--space-3);
 		--gutter: calc(var(--pad) + var(--eval-gutter));
 		--column: calc(var(--size) + 2 * var(--bar) + 2 * var(--space-2));
+		/* The height under the room for what the opponent says, which the card fills. */
+		--tall: calc(var(--app-height) - 2 * var(--pad) - var(--say));
 		--size: min(
-			100cqw - var(--side) - var(--gap) - 2 * var(--gutter),
-			var(--app-height) - 2 * var(--pad) - var(--say) - 2 * var(--bar) - 2 * var(--space-2)
+			var(--room) - var(--side) - var(--gap) - 2 * var(--gutter),
+			var(--tall) - 2 * var(--bar) - 2 * var(--space-2)
 		);
 		--message: var(--desk-message, 10rem);
 		display: grid;
@@ -266,6 +285,17 @@
 		gap: var(--gap);
 		padding: calc(var(--pad) + var(--say)) var(--gutter) var(--pad);
 		min-height: var(--app-height);
+	}
+
+	/*
+	 * Under the width where the sidebar takes over from the rail, the screen lays out in no more
+	 * than the sidebar leaves there, so the board keeps its size across the change rather than
+	 * shrinking by the sidebar's extra width; what is left over goes to the margins.
+	 */
+	@media (max-width: 1199px) {
+		.stage {
+			--room: min(100cqw, 1200px - var(--sidebar-width));
+		}
 	}
 
 	/* A board in the same place on the screens either side of a change stays put through it. */
@@ -284,10 +314,11 @@
 		inset: 0 calc(100% + var(--space-2)) 0 auto;
 	}
 
+	/* As tall as the board and its bars, or taller beside a board narrowed by the width. */
 	.side {
 		display: flex;
 		flex-direction: column;
-		height: var(--column);
+		height: var(--tall);
 		overflow: clip;
 	}
 
@@ -298,11 +329,20 @@
 	.head {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
 		gap: var(--space-3);
 		min-height: 3.5rem;
 		padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
 		border-bottom: 1px solid var(--border);
+	}
+
+	/* What follows the title or the first item sits at the far end. */
+	.head > :global(:last-child:not(:first-child, .back)) {
+		margin-left: auto;
+	}
+
+	.back {
+		display: flex;
+		margin-left: calc(-1 * var(--space-2));
 	}
 
 	.panel {
@@ -329,18 +369,14 @@
 		.stage {
 			--side-height: 22rem;
 			--size: min(
-				100cqw - 2 * var(--gutter),
-				var(--app-height) - 2 * var(--pad) - var(--say) - 2 * var(--bar) - 2 * var(--space-2) -
-					var(--gap) - var(--side-height)
+				var(--room) - 2 * var(--gutter),
+				var(--tall) - 2 * var(--bar) - 2 * var(--space-2) - var(--gap) - var(--side-height)
 			);
 			grid-template-columns: var(--size);
 		}
 
 		.side {
-			height: max(
-				var(--side-height),
-				var(--app-height) - 2 * var(--pad) - var(--say) - var(--column) - var(--gap)
-			);
+			height: max(var(--side-height), var(--tall) - var(--column) - var(--gap));
 		}
 	}
 </style>
