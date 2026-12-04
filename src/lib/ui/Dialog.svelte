@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Button from './Button.svelte';
+	import { closeAfterExit } from './dialog.ts';
 
 	interface Props {
 		open: boolean;
@@ -29,36 +30,52 @@
 	const uid = $props.id();
 	let dialog: HTMLDialogElement;
 	let confirmed = false;
+	/** Whether the dialog is on its way out, fading before it closes. */
+	let closing = $state(false);
 
 	$effect(() => {
-		if (open && !dialog.open) {
-			confirmed = false;
-			dialog.showModal();
-			dialog.focus();
+		if (open) {
+			closing = false;
+			if (!dialog.open) {
+				confirmed = false;
+				dialog.showModal();
+				dialog.focus();
+			}
+		} else if (dialog.open && !closing) {
+			closing = true;
+			closeAfterExit(dialog, () => !open);
 		}
-		if (!open && dialog.open) dialog.close();
 	});
 
 	function confirm() {
 		confirmed = true;
-		dialog.close();
+		open = false;
 	}
 </script>
 
 <dialog
 	bind:this={dialog}
 	class="dialog"
+	class:closing
 	tabindex="-1"
 	aria-labelledby="{uid}-title"
+	aria-hidden={closing || undefined}
+	inert={closing}
 	onclose={() => {
 		// The close event arrives a task after closing, by which time a key may have reopened it.
 		if (dialog.open) return;
+		closing = false;
 		open = false;
 		if (confirmed) onconfirm();
 		else oncancel?.();
 	}}
-	oncancel={() => (open = false)}
-	onclick={(e) => e.target === dialog && dialog.close()}
+	oncancel={(e) => {
+		e.preventDefault();
+		open = false;
+	}}
+	onclick={(e) => {
+		if (e.target === dialog) open = false;
+	}}
 	onkeydown={(e) => {
 		if (e.key === 'Enter' && e.target === dialog) {
 			e.preventDefault();
@@ -70,7 +87,7 @@
 		<h2 id="{uid}-title">{title}</h2>
 		{#if children}<div class="body">{@render children()}</div>{/if}
 		<div class="actions">
-			<Button variant="ghost" onclick={() => dialog.close()}>{cancelLabel}</Button>
+			<Button variant="ghost" onclick={() => (open = false)}>{cancelLabel}</Button>
 			<Button variant={danger ? 'danger-solid' : 'primary'} onclick={confirm}>
 				{confirmLabel}
 			</Button>
@@ -94,11 +111,20 @@
 	}
 
 	.dialog[open] {
-		animation: pop var(--dur) var(--ease);
+		animation: pop var(--dur) var(--ease-out);
 	}
 
 	.dialog::backdrop {
 		background: var(--scrim);
+		animation: fade var(--dur) var(--ease-out);
+	}
+
+	.dialog.closing {
+		animation: pop-out var(--dur-fast) var(--ease-in) forwards;
+	}
+
+	.closing::backdrop {
+		animation: fade-out var(--dur-fast) var(--ease-in) forwards;
 	}
 
 	.panel {
@@ -124,6 +150,25 @@
 		from {
 			opacity: 0;
 			translate: 0 6px;
+		}
+	}
+
+	@keyframes pop-out {
+		to {
+			opacity: 0;
+			translate: 0 4px;
+		}
+	}
+
+	@keyframes fade {
+		from {
+			opacity: 0;
+		}
+	}
+
+	@keyframes fade-out {
+		to {
+			opacity: 0;
 		}
 	}
 </style>
