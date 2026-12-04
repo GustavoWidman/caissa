@@ -465,9 +465,35 @@ input[type='range']::-webkit-slider-runnable-track {
 	);
 }
 
+/*
+ * A flat card on the page: `.padded` gives it the card padding, and `.interactive` marks one
+ * that is itself a link or a button.
+ */
 .card {
 	background: var(--surface);
 	border-radius: var(--radius-lg);
+}
+
+.card.padded {
+	padding: var(--space-4);
+}
+
+.card.interactive {
+	display: block;
+	text-decoration: none;
+	transition: var(--transition-control);
+}
+
+@media (hover: hover) {
+	.card.interactive:hover {
+		background: color-mix(in srgb, var(--text) 6%, var(--surface));
+	}
+}
+
+@media (min-width: 760px) {
+	.card.padded {
+		padding: var(--space-5);
+	}
 }
 
 /*

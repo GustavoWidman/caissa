@@ -6,6 +6,7 @@
 	import { GameSession } from '#lib/game/session.svelte.ts';
 	import type { GameId } from '#lib/store/index.ts';
 	import Button from '#lib/ui/Button.svelte';
+	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import NavBar from '#lib/ui/NavBar.svelte';
 	import OpeningName from '#lib/ui/OpeningName.svelte';
 	import Page from '#lib/ui/Page.svelte';
@@ -68,10 +69,11 @@
 {:else if missing}
 	<div class="under-nav">
 		<Page title="Game">
-			<div class="missing">
-				<p>This game is not on this device.</p>
-				<Button variant="primary" href={resolve('/play')} icon="pawn">New game</Button>
-			</div>
+			<EmptyState size="page" text="This game is not on this device.">
+				{#snippet action()}
+					<Button variant="primary" href={resolve('/play')} icon="pawn">New game</Button>
+				{/snippet}
+			</EmptyState>
 		</Page>
 	</div>
 {/if}
@@ -81,13 +83,5 @@
 		.under-nav {
 			padding-top: var(--navbar-height);
 		}
-	}
-
-	.missing {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--space-4);
-		color: var(--text-muted);
 	}
 </style>
