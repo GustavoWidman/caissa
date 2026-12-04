@@ -242,7 +242,7 @@
 				</List>
 			</Section>
 
-			<Section title="Bots">
+			<Section title="Bots" flush>
 				<div class="grid">
 					<Choices
 						options={BOT_CHOICES}
@@ -649,11 +649,7 @@
 		}
 
 		.tile .blurb {
-			display: -webkit-box;
-			-webkit-line-clamp: 2;
-			line-clamp: 2;
-			-webkit-box-orient: vertical;
-			overflow: hidden;
+			display: block;
 		}
 
 		.opponents .dock,
