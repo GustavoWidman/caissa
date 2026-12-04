@@ -18,8 +18,25 @@
 	--danger: light-dark(#c4473d, #d4544a);
 	--danger-hover: light-dark(#b23e35, #dc6056);
 	--warning: light-dark(#a86f12, #d9a03f);
-	--info: light-dark(#3f78b5, #6b9fd6);
 	--focus: light-dark(#3f78b5, #8cbcf0);
+
+	/* Text in a status colour, darker on light surfaces so it keeps its contrast. */
+	--primary-text: light-dark(
+		color-mix(in srgb, var(--primary-edge) 80%, var(--text)),
+		var(--primary)
+	);
+	--warning-text: light-dark(color-mix(in srgb, var(--warning) 70%, var(--text)), var(--warning));
+	--danger-text: var(--danger);
+	/* Soft fills behind status content: chips, picked tiles, changed rows. */
+	--primary-soft: color-mix(in srgb, var(--primary) 14%, transparent);
+	--warning-soft: color-mix(in srgb, var(--warning) 14%, transparent);
+	--danger-soft: color-mix(in srgb, var(--danger) 14%, transparent);
+	/* State layers that work over any surface. */
+	--hover: color-mix(in srgb, var(--text) 6%, transparent);
+	--pressed: color-mix(in srgb, var(--text) 10%, transparent);
+	--current: color-mix(in srgb, var(--text) 14%, transparent);
+	/* What is picked among choices: a primary border, this inner ring and a --primary-soft fill. */
+	--ring-selected: inset 0 0 0 1px var(--primary);
 
 	--track: light-dark(#d3d0c9, #4a4844);
 	--selected: light-dark(#ffffff, #4f4d49);
@@ -68,7 +85,24 @@
 	--text-lg: 1rem;
 	--text-xl: 1.25rem;
 	--text-2xl: 1.625rem;
-	--text-3xl: 1.625rem;
+	--text-2xs: 0.6875rem;
+
+	--weight-regular: 400;
+	/* Labels, names and buttons. */
+	--weight-medium: 600;
+	/* Titles, chips and emphasis. */
+	--weight-bold: 700;
+	/* Big numbers. */
+	--weight-heavy: 800;
+
+	/* Single-line controls and numbers. */
+	--leading-none: 1;
+	/* Titles. */
+	--leading-tight: 1.2;
+	/* Bubbles, two-line labels and rows. */
+	--leading-snug: 1.35;
+	/* Prose. */
+	--leading-body: 1.5;
 
 	--space-1: 0.25rem;
 	--space-2: 0.5rem;
@@ -77,24 +111,59 @@
 	--space-5: 1.25rem;
 	--space-6: 1.5rem;
 	--space-8: 2rem;
-	--space-10: 2.5rem;
 	--space-12: 3rem;
+	/* Between a title and its subtitle, and an icon and its label. */
+	--space-half: 0.125rem;
+	/* The width an evaluation bar takes beside a board, with its gap. */
+	--eval-gutter: calc(20px + var(--space-2));
+	/* The leading picture of a list row, which its divider starts after. */
+	--row-media: 36px;
 
 	--radius-sm: 4px;
 	--radius-md: 6px;
 	--radius-lg: 8px;
-	--radius-xl: 8px;
 	--radius-full: 999px;
 
-	--shadow-1: none;
 	--shadow-2: 0 6px 20px rgb(0 0 0 / 0.24);
 	--shadow-3: 0 12px 32px rgb(0 0 0 / 0.3);
 
-	--ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-	--ease-spring: var(--ease);
+	--z-raised: 1;
+	/* Over the board: promotion, a typed move, the live chip. */
+	--z-board-overlay: 30;
+	--z-speech: 40;
+	/* The status band, the tab bar and the navigation bar. */
+	--z-chrome: 50;
+	--z-toast: 60;
+	/* A modal that is not a <dialog>, which has the top layer of its own. */
+	--z-modal: 90;
+
+	/*
+	 * Durations, mirrored for scripts in src/lib/ui/motion.ts. Colour changes take --dur-fast, small
+	 * moves --dur, large surfaces --dur-slow, a value settling --dur-data, and loading pulses loop
+	 * at --dur-loop.
+	 */
 	--dur-fast: 120ms;
 	--dur: 160ms;
 	--dur-slow: 220ms;
+	--dur-data: 450ms;
+	--dur-loop: 1.4s;
+	/* Enters and state changes. */
+	--ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+	/* Exits. */
+	--ease-in: cubic-bezier(0.4, 0, 1, 1);
+	/* What moves in place, and loops. */
+	--ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+	/* An overshoot, for a celebration only. */
+	--ease-pop: cubic-bezier(0.3, 1.6, 0.6, 1);
+	--ease: var(--ease-out);
+	/*
+	 * Every control's transition, so none drops the fade back after a touch press (below). A
+	 * control that moves too appends its own: `transition: var(--transition-control), translate …`.
+	 */
+	--transition-control:
+		background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+		border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out),
+		opacity var(--dur) var(--ease-out);
 
 	--sidebar-width: 248px;
 	--rail-width: 76px;
@@ -103,6 +172,8 @@
 	--tabbar-height: 56px;
 	--safe-bottom: env(safe-area-inset-bottom, 0px);
 	--safe-top: env(safe-area-inset-top, 0px);
+	--safe-left: env(safe-area-inset-left, 0px);
+	--safe-right: env(safe-area-inset-right, 0px);
 	--navbar-height: 2.75rem;
 	/** The height of the app's screen, for layouts that fill it. */
 	--app-height: 100dvh;
@@ -131,6 +202,7 @@
 		--dur-fast: 0ms;
 		--dur: 0ms;
 		--dur-slow: 0ms;
+		--dur-data: 0ms;
 	}
 
 	*,
