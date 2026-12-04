@@ -266,6 +266,11 @@
 		min-height: var(--app-height);
 	}
 
+	/* A board in the same place on the screens either side of a change stays put through it. */
+	:global(:root[data-navigation]) .board-col {
+		view-transition-name: board;
+	}
+
 	.board-col {
 		display: grid;
 		grid-template-rows: var(--bar) var(--size) var(--bar);

@@ -3,15 +3,19 @@ export type Tab = 'home' | 'puzzles' | 'analysis' | 'more';
 
 export interface Screen {
 	/** The route the screen shows as. Moving between two routes of one screen does not animate. */
+	readonly route: string;
+	/** `route`, and the step within it, if any. Moving between two of one key does not animate. */
 	readonly key: string;
 	readonly tab: Tab;
 	/** 0 for a tab's own screen, and one more for each screen pushed over it. */
 	readonly depth: number;
 	/** Whether the screen keeps a phone's foot for controls of its own, away from the update bar. */
 	readonly foot: boolean;
+	/** Whether this is a step pushed within the route, as the options after picking a bot. */
+	readonly step: boolean;
 }
 
-type Entry = Omit<Screen, 'key'> & { readonly as?: string };
+type Entry = Omit<Screen, 'route' | 'key' | 'step'> & { readonly as?: string };
 
 const at = (tab: Tab, depth: number, foot = depth > 0): Entry => ({ tab, depth, foot });
 
@@ -52,6 +56,62 @@ export function screenOf(
 ): Screen {
 	const id = route ?? '';
 	const { as, ...entry } = SCREENS[id] ?? at('home', 0);
-	const step = url?.searchParams.has('step') ? 1 : 0;
-	return { ...entry, key: `${as ?? id}${step ? '+step' : ''}`, depth: entry.depth + step };
+	const step = url?.searchParams.has('step') ?? false;
+	const shown = as ?? id;
+	return {
+		...entry,
+		route: shown,
+		key: step ? `${shown}+step` : shown,
+		step,
+		depth: entry.depth + (step ? 1 : 0)
+	};
 }
+
+/**
+ * A move from one screen to another: to another section (a tab, or a link of the sidebar), a
+ * screen pushed over the one before or popped back off it, or a step within one screen
+ * forward or back.
+ */
+export type Move = 'section' | 'push' | 'pop' | 'step' | 'step-back';
+
+/**
+ * The move between two screens, or `null` between two routes of one screen. `back` says the
+ * browser went back through its history, which decides between two screens of one depth.
+ */
+export function moveOf(from: Screen, to: Screen, back: boolean): Move | null {
+	if (from.key === to.key) return null;
+	if (from.tab !== to.tab || (from.depth === 0 && to.depth === 0)) return 'section';
+	if (from.route === to.route) return to.step ? 'step' : 'step-back';
+	if (to.depth !== from.depth) return to.depth > from.depth ? 'push' : 'pop';
+	return back ? 'pop' : 'push';
+}
+
+/**
+ * How the screen changes on each move, on a phone and on a wider screen, named as the root's
+ * `data-navigation` while the view transition runs (src/app.css draws each).
+ *
+ * - `fade`: the screens cross-fade in place, over `--dur-fast`. The bars, the same on both,
+ *   stay as they are.
+ * - `slide`, `slide-back`: the new screen slides in from the right edge over the old one, which
+ *   drifts left, and back the other way, over `--dur-slow`. Each screen's bars travel with it.
+ * - `shift`, `shift-back`: the new screen fades in from a little to the right, and back the
+ *   other way, over `--dur`. The sidebar, and a board in the same place on both screens, stay.
+ */
+export const SCREEN_MOTION = {
+	phone: {
+		section: 'fade',
+		push: 'slide',
+		pop: 'slide-back',
+		step: 'slide',
+		'step-back': 'slide-back'
+	},
+	desktop: {
+		section: 'fade',
+		push: 'shift',
+		pop: 'shift-back',
+		step: 'shift',
+		'step-back': 'shift-back'
+	}
+} as const satisfies Record<'phone' | 'desktop', Record<Move, string>>;
+
+export type Motion = (typeof SCREEN_MOTION)[keyof typeof SCREEN_MOTION][Move];

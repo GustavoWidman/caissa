@@ -358,30 +358,76 @@ a {
 	transition: none !important;
 }
 
-/* The screen transitions the layout starts on a phone. */
+/*
+ * The screen transitions the root layout starts, one per motion of SCREEN_MOTION in
+ * src/lib/shell/screens.ts, named in the root's data-navigation while they run. The whole
+ * screen moves as one, its bars with it, except what stays in place under a name of its own:
+ * a wider screen's sidebar, and its board.
+ */
 :root[data-navigation]::view-transition-group(*),
 :root[data-navigation]::view-transition-old(*),
 :root[data-navigation]::view-transition-new(*) {
 	animation-duration: var(--dur-slow);
-	animation-timing-function: var(--ease);
+	animation-timing-function: var(--ease-out);
 }
 
-:root[data-navigation='forward']::view-transition-old(root) {
+/* The two screens cross-fade in place: the browser's own animation, quicker. */
+:root[data-navigation='fade']::view-transition-group(*),
+:root[data-navigation='fade']::view-transition-old(*),
+:root[data-navigation='fade']::view-transition-new(*) {
+	animation-duration: var(--dur-fast);
+	animation-timing-function: var(--ease-in-out);
+}
+
+/* A phone's push: the new screen slides in over the old one, which drifts left behind it. */
+:root[data-navigation='slide']::view-transition-old(root) {
 	animation-name: screen-behind;
 }
 
-:root[data-navigation='forward']::view-transition-new(root) {
+:root[data-navigation='slide']::view-transition-new(root) {
 	animation-name: screen-in;
 }
 
-:root[data-navigation='back']::view-transition-old(root) {
+:root[data-navigation='slide-back']::view-transition-old(root) {
 	z-index: var(--z-raised);
 	animation-name: screen-in;
 	animation-direction: reverse;
 }
 
-:root[data-navigation='back']::view-transition-new(root) {
+:root[data-navigation='slide-back']::view-transition-new(root) {
 	animation-name: screen-behind;
+	animation-direction: reverse;
+}
+
+/*
+ * A wider screen's push: the new screen fades in from a little to the right over the old one
+ * fading out, and back the other way. A board on only one of the two screens moves with it.
+ */
+:root[data-navigation^='shift']::view-transition-group(*),
+:root[data-navigation^='shift']::view-transition-old(*),
+:root[data-navigation^='shift']::view-transition-new(*) {
+	animation-duration: var(--dur);
+}
+
+:root[data-navigation='shift']::view-transition-old(root),
+:root[data-navigation='shift']::view-transition-old(board):only-child {
+	animation-name: screen-fade;
+	animation-direction: reverse;
+}
+
+:root[data-navigation='shift-back']::view-transition-new(root),
+:root[data-navigation='shift-back']::view-transition-new(board):only-child {
+	animation-name: screen-fade;
+}
+
+:root[data-navigation='shift']::view-transition-new(root),
+:root[data-navigation='shift']::view-transition-new(board):only-child {
+	animation-name: screen-fade, screen-shift;
+}
+
+:root[data-navigation='shift-back']::view-transition-old(root),
+:root[data-navigation='shift-back']::view-transition-old(board):only-child {
+	animation-name: screen-fade, screen-shift;
 	animation-direction: reverse;
 }
 
@@ -394,6 +440,18 @@ a {
 @keyframes screen-behind {
 	to {
 		translate: -30% 0;
+	}
+}
+
+@keyframes screen-fade {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes screen-shift {
+	from {
+		translate: var(--space-4) 0;
 	}
 }
 
