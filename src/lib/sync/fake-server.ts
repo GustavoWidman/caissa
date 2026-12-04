@@ -5,6 +5,10 @@
  *
  * Tests can cut a call short (`intercept`), take and restore a backup, lose every account, or
  * serve a record the server should not.
+ *
+ * It keeps the sync key of a server-held passkey as the server does, but checks only that the
+ * credential's client data answers a challenge it issued, once, for that ceremony: the server's
+ * own tests cover the WebAuthn verification.
  */
 import { fromBase64Url, randomBytes, toBase64Url } from '#lib/online/bytes.ts';
 import type { Fetch } from './client.ts';
@@ -35,6 +39,20 @@ export interface Call {
  */
 export type Fate = 'drop' | 'lose' | undefined;
 
+/** What the server keeps for a passkey: a wrapped key, or the sync key itself. */
+type Kept = { readonly wrapped: string } | { readonly key: string };
+
+interface Passkey {
+	readonly account: Account;
+	readonly created: number;
+	readonly kept: Kept;
+}
+
+/** What a challenge was issued for. */
+type Ceremony =
+	| { readonly kind: 'webauthn.create'; readonly account: Account }
+	| { readonly kind: 'webauthn.get' };
+
 export interface Backup {
 	readonly accounts: ReadonlyMap<string, Account>;
 }
@@ -62,15 +80,25 @@ function copy(accounts: ReadonlyMap<string, Account>): Map<string, Account> {
 
 export class FakeServer {
 	#accounts = new Map<string, Account>();
-	/** Each wrapped key by its passkey's hash, with the account that stored it. */
-	#passkeys = new Map<string, { readonly account: Account; readonly wrapped: string }>();
+	/** Each passkey by its hash. */
+	#passkeys = new Map<string, Passkey>();
+	/** Each open challenge, by itself. */
+	#challenges = new Map<string, Ceremony>();
 	#calls = 0;
 	readonly #pageRecords: number;
+	readonly #holdsPasskeys: boolean;
 	/** Decides each call's fate before the server sees it. */
 	intercept: ((call: Call) => Fate | Promise<Fate>) | undefined;
 
-	constructor(options: { readonly pageRecords?: number } = {}) {
+	constructor(
+		options: {
+			readonly pageRecords?: number;
+			/** False for a server whose origins hold no passkeys, as with `--origin *` alone. */
+			readonly holdsPasskeys?: boolean;
+		} = {}
+	) {
 		this.#pageRecords = options.pageRecords ?? PAGE_RECORDS;
+		this.#holdsPasskeys = options.holdsPasskeys ?? true;
 	}
 
 	/** How many calls reached `fetch`, cut short or not. */
@@ -86,7 +114,7 @@ export class FakeServer {
 		if (fate === 'drop') throw new TypeError('the request never arrived');
 		const headers = new Headers(init?.headers);
 		const body = typeof init?.body === 'string' ? init.body : undefined;
-		const response = this.#handle(method, url, headers.get('authorization'), body);
+		const response = await this.#handle(method, url, headers.get('authorization'), body);
 		if (fate === 'lose') throw new TypeError('the answer never came back');
 		return response;
 	};
@@ -118,17 +146,37 @@ export class FakeServer {
 		account.records.set(name, { rev: row.rev, blob: row.blob, seq: ++account.seq });
 	}
 
-	#handle(method: string, url: URL, authorization: string | null, body?: string): Response {
+	async #handle(
+		method: string,
+		url: URL,
+		authorization: string | null,
+		body?: string
+	): Promise<Response> {
 		const route = `${method} ${url.pathname}`;
 		if (route === 'GET /sync/v1') return json(200, { signup: 'open' });
 		if (route === 'POST /sync/v1/accounts') return this.#create(body);
+		if (route === 'POST /sync/v1/passkeys/sign-ins')
+			return this.#challenge({ kind: 'webauthn.get' });
+		if (route === 'POST /sync/v1/passkeys/assertions') return this.#assert(body);
 		const passkey = url.pathname.match(/^\/sync\/v1\/passkeys\/([^/]+)$/)?.[1];
 		if (passkey && method === 'GET') {
-			const stored = this.#passkeys.get(passkey);
-			return stored ? json(200, { wrapped: stored.wrapped }) : json(404, { error: 'not_found' });
+			const kept = this.#passkeys.get(passkey)?.kept;
+			return kept && 'wrapped' in kept
+				? json(200, { wrapped: kept.wrapped })
+				: json(404, { error: 'not_found' });
 		}
 		const account = this.#authorized(authorization);
 		if (!account) return json(401, { error: 'unauthorized' }, { 'www-authenticate': 'Bearer' });
+		if (route === 'POST /sync/v1/passkeys/registrations')
+			return this.#challenge({ kind: 'webauthn.create', account });
+		if (route === 'POST /sync/v1/passkeys') return this.#addHeld(account, body);
+		if (route === 'GET /sync/v1/passkeys')
+			return json(200, {
+				passkeys: [...this.#passkeys]
+					.filter(([, p]) => p.account === account)
+					.reverse()
+					.map(([hash, p]) => ({ hash, held: 'key' in p.kept, created: p.created }))
+			});
 		if (route === 'GET /sync/v1/changes') return this.#changes(account, url.searchParams);
 		if (route === 'POST /sync/v1/push') return this.#push(account, body);
 		if (route === 'DELETE /sync/v1/account') {
@@ -143,7 +191,7 @@ export class FakeServer {
 			if (method === 'PUT') {
 				const wrapped = parse(body)?.wrapped;
 				if (!sized(wrapped)) return json(400, { error: 'bad_request' });
-				this.#passkeys.set(passkey, { account, wrapped });
+				this.#passkeys.set(passkey, { account, created: now(), kept: { wrapped } });
 				return new Response(null, { status: 204 });
 			}
 			if (method === 'DELETE' && stored) {
@@ -152,6 +200,47 @@ export class FakeServer {
 			}
 		}
 		return json(404, { error: 'not_found' });
+	}
+
+	#challenge(ceremony: Ceremony): Response {
+		if (!this.#holdsPasskeys) return json(404, { error: 'not_found' });
+		const challenge = toBase64Url(randomBytes(32));
+		this.#challenges.set(challenge, ceremony);
+		return json(200, { challenge });
+	}
+
+	/** The ceremony the credential's client data answers, taken so it answers once. */
+	#take(body: Record<string, unknown> | undefined): Ceremony | undefined {
+		const credential = body?.credential as { response?: { clientDataJSON?: string } } | undefined;
+		const challenge = body?.challenge;
+		if (typeof challenge !== 'string') return undefined;
+		const ceremony = this.#challenges.get(challenge);
+		this.#challenges.delete(challenge);
+		const data = fromBase64Url(credential?.response?.clientDataJSON ?? '');
+		const client = data && parse(new TextDecoder().decode(data));
+		return client?.challenge === challenge && client.type === ceremony?.kind ? ceremony : undefined;
+	}
+
+	async #addHeld(account: Account, body?: string): Promise<Response> {
+		const v = parse(body);
+		const ceremony = this.#take(v);
+		const rawId = (v?.credential as { rawId?: string } | undefined)?.rawId;
+		if (ceremony?.kind !== 'webauthn.create' || ceremony.account !== account || !sized(rawId))
+			return json(403, { error: 'passkey_refused' });
+		if (!sized(v?.key, 32)) return json(400, { error: 'bad_request' });
+		const hash = await hashOf(rawId);
+		this.#passkeys.set(hash, { account, created: now(), kept: { key: v.key } });
+		return json(201, { hash });
+	}
+
+	async #assert(body?: string): Promise<Response> {
+		const v = parse(body);
+		const ceremony = this.#take(v);
+		const rawId = (v?.credential as { rawId?: string } | undefined)?.rawId;
+		const kept = sized(rawId) ? this.#passkeys.get(await hashOf(rawId))?.kept : undefined;
+		if (ceremony?.kind !== 'webauthn.get' || !kept || !('key' in kept))
+			return json(403, { error: 'passkey_refused' });
+		return json(200, { key: kept.key });
 	}
 
 	#authorized(authorization: string | null): Account | undefined {
@@ -234,6 +323,12 @@ export class FakeServer {
 			})
 		});
 	}
+}
+
+const now = () => Math.floor(Date.now() / 1000);
+
+async function hashOf(rawId: string): Promise<string> {
+	return toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', fromBase64Url(rawId)!)));
 }
 
 function parse(body?: string): Record<string, unknown> | undefined {
