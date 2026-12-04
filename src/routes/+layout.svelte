@@ -9,7 +9,7 @@
 	import { resolve } from '$app/paths';
 	import { ownFaceSpec } from '#lib/faces/own.ts';
 	import ShortcutsSheet from '#lib/keys/ShortcutsSheet.svelte';
-	import { screenOf, type Tab } from '#lib/shell/screens.ts';
+	import { SCREEN_MOTION, moveOf, screenOf, type Tab } from '#lib/shell/screens.ts';
 	import Sidebar, { type NavItem } from '#lib/shell/Sidebar.svelte';
 	import UpdateBar from '#lib/shell/UpdateBar.svelte';
 	import { update } from '#lib/shell/update.svelte.ts';
@@ -109,22 +109,22 @@
 	});
 
 	/**
-	 * On a phone, a pushed screen or step slides in from the right and slides back out on the
-	 * way back, while the bars stay in place. A tab switch, a change within one screen, or a
-	 * step the browser already animated is instant.
+	 * Every move between screens runs a view transition, drawn as `SCREEN_MOTION` says for the
+	 * move and the layout. A step the browser already animated itself, as Safari does a swipe
+	 * back, and reduced motion, change the screen at once.
 	 */
 	onNavigate((navigation) => {
-		if (!document.startViewTransition || prefersReducedMotion.current || !phone.current) return;
+		if (!document.startViewTransition || prefersReducedMotion.current) return;
 		if (!navigation.from || !navigation.to) return;
-		const from = screenOf(navigation.from.route.id, navigation.from.url);
-		const to = screenOf(navigation.to.route.id, navigation.to.url);
-		if (from.key === to.key || (from.depth === 0 && to.depth === 0)) return;
 		if (navigation.type === 'popstate' && animated) return;
-		const back =
-			to.depth < from.depth ||
-			(to.depth === from.depth && navigation.type === 'popstate' && (navigation.delta ?? 0) < 0);
+		const move = moveOf(
+			screenOf(navigation.from.route.id, navigation.from.url),
+			screenOf(navigation.to.route.id, navigation.to.url),
+			navigation.type === 'popstate' && (navigation.delta ?? 0) < 0
+		);
+		if (!move) return;
 		const root = document.documentElement;
-		root.dataset.navigation = back ? 'back' : 'forward';
+		root.dataset.navigation = SCREEN_MOTION[phone.current ? 'phone' : 'desktop'][move];
 		return new Promise((ready) => {
 			const transition = document.startViewTransition(async () => {
 				ready();
@@ -239,7 +239,6 @@
 		z-index: var(--z-chrome);
 		height: var(--status-bar);
 		background-color: var(--bg);
-		view-transition-name: status-band;
 	}
 
 	.side {
@@ -266,6 +265,11 @@
 		border-right: 1px solid var(--border);
 	}
 
+	/* The sidebar stays in place while the screen beside it changes. */
+	:global(:root[data-navigation]) .side > :global(nav) {
+		view-transition-name: sidebar;
+	}
+
 	.side-full {
 		--column: var(--sidebar-width);
 	}
@@ -284,7 +288,6 @@
 		padding: 0 env(safe-area-inset-right, 0px) var(--safe-bottom) env(safe-area-inset-left, 0px);
 		background: var(--surface);
 		border-top: 1px solid var(--border);
-		view-transition-name: tabbar;
 	}
 
 	.tab {
