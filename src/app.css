@@ -612,6 +612,11 @@ button {
 	font-variant-numeric: tabular-nums;
 }
 
+/* What is cut short at its foot fades out there, so it reads as going on. */
+.fade-foot {
+	mask-image: linear-gradient(to bottom, #000 calc(100% - var(--space-8)), transparent);
+}
+
 .visually-hidden {
 	position: absolute;
 	width: 1px;
