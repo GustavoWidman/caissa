@@ -5,6 +5,8 @@
 		title: string;
 		/** Hides the heading visually, for pages whose content names itself. */
 		hideTitle?: boolean;
+		/** Before the heading, such as a back button. */
+		lead?: Snippet;
 		/** Beside the heading, such as a button. */
 		aside?: Snippet;
 		/** Lets the content use the full column instead of a reading width. */
@@ -12,13 +14,14 @@
 		children: Snippet;
 	}
 
-	let { title, hideTitle = false, aside, wide = false, children }: Props = $props();
+	let { title, hideTitle = false, lead, aside, wide = false, children }: Props = $props();
 </script>
 
 <svelte:head><title>{title} · caissa</title></svelte:head>
 
 <div class="page" class:wide>
 	<header class:visually-hidden={hideTitle}>
+		{#if lead}{@render lead()}{/if}
 		<h1>{title}</h1>
 		{#if aside}{@render aside()}{/if}
 	</header>
@@ -42,13 +45,13 @@
 	header {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-4);
+		gap: var(--space-2);
 		min-height: 2.5rem;
 	}
 
 	h1 {
 		font-size: var(--text-xl);
+		margin-right: auto;
 	}
 
 	@media (min-width: 760px) {
