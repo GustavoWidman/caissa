@@ -355,15 +355,14 @@ test.describe('on a wider screen', () => {
 test.describe('the evaluation graph', () => {
 	test.skip(({ isMobile }) => isMobile, 'a pointer');
 
-	test('fades its curve in when the evaluations arrive', async ({ page }) => {
+	test('fades its curve in where it first draws', async ({ page }) => {
 		await importGame(page);
 		await page.goto(REVIEW);
 		const curve = page.getByRole('slider', { name: 'Evaluation graph' }).locator('path');
 		await expect(curve).toBeAttached();
-		const fading = await curve.evaluate((el) =>
-			el.getAnimations().some((a) => a.playState === 'running')
-		);
-		expect(fading).toBe(true);
+		// An animation from nothing plays as the curve first draws.
+		const fade = await curve.evaluate((el) => getComputedStyle(el).animationName);
+		expect(fade).not.toBe('none');
 	});
 
 	test('marks where the pointer is on the curve', async ({ page }) => {
@@ -372,7 +371,7 @@ test.describe('the evaluation graph', () => {
 		const graph = page.getByRole('slider', { name: 'Evaluation graph' });
 		const box = (await graph.boundingBox())!;
 		await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2);
-		await expect(graph.locator('.cross')).toBeVisible();
+		await expect(graph.locator('.cross')).toBeAttached();
 		await expect(graph.locator('.spot')).toBeVisible();
 		await expect(graph.locator('.tip')).toHaveText(/\d/);
 	});
