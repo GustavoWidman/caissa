@@ -3,6 +3,8 @@
 	import { syncLink } from '#lib/sync/keys.ts';
 	import { session } from '#lib/sync/session.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
+	import List from '#lib/ui/List.svelte';
+	import ListRow from '#lib/ui/ListRow.svelte';
 	import { qrCode } from '../qr.ts';
 	import Screen from '../Screen.svelte';
 
@@ -49,13 +51,10 @@
 				<path d={code.path} class="modules" />
 			</svg>
 		</figure>
-		<div class="group">
-			<div class="row">
-				<span class="text">
-					<span>Link</span>
-					<span class="value mono">{shownLink}</span>
-				</span>
-				<span class="buttons">
+		<List>
+			<ListRow title="Link">
+				{#snippet subtitle()}<span class="mono link">{shownLink}</span>{/snippet}
+				{#snippet trailing()}
 					{#if canShare}
 						<Button size="sm" icon="share" onclick={share}>Share</Button>
 					{/if}
@@ -66,18 +65,17 @@
 					>
 						{copied === 'link' ? 'Copied' : 'Copy'}
 					</Button>
-				</span>
-			</div>
-			<div class="row">
-				<span class="text">
-					<span>Key</span>
-					<span class="value mono key" data-testid="sync-key">{key}</span>
-				</span>
-				<Button size="sm" icon={copied === 'key' ? 'check' : 'copy'} onclick={() => copy('key')}>
-					{copied === 'key' ? 'Copied' : 'Copy'}
-				</Button>
-			</div>
-		</div>
+				{/snippet}
+			</ListRow>
+			<ListRow title="Key">
+				{#snippet subtitle()}<span class="mono key" data-testid="sync-key">{key}</span>{/snippet}
+				{#snippet trailing()}
+					<Button size="sm" icon={copied === 'key' ? 'check' : 'copy'} onclick={() => copy('key')}>
+						{copied === 'key' ? 'Copied' : 'Copy'}
+					</Button>
+				{/snippet}
+			</ListRow>
+		</List>
 		<p class="note">Anyone with this code, link or key can open and change your games.</p>
 	{:else if session.account.kind === 'signed-out'}
 		<p class="lead">This device does not sync.</p>
@@ -112,58 +110,22 @@
 		fill: var(--qr-dark);
 	}
 
-	.group {
-		display: flex;
-		flex-direction: column;
-		padding: 0 var(--space-4);
-		border-radius: var(--radius-lg);
-		background: var(--surface);
+	.mono {
+		font-family: var(--font-mono);
 	}
 
-	.row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-3);
-		min-height: 3rem;
-		padding: var(--space-3) 0;
-	}
-
-	.row + .row {
-		border-top: 1px solid var(--border);
-	}
-
-	.text {
-		flex: 1 1 0;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		min-width: 0;
-	}
-
-	.value {
-		color: var(--text-muted);
-		font-size: var(--text-sm);
+	.link {
+		display: block;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
-	.mono {
-		font-family: var(--font-mono);
-	}
-
 	/* The key breaks anywhere, so all 43 characters show. */
 	.key {
-		white-space: normal;
 		overflow-wrap: anywhere;
 		-webkit-user-select: all;
 		user-select: all;
-	}
-
-	.buttons {
-		display: flex;
-		gap: var(--space-2);
 	}
 
 	.note {

@@ -4,7 +4,9 @@
 	import { session } from '#lib/sync/session.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
+	import List from '#lib/ui/List.svelte';
+	import ListRow from '#lib/ui/ListRow.svelte';
+	import Section from '#lib/ui/Section.svelte';
 	import { accountView, errorText } from './account.ts';
 
 	let now = $state(Date.now());
@@ -80,156 +82,133 @@
 	}
 </script>
 
+{#snippet inviteField()}
+	<input
+		class="text-input"
+		type="text"
+		placeholder="Invite code"
+		aria-label="Invite code"
+		autocomplete="off"
+		autocapitalize="off"
+		spellcheck="false"
+		bind:value={invite}
+	/>
+{/snippet}
+
 {#if view.kind !== 'hidden'}
-	<section aria-labelledby="account">
-		<h2 id="account">Account</h2>
-		<div class="group">
+	<Section title="Account">
+		<List>
 			{#if view.kind === 'signed-out'}
-				<form class="row" class:stacked={view.invite} onsubmit={turnOn}>
-					<span class="text">
-						<span>Sync</span>
-						<span class="description">
-							Keep your games, puzzles and settings on all your devices.
-						</span>
-					</span>
-					<span class="controls">
-						{#if view.invite}
-							<input
-								class="text-input"
-								type="text"
-								placeholder="Invite code"
-								aria-label="Invite code"
-								autocomplete="off"
-								autocapitalize="off"
-								spellcheck="false"
-								bind:value={invite}
-							/>
-						{/if}
-						<Button
-							size="sm"
-							variant="primary"
-							type="submit"
-							disabled={busy || (view.invite && !invite.trim())}
-						>
-							Turn on
-						</Button>
-					</span>
-				</form>
-				<a class="row nav" href={resolve('/account/link')}>
-					<span class="text">
-						<span>Link this device</span>
-						<span class="description">To an account you already use on another device.</span>
-					</span>
-					<Icon name="chevron" />
-				</a>
-			{:else}
-				<div class="row">
-					<span class="text">
-						<span>Sync</span>
-						<span class="description" role="status">{view.status}</span>
-					</span>
-					<Button size="sm" onclick={() => session.syncNow()} disabled={session.syncing}>
-						Sync now
-					</Button>
-				</div>
-				{#if view.notice === 'restore'}
-					<form class="row notice" class:stacked={view.invite} onsubmit={restore}>
-						<span class="text">
-							<span>Restore the account</span>
-							<span class="description">
-								Create it again from the games, puzzles and settings on this device, or sign out.
+				<form onsubmit={turnOn}>
+					<ListRow
+						title="Sync"
+						subtitle="Keep your games, puzzles and settings on all your devices."
+						stacked={view.invite}
+					>
+						{#snippet trailing()}
+							<span class="controls">
+								{#if view.invite}{@render inviteField()}{/if}
+								<Button
+									size="sm"
+									variant="primary"
+									type="submit"
+									disabled={busy || (view.invite && !invite.trim())}
+								>
+									Turn on
+								</Button>
 							</span>
-						</span>
-						<span class="controls">
-							{#if view.invite}
-								<input
-									class="text-input"
-									type="text"
-									placeholder="Invite code"
-									aria-label="Invite code"
-									autocomplete="off"
-									autocapitalize="off"
-									spellcheck="false"
-									bind:value={invite}
-								/>
-							{/if}
-							<Button
-								size="sm"
-								variant="primary"
-								type="submit"
-								disabled={busy || (view.invite && !invite.trim())}
-							>
-								Restore
-							</Button>
-						</span>
+						{/snippet}
+					</ListRow>
+				</form>
+				<ListRow
+					title="Link this device"
+					subtitle="To an account you already use on another device."
+					href={resolve('/account/link')}
+				/>
+			{:else}
+				<ListRow title="Sync">
+					{#snippet subtitle()}<span role="status">{view.status}</span>{/snippet}
+					{#snippet trailing()}
+						<Button size="sm" onclick={() => session.syncNow()} disabled={session.syncing}>
+							Sync now
+						</Button>
+					{/snippet}
+				</ListRow>
+				{#if view.notice === 'restore'}
+					<form onsubmit={restore}>
+						<ListRow
+							title="Restore the account"
+							subtitle="Create it again from the games, puzzles and settings on this device, or sign out."
+							tone="warning"
+							stacked={view.invite}
+						>
+							{#snippet trailing()}
+								<span class="controls">
+									{#if view.invite}{@render inviteField()}{/if}
+									<Button
+										size="sm"
+										variant="primary"
+										type="submit"
+										disabled={busy || (view.invite && !invite.trim())}
+									>
+										Restore
+									</Button>
+								</span>
+							{/snippet}
+						</ListRow>
 					</form>
 				{:else if view.notice === 'full'}
-					<p class="row notice description">Delete games you no longer need to make room.</p>
+					<ListRow title="Delete games you no longer need to make room." tone="warning" />
 				{/if}
 				{#if view.conflicts}
-					<a class="row nav notice" href={resolve('/account/conflicts')}>
-						<span class="text">
-							<span>{view.conflicts}</span>
-							<span class="description">Choose which version to keep.</span>
-						</span>
-						<Icon name="chevron" />
-					</a>
+					<ListRow
+						title={view.conflicts}
+						subtitle="Choose which version to keep."
+						tone="warning"
+						href={resolve('/account/conflicts')}
+					/>
 				{/if}
 				{#if view.storage}
-					<div class="row">
-						<span class="text">
-							<span>Storage</span>
-							<span class="description tabular">{view.storage.text}</span>
-						</span>
-						<span
-							class="meter"
-							role="meter"
-							aria-label="Storage used"
-							aria-valuemin="0"
-							aria-valuemax="1"
-							aria-valuenow={view.storage.used}
-						>
-							<span style:width="{Math.max(view.storage.used * 100, 1)}%"></span>
-						</span>
-					</div>
+					{@const storage = view.storage}
+					<ListRow title="Storage">
+						{#snippet subtitle()}<span class="tabular">{storage.text}</span>{/snippet}
+						{#snippet trailing()}
+							<span
+								class="meter"
+								role="meter"
+								aria-label="Storage used"
+								aria-valuemin="0"
+								aria-valuemax="1"
+								aria-valuenow={storage.used}
+							>
+								<span style:width="{Math.max(storage.used * 100, 1)}%"></span>
+							</span>
+						{/snippet}
+					</ListRow>
 				{/if}
 				{#if view.setAside}
-					<div class="row">
-						<span class="text">
-							<span>Waiting for an update</span>
-							<span class="description">{view.setAside}</span>
-						</span>
-					</div>
+					<ListRow title="Waiting for an update" subtitle={view.setAside} />
 				{/if}
-				<a class="row nav" href={resolve('/account/code')}>
-					<span>Link a device</span>
-					<Icon name="chevron" />
-				</a>
+				<ListRow title="Link a device" href={resolve('/account/code')} />
 				{#if passkeys}
-					<div class="row">
-						<span class="text">
-							<span>Passkey</span>
-							<span class="description">Sign in on a new device without this one.</span>
-						</span>
-						<Button size="sm" onclick={addPasskey} disabled={busy}>Add</Button>
-					</div>
+					<ListRow title="Passkey" subtitle="Sign in on a new device without this one.">
+						{#snippet trailing()}
+							<Button size="sm" onclick={addPasskey} disabled={busy}>Add</Button>
+						{/snippet}
+					</ListRow>
 				{/if}
-				<button type="button" class="row action" onclick={askSignOut} disabled={busy}>
-					Sign out
-				</button>
-				<button
-					type="button"
-					class="row action danger"
+				<ListRow title="Sign out" onclick={askSignOut} disabled={busy} />
+				<ListRow
+					title="Delete account"
+					tone="danger"
 					onclick={() => (confirmDelete = true)}
 					disabled={busy}
-				>
-					Delete account
-				</button>
+				/>
 			{/if}
-		</div>
+		</List>
 		{#if error}<p class="note warn" role="alert">{error}</p>{/if}
 		{#if note}<p class="note" role="status">{note}</p>{/if}
-	</section>
+	</Section>
 {/if}
 
 <Dialog
@@ -254,114 +233,11 @@
 </Dialog>
 
 <style>
-	section {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-		min-width: 0;
-	}
-
-	h2 {
-		padding-left: var(--space-4);
-		font-size: var(--text-sm);
-		color: var(--text-muted);
-	}
-
-	.group {
-		display: flex;
-		flex-direction: column;
-		padding: 0 var(--space-4);
-		border-radius: var(--radius-lg);
-		background: var(--surface);
-		min-width: 0;
-	}
-
-	.group > :global(* + *) {
-		border-top: 1px solid var(--border);
-	}
-
-	.row {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		gap: var(--space-2) var(--space-3);
-		min-height: 3rem;
-		padding: var(--space-2) 0;
-	}
-
-	.row > span {
-		white-space: nowrap;
-	}
-
-	.stacked {
-		flex-direction: column;
-		align-items: stretch;
-	}
-
-	.text {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-	}
-
-	.row > .text {
-		flex: 1 1 0;
-		white-space: normal;
-	}
-
-	.stacked > .text {
-		flex: none;
-	}
-
-	.description {
-		color: var(--text-faint);
-		font-size: var(--text-sm);
-	}
-
-	.notice .text > :first-child,
-	p.notice {
-		color: var(--warning);
-	}
-
-	.nav {
-		color: inherit;
-		text-decoration: none;
-	}
-
-	/* Never first in its group, so always under a rule. */
-	.action {
-		width: 100%;
-		border: 0;
-		border-top: 1px solid var(--border);
-		border-radius: 0;
-		background: none;
-		color: var(--text);
-		font: inherit;
-		text-align: left;
-	}
-
-	.action:disabled {
-		opacity: 0.45;
-		cursor: not-allowed;
-	}
-
-	.danger {
-		color: var(--danger);
-	}
-
-	.nav :global(.icon) {
-		color: var(--text-faint);
-	}
-
 	.controls {
 		display: flex;
 		align-items: center;
-		gap: var(--space-2);
-	}
-
-	.stacked .controls {
 		justify-content: flex-end;
+		gap: var(--space-2);
 	}
 
 	.text-input {

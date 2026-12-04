@@ -20,7 +20,10 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import EvalBar from '#lib/ui/EvalBar.svelte';
+	import List from '#lib/ui/List.svelte';
+	import ListRow from '#lib/ui/ListRow.svelte';
 	import Page from '#lib/ui/Page.svelte';
+	import Section from '#lib/ui/Section.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import Toggle from '#lib/ui/Toggle.svelte';
 	import { annotationShape } from '#lib/ui/classes.ts';
@@ -215,20 +218,18 @@
 		</aside>
 
 		<div class="groups">
-			<section aria-labelledby="appearance">
-				<h2 id="appearance">Appearance</h2>
-				<div class="group">
-					<div class="row">
-						<span>Theme</span>
-						<div class="control">
+			<Section title="Appearance">
+				<List>
+					<ListRow title="Theme">
+						{#snippet trailing()}
 							<Segmented
 								label="Theme"
 								options={THEME_OPTIONS}
 								value={s.theme}
 								onchange={(theme) => set({ theme })}
 							/>
-						</div>
-					</div>
+						{/snippet}
+					</ListRow>
 
 					<div class="picker">
 						<span id="board-label">Board</span>
@@ -277,12 +278,11 @@
 						checked={s.coordinates}
 						onchange={(coordinates) => set({ coordinates })}
 					/>
-				</div>
-			</section>
+				</List>
+			</Section>
 
-			<section aria-labelledby="moves">
-				<h2 id="moves">Moves</h2>
-				<div class="group">
+			<Section title="Moves">
+				<List>
 					<Toggle
 						label="Show legal moves"
 						checked={s.showLegalMoves}
@@ -320,64 +320,62 @@
 						checked={s.typeMoves}
 						onchange={(typeMoves) => set({ typeMoves })}
 					/>
-					<div class="row stacked">
-						<span class="text">
-							<span>Draw with left click while holding</span>
-							<span class="description">
-								On a right-drag the key picks a colour instead: Shift or Ctrl red, {keyName('alt')} or
-								{keyName('meta')} blue.
-							</span>
-						</span>
-						<Segmented
-							label="Draw with left click while holding"
-							options={DRAW_KEY_OPTIONS}
-							value={s.drawKey}
-							onchange={(drawKey) => set({ drawKey })}
-						/>
-					</div>
-					<div class="row">
-						<span>Animation</span>
-						<div class="control">
+					<ListRow
+						title="Draw with left click while holding"
+						subtitle={`On a right-drag the key picks a colour instead: Shift or Ctrl red, ${keyName('alt')} or ${keyName('meta')} blue.`}
+						stacked
+					>
+						{#snippet trailing()}
+							<Segmented
+								label="Draw with left click while holding"
+								options={DRAW_KEY_OPTIONS}
+								value={s.drawKey}
+								onchange={(drawKey) => set({ drawKey })}
+							/>
+						{/snippet}
+					</ListRow>
+					<ListRow title="Animation">
+						{#snippet trailing()}
 							<Segmented
 								label="Animation"
 								options={ANIMATION_OPTIONS}
 								value={s.animation}
 								onchange={(animation) => set({ animation })}
 							/>
-						</div>
-					</div>
-				</div>
-			</section>
+						{/snippet}
+					</ListRow>
+				</List>
+			</Section>
 
-			<section aria-labelledby="sound">
-				<h2 id="sound">Sound</h2>
-				<div class="group">
+			<Section title="Sound">
+				<List>
 					<Toggle
 						label="Sounds"
 						checked={s.sound.enabled}
 						onchange={(enabled) => set({ sound: { ...s.sound, enabled } })}
 					/>
-					<label class="row" class:muted={!s.sound.enabled}>
-						<span>Volume</span>
-						<input
-							class="slider"
-							type="range"
-							min="0"
-							max="1"
-							step="0.05"
-							value={s.sound.volume}
-							disabled={!s.sound.enabled}
-							style:--fill="{s.sound.volume * 100}%"
-							oninput={(e) => set({ sound: { ...s.sound, volume: Number(e.currentTarget.value) } })}
-							onchange={() => playSound('move')}
-						/>
-					</label>
-				</div>
-			</section>
+					<ListRow title="Volume" label disabled={!s.sound.enabled}>
+						{#snippet trailing()}
+							<input
+								class="slider"
+								type="range"
+								min="0"
+								max="1"
+								step="0.05"
+								value={s.sound.volume}
+								disabled={!s.sound.enabled}
+								style:--fill="{s.sound.volume * 100}%"
+								oninput={(e) =>
+									set({ sound: { ...s.sound, volume: Number(e.currentTarget.value) } })}
+								onchange={() => playSound('move')}
+							/>
+						{/snippet}
+					</ListRow>
+				</List>
+			</Section>
 
-			<section aria-labelledby="assists">
-				<h2 id="assists">Assists in new games</h2>
-				<div class="group">
+			<Section title="Assists in new games">
+				<List>
 					{#each ASSIST_KEYS as key (key)}
 						<Toggle
 							label={ASSIST_LABELS[key]}
@@ -385,23 +383,23 @@
 							onchange={(on) => set({ assists: { ...s.assists, [key]: on } })}
 						/>
 					{/each}
-				</div>
-			</section>
+				</List>
+			</Section>
 
-			<section aria-labelledby="profile">
-				<h2 id="profile">Profile</h2>
-				<div class="group">
-					<label class="row">
-						<span>Your name</span>
-						<input
-							class="text-input"
-							type="text"
-							maxlength="24"
-							autocomplete="nickname"
-							value={s.playerName}
-							onchange={(e) => set({ playerName: e.currentTarget.value.trim() || 'You' })}
-						/>
-					</label>
+			<Section title="Profile">
+				<List>
+					<ListRow title="Your name" label>
+						{#snippet trailing()}
+							<input
+								class="text-input"
+								type="text"
+								maxlength="24"
+								autocomplete="nickname"
+								value={s.playerName}
+								onchange={(e) => set({ playerName: e.currentTarget.value.trim() || 'You' })}
+							/>
+						{/snippet}
+					</ListRow>
 					<div class="picker face-picker">
 						<div class="face-head">
 							<Face spec={ownFaceSpec(s.face)} size={56} />
@@ -472,22 +470,18 @@
 							{/each}
 						</div>
 					</div>
-				</div>
-			</section>
+				</List>
+			</Section>
 
 			<Account />
 
-			<section aria-labelledby="data">
-				<h2 id="data">Data</h2>
-				<div class="group">
-					<div class="row">
-						<span class="text">
-							<span>Games and settings</span>
-							<span class="description">
-								{linked ? 'Synced with your other devices.' : 'Kept on this device only.'}
-							</span>
-						</span>
-						<div class="buttons">
+			<Section title="Data">
+				<List>
+					<ListRow
+						title="Games and settings"
+						subtitle={linked ? 'Synced with your other devices.' : 'Kept on this device only.'}
+					>
+						{#snippet trailing()}
 							<Button size="sm" onclick={exportData} disabled={!store}>Export</Button>
 							<Button size="sm" onclick={() => fileInput.click()} disabled={!store}>Import</Button>
 							<input
@@ -497,97 +491,93 @@
 								hidden
 								onchange={(e) => importData(e.currentTarget.files?.[0])}
 							/>
-						</div>
-					</div>
+						{/snippet}
+					</ListRow>
 					{#if offline.state.kind !== 'unsupported'}
-						<div class="row">
-							<span class="text">
-								<span>Offline puzzles</span>
-								<span class="description tabular">{offlineNote}</span>
-							</span>
-							{#if offline.state.kind === 'failed'}
-								<Button size="sm" onclick={() => offline.download()}>Retry</Button>
-							{:else if offline.state.kind !== 'saved'}
-								<Button
-									size="sm"
-									onclick={() => offline.download()}
-									disabled={offline.state.kind !== 'idle'}
-								>
-									Download
-								</Button>
-							{/if}
-						</div>
+						<ListRow title="Offline puzzles">
+							{#snippet subtitle()}<span class="tabular">{offlineNote}</span>{/snippet}
+							{#snippet trailing()}
+								{#if offline.state.kind === 'failed'}
+									<Button size="sm" onclick={() => offline.download()}>Retry</Button>
+								{:else if offline.state.kind !== 'saved'}
+									<Button
+										size="sm"
+										onclick={() => offline.download()}
+										disabled={offline.state.kind !== 'idle'}
+									>
+										Download
+									</Button>
+								{/if}
+							{/snippet}
+						</ListRow>
 					{/if}
-					<div class="row">
-						<span>Erase all data</span>
-						<Button
-							size="sm"
-							variant="danger"
-							onclick={() => {
-								eraseReach = 'device';
-								confirmErase = true;
-							}}
-							disabled={!store}
-						>
-							Erase
-						</Button>
-					</div>
-				</div>
+					<ListRow title="Erase all data">
+						{#snippet trailing()}
+							<Button
+								size="sm"
+								variant="danger"
+								onclick={() => {
+									eraseReach = 'device';
+									confirmErase = true;
+								}}
+								disabled={!store}
+							>
+								Erase
+							</Button>
+						{/snippet}
+					</ListRow>
+				</List>
 				{#if storeChecked && !store}
 					<p class="note warn">This browser blocks storage, so nothing is saved.</p>
 				{/if}
 				{#if status}<p class="note" role="status">{status}</p>{/if}
-			</section>
+			</Section>
 
-			<section aria-labelledby="about">
-				<h2 id="about">About</h2>
-				<div class="group">
-					<div class="row">
-						<span class="text">
-							<span>Version</span>
-							<span class="description tabular">
+			<Section title="About">
+				<List>
+					<ListRow title="Version">
+						{#snippet subtitle()}
+							<span class="tabular">
 								caissa {VERSION}{#if update.ready}, {update.version ?? 'a newer one'} ready{/if}
 							</span>
-						</span>
-						{#if update.ready}
-							<Button size="sm" variant="primary" onclick={() => update.reload()}>Reload</Button>
-						{/if}
-					</div>
-					<div class="row">
-						<span class="text">
-							<span>Source code</span>
-							<span class="description">Free software under the GPL-3.0 or later.</span>
-						</span>
-						<a class="link" href="https://github.com/GustavoWidman/caissa">GitHub</a>
-					</div>
-					<div class="row">
-						<span class="text">
-							<span>Maia 3</span>
-							<span class="description">
-								The human-like bots' model, by the University of Toronto's CSSLab, under the
-								AGPL-3.0.
-							</span>
-						</span>
-						<a class="link" href="/maia/LICENSE.md">License</a>
-					</div>
-					<div class="row">
-						<span class="text">
-							<span>Lichess puzzles</span>
-							<span class="description">
-								The puzzles, from the Lichess puzzle database, in the public domain under CC0.
-							</span>
-						</span>
-						<a class="link" href="/lichess-puzzles/LICENSE.md">License</a>
-					</div>
-					<div class="row">
-						<span class="text">
-							<span>Stockfish and piece sets</span>
-							<span class="description">Stockfish is GPL-3.0; the piece sets carry their own.</span>
-						</span>
-						<a class="link" href="/pieces/LICENSES.md">Licenses</a>
-					</div>
-				</div>
-			</section>
+						{/snippet}
+						{#snippet trailing()}
+							{#if update.ready}
+								<Button size="sm" variant="primary" onclick={() => update.reload()}>Reload</Button>
+							{/if}
+						{/snippet}
+					</ListRow>
+					<ListRow title="Source code" subtitle="Free software under the GPL-3.0 or later.">
+						{#snippet trailing()}
+							<a class="link" href="https://github.com/GustavoWidman/caissa">GitHub</a>
+						{/snippet}
+					</ListRow>
+					<ListRow
+						title="Maia 3"
+						subtitle="The human-like bots' model, by the University of Toronto's CSSLab, under the AGPL-3.0."
+					>
+						{#snippet trailing()}
+							<a class="link" href="/maia/LICENSE.md">License</a>
+						{/snippet}
+					</ListRow>
+					<ListRow
+						title="Lichess puzzles"
+						subtitle="The puzzles, from the Lichess puzzle database, in the public domain under CC0."
+					>
+						{#snippet trailing()}
+							<a class="link" href="/lichess-puzzles/LICENSE.md">License</a>
+						{/snippet}
+					</ListRow>
+					<ListRow
+						title="Stockfish and piece sets"
+						subtitle="Stockfish is GPL-3.0; the piece sets carry their own."
+					>
+						{#snippet trailing()}
+							<a class="link" href="/pieces/LICENSES.md">Licenses</a>
+						{/snippet}
+					</ListRow>
+				</List>
+			</Section>
 		</div>
 	</div>
 </Page>
@@ -653,70 +643,11 @@
 		min-width: 0;
 	}
 
-	section {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-		min-width: 0;
-	}
-
-	h2 {
-		padding-left: var(--space-4);
-		font-size: var(--text-sm);
-		color: var(--text-muted);
-	}
-
-	.group {
-		display: flex;
-		flex-direction: column;
-		padding: 0 var(--space-4);
-		border-radius: var(--radius-lg);
-		background: var(--surface);
-		min-width: 0;
-	}
-
-	.group > :global(* + *) {
-		border-top: 1px solid var(--border);
-	}
-
-	.row {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		gap: var(--space-2) var(--space-3);
-		min-height: 3rem;
-		padding: var(--space-2) 0;
-	}
-
-	.row > span {
-		white-space: nowrap;
-	}
-
-	.stacked {
-		flex-direction: column;
-		align-items: stretch;
-	}
-
-	.stacked > span {
-		white-space: normal;
-	}
-
-	.control {
-		flex: none;
-		margin-left: auto;
-	}
-
 	.text {
 		display: flex;
 		flex-direction: column;
+		gap: var(--space-half);
 		min-width: 0;
-	}
-
-	/* A label and its description wrap beside the row's control, not off the screen. */
-	.row > .text {
-		flex: 1 1 0;
-		white-space: normal;
 	}
 
 	.description {
@@ -731,31 +662,22 @@
 		font-weight: var(--weight-medium);
 	}
 
-	.buttons {
-		display: flex;
-		gap: var(--space-2);
-	}
-
-	.muted {
-		opacity: 0.5;
-	}
-
 	.picker {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
-		padding: var(--space-3) 0;
+		padding: var(--space-3) var(--row-inset);
 		min-width: 0;
 	}
 
 	.swatches {
 		display: flex;
 		gap: var(--space-2);
-		margin: 0 calc(-1 * var(--space-4));
-		padding: 2px var(--space-4);
+		margin: 0 calc(-1 * var(--row-inset));
+		padding: 2px var(--row-inset);
 		overflow-x: auto;
 		overscroll-behavior-x: contain;
-		scroll-padding-inline: var(--space-4);
+		scroll-padding-inline: var(--row-inset);
 		scrollbar-width: none;
 	}
 
