@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { Chess } from 'chessops/chess';
+import { parseSan } from 'chessops/san';
+import { makeUci } from 'chessops/util';
 
 const KNIGHT_SHUFFLE = ['g1f3', 'b1c3', 'f3g1', 'c3b1', 'g1f3', 'b1c3'];
 
@@ -190,16 +193,56 @@ async function filmFigures(page: Page, selector: string) {
 	}, selector);
 }
 
+/** Quiet moves for White, tried in turn, so a game goes on for long without a quick loss. */
+const QUIET = ['e2e3', 'g1f3', 'b1c3', 'c3b1', 'a1b1', 'b1a1', 'h1g1', 'g1h1', 'a2a3', 'h2h3'];
+
+/** Every legal move in the game's position, read from its move list, that allows no mate in one. */
+async function legalMoves(page: Page): Promise<string[]> {
+	const pos = Chess.default();
+	for (const san of await page.locator('.move-list button.move').allTextContents())
+		pos.play(parseSan(pos, san.trim())!);
+	const mates = (after: Chess) =>
+		[...after.allDests()].some(([from, dests]) =>
+			[...dests].some((to) => {
+				const reply = after.clone();
+				reply.play({ from, to });
+				return reply.isCheckmate();
+			})
+		);
+	const out: string[] = [];
+	for (const [from, dests] of pos.allDests())
+		for (const to of dests) {
+			// chessops writes castling as the king taking its rook, which a drag does not play.
+			if (pos.board.king.has(from) && pos.board.rook.has(to)) continue;
+			const after = pos.clone();
+			after.play({ from, to });
+			if (!mates(after)) out.push(makeUci({ from, to }));
+		}
+	return out;
+}
+
+/** Plays `moves` moves, each answered by the bot: the first quiet one that is legal, or any. */
+async function playQuietly(page: Page, moves: number) {
+	const queue = [...QUIET];
+	for (let i = 0; i < moves; i++) {
+		const legal = await legalMoves(page);
+		const quiet = queue.findIndex((uci) => legal.includes(uci));
+		const uci = quiet >= 0 ? queue.splice(quiet, 1)[0]! : legal[0]!;
+		if (quiet >= 0) queue.push(uci);
+		const before = await moveCount(page);
+		await drag(page, uci);
+		await expect.poll(() => moveCount(page)).toBe(before + 1);
+		await botReplies(page, before + 1);
+	}
+}
+
 test('the result card sums up the game and hands its analysis to the review', async ({ page }) => {
-	test.setTimeout(120_000);
+	test.setTimeout(180_000);
 	await filmFigures(page, '.result .accuracy, .result .count, .result .performance');
 	await settle(page);
 	await startAgainst(page, 'Pip');
-	let next = 0;
-	for (let i = 0; i < 2; i++) {
-		next = await playOne(page, KNIGHT_SHUFFLE, next);
-		await botReplies(page, await moveCount(page));
-	}
+	// Ten moves each: the fewest whose accuracy the card sums up.
+	await playQuietly(page, 10);
 
 	const narrow = (page.viewportSize()?.width ?? 0) < 760;
 	if (narrow) await page.getByRole('button', { name: 'More' }).click();
@@ -210,6 +253,7 @@ test('the result card sums up the game and hands its analysis to the review', as
 	const card = page.getByRole('dialog', { name: 'Pip won' });
 	await expect(card).toContainText('by resignation');
 	await expect(card.getByLabel(/^Rating change [+−±]\d+$/)).toBeVisible();
+	await expect(card.getByRole('table')).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 });
 	await expect(card.getByLabel('You accuracy')).toHaveText(/^\d+\.\d$/);
 	await expect(card.getByLabel('Pip accuracy')).toHaveText(/^\d+\.\d$/);
 	test.info().annotations.push({ type: 'accuracy shown', description: `${Date.now() - ended} ms` });

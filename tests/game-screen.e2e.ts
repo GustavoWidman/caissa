@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { Chess } from 'chessops/chess';
+import { parseSan } from 'chessops/san';
+import { makeUci } from 'chessops/util';
 
 const KNIGHT_SHUFFLE = ['g1f3', 'b1c3', 'f3g1', 'c3b1', 'g1f3', 'b1c3'];
 
@@ -125,4 +128,170 @@ test('a clock’s digits stay readable on every frame as the turn passes', async
 	expect(frames.length).toBeGreaterThan(10);
 	const worst = Math.min(...frames.flat().map(([text, face]) => contrast(text!, face!)));
 	expect(worst).toBeGreaterThan(3);
+});
+
+/** Resigns from the game screen: from the toolbar on a wider screen, the More sheet on a phone. */
+async function resign(page: Page) {
+	if ((page.viewportSize()?.width ?? 0) < 760)
+		await page.getByRole('button', { name: 'More' }).click();
+	await page.getByRole('button', { name: 'Resign' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Resign' }).click();
+}
+
+test('a rematch fades into a new game with colours swapped, and the bot greets it as a rematch', async ({
+	page
+}) => {
+	await startAgainst(page, 'Pip');
+	await expect(page.getByText('Hi! Which one is the horse again?').first()).toBeVisible();
+	await shuffle(page, 1);
+	await resign(page);
+	const card = page.getByRole('dialog', { name: 'Pip won' });
+	const finished = page.url();
+	const stop = await film(page, () => document.documentElement.dataset.navigation ?? '');
+	await card.getByRole('button', { name: 'Rematch' }).click();
+	await expect(page).not.toHaveURL(finished);
+	await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+	expect(new Set(await stop())).toContain('fade');
+	await expect(page.locator('.cg-wrap.orientation-black')).toBeVisible();
+	await expect(page.getByText('Back for more?').first()).toBeVisible();
+	await expect(page.getByText('Hi! Which one is the horse again?')).toHaveCount(0);
+});
+
+test('confirming Resign keeps the page dimmed from the question to the result', async ({
+	page
+}) => {
+	await startAgainst(page, 'Pip');
+	await shuffle(page, 1);
+	if ((page.viewportSize()?.width ?? 0) < 760)
+		await page.getByRole('button', { name: 'More' }).click();
+	await page.getByRole('button', { name: 'Resign' }).click();
+	const question = page.getByRole('dialog', { name: 'Resign this game?' });
+	await expect(question).toBeVisible();
+	await page.waitForTimeout(400);
+	// How much the open dialogs' backdrops dim the page together, 1 for one at full strength.
+	const stop = await film(page, () => {
+		const clear = [...document.querySelectorAll('dialog[open]')].reduce(
+			(left, dialog) => left * (1 - Number(getComputedStyle(dialog, '::backdrop').opacity)),
+			1
+		);
+		return 1 - clear;
+	});
+	await question.getByRole('button', { name: 'Resign' }).click();
+	await expect(page.getByRole('dialog', { name: 'Pip won' })).toBeVisible();
+	await page.waitForTimeout(600);
+	const dims = await stop();
+	expect(dims.at(-1)).toBeGreaterThan(0.99);
+	expect(Math.min(...dims)).toBeGreaterThan(0.6);
+});
+
+test('a game too short to judge ends on a plain line, and its choices show once', async ({
+	page
+}) => {
+	await startAgainst(page, 'Pip');
+	await shuffle(page, 2);
+	await resign(page);
+	const card = page.getByRole('dialog', { name: 'Pip won' });
+	await expect(card.getByText('Too short for an accuracy or a game rating.')).toBeVisible();
+	await expect(card.getByRole('table')).not.toContainText('Accuracy');
+	await expect(card.getByRole('table')).not.toContainText('Game rating');
+
+	// The card's choices are the only ones while it is open, and pass to the controls as it closes.
+	await expect(page.getByRole('link', { name: 'Game review' })).toHaveCount(1);
+	await expect(page.getByRole('button', { name: 'Rematch' })).toHaveCount(1);
+	await expect(page.getByRole('link', { name: 'New bot' })).toHaveCount(1);
+	await card.getByRole('button', { name: 'Close' }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	const controls = page.locator('[data-region="controls"]');
+	await expect(controls.getByRole('link', { name: 'Game review' })).toBeVisible();
+	await expect(controls.getByRole('button', { name: 'Rematch' })).toBeVisible();
+	await expect(controls.getByRole('link', { name: 'New bot' })).toBeVisible();
+});
+
+/** Quiet moves for White, tried in turn, so a game goes on for long without a quick loss. */
+const QUIET = ['e2e3', 'g1f3', 'b1c3', 'c3b1', 'a1b1', 'b1a1', 'h1g1', 'g1h1', 'a2a3', 'h2h3'];
+
+/** Every legal move in the game's position, read from its move list, that allows no mate in one. */
+async function legalMoves(page: Page): Promise<string[]> {
+	const pos = Chess.default();
+	for (const san of await page.locator('.move-list button.move').allTextContents())
+		pos.play(parseSan(pos, san.trim())!);
+	const mates = (after: Chess) =>
+		[...after.allDests()].some(([from, dests]) =>
+			[...dests].some((to) => {
+				const reply = after.clone();
+				reply.play({ from, to });
+				return reply.isCheckmate();
+			})
+		);
+	const out: string[] = [];
+	for (const [from, dests] of pos.allDests())
+		for (const to of dests) {
+			// chessops writes castling as the king taking its rook, which a drag does not play.
+			if (pos.board.king.has(from) && pos.board.rook.has(to)) continue;
+			const after = pos.clone();
+			after.play({ from, to });
+			if (!mates(after)) out.push(makeUci({ from, to }));
+		}
+	return out;
+}
+
+/** Plays `moves` moves, each answered by the bot: the first quiet one that is legal, or any. */
+async function playQuietly(page: Page, moves: number) {
+	const queue = [...QUIET];
+	for (let i = 0; i < moves; i++) {
+		const legal = await legalMoves(page);
+		const quiet = queue.findIndex((uci) => legal.includes(uci));
+		const uci = quiet >= 0 ? queue.splice(quiet, 1)[0]! : legal[0]!;
+		if (quiet >= 0) queue.push(uci);
+		const before = await moveCount(page);
+		await drag(page, uci);
+		await expect.poll(() => moveCount(page)).toBe(before + 1);
+		await botReplies(page, before + 1);
+	}
+}
+
+test.describe('the result card on a phone', () => {
+	test.skip(({ isMobile }) => !isMobile, 'a phone shows the card as a sheet');
+	test.setTimeout(180_000);
+
+	/** The card's content fits it, and every choice lies whole between the safe areas. */
+	async function expectFits(page: Page) {
+		const card = page.getByRole('dialog', { name: 'Pip won' });
+		const [scroll, client] = await card
+			.locator('.body')
+			.evaluate((body) => [body.scrollHeight, body.clientHeight]);
+		expect(scroll).toBeLessThanOrEqual(client + 1);
+		const { height } = page.viewportSize()!;
+		for (const name of ['Game review', 'Rematch', 'New bot']) {
+			const box = (await card
+				.getByRole(name === 'Rematch' ? 'button' : 'link', { name })
+				.boundingBox())!;
+			expect(box.y, name).toBeGreaterThanOrEqual(47);
+			expect(box.y + box.height, name).toBeLessThanOrEqual(height - 34);
+		}
+	}
+
+	test('fits a small phone and a large one, while the analysis runs and after', async ({
+		page
+	}) => {
+		await startAgainst(page, 'Pip');
+		// An iPhone's status bar and home indicator.
+		await page.addStyleTag({ content: ':root { --safe-top: 47px; --safe-bottom: 34px; }' });
+		await playQuietly(page, 10);
+		await page.setViewportSize({ width: 375, height: 667 });
+		await resign(page);
+		const card = page.getByRole('dialog', { name: 'Pip won' });
+		await expect(card.getByText('Analysing the game')).toBeVisible();
+		await page.waitForTimeout(600);
+		await expectFits(page);
+		await expect(card.getByRole('table')).toHaveAttribute('aria-busy', 'false', {
+			timeout: 60_000
+		});
+		await expect(card.getByLabel('You accuracy')).toHaveText(/^\d+\.\d$/);
+		await page.waitForTimeout(600);
+		await expectFits(page);
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.waitForTimeout(300);
+		await expectFits(page);
+	});
 });
