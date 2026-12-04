@@ -3,7 +3,6 @@
 	import { ASSIST_LABELS, TIME_CONTROLS } from '#lib/game/setup.ts';
 	import type { Role, Terms } from '#lib/online/index.ts';
 	import { ASSIST_KEYS, type AssistKey, type Assists } from '#lib/store/index.ts';
-	import Segmented from '#lib/ui/Segmented.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
 	import Toggle from '#lib/ui/Toggle.svelte';
@@ -108,12 +107,7 @@
 	<div class="terms">
 		<div class="field">
 			<span class="label">You play</span>
-			<Segmented
-				options={SIDES}
-				value={colorOf(terms, role)}
-				label="Your side"
-				onchange={setSide}
-			/>
+			<Choices options={SIDES} value={colorOf(terms, role)} label="Your side" onchange={setSide} />
 		</div>
 
 		<div class="field">
