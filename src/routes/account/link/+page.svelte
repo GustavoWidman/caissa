@@ -183,7 +183,6 @@
 		<p class="or">or paste a link or key</p>
 		<form class="paste" onsubmit={paste}>
 			<TextField
-				mono
 				type="text"
 				placeholder="Link or key"
 				aria-label="Link or key"
