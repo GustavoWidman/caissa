@@ -142,9 +142,7 @@
 		font-size: var(--text-md);
 		white-space: nowrap;
 		color: var(--text);
-		transition:
-			background-color var(--dur-fast) var(--ease),
-			opacity var(--dur) var(--ease);
+		transition: var(--transition-control);
 	}
 
 	@media (hover: hover) {

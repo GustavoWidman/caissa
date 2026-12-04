@@ -330,9 +330,7 @@
 		color: var(--text-muted);
 		font-weight: var(--weight-medium);
 		text-decoration: none;
-		transition:
-			background-color var(--dur-fast) var(--ease),
-			color var(--dur-fast) var(--ease);
+		transition: var(--transition-control);
 	}
 
 	.link[aria-current='page'] {
@@ -376,7 +374,7 @@
 		border-radius: var(--radius-md);
 		background: var(--surface-2);
 		text-decoration: none;
-		transition: background-color var(--dur-fast) var(--ease);
+		transition: var(--transition-control);
 	}
 
 	.mini-board {
@@ -545,7 +543,7 @@
 		background: var(--primary);
 		color: var(--on-primary);
 		box-shadow: inset 0 -3px 0 var(--primary-edge);
-		transition: background-color var(--dur-fast) var(--ease);
+		transition: var(--transition-control);
 	}
 
 	.rail-links {
@@ -567,9 +565,7 @@
 		font-size: 0.6875rem;
 		font-weight: var(--weight-medium);
 		text-decoration: none;
-		transition:
-			background-color var(--dur-fast) var(--ease),
-			color var(--dur-fast) var(--ease);
+		transition: var(--transition-control);
 	}
 
 	.rail-link[aria-current='page'] {

@@ -830,10 +830,8 @@
 		font-weight: var(--weight-bold);
 		cursor: pointer;
 		transition:
-			background-color var(--dur-fast),
-			color var(--dur-fast),
-			scale var(--dur-fast),
-			opacity var(--dur) var(--ease);
+			var(--transition-control),
+			scale var(--dur-fast);
 	}
 
 	@media (hover: hover) {
@@ -1036,9 +1034,7 @@
 		border-radius: var(--radius-lg);
 		background: none;
 		color: var(--text-muted);
-		transition:
-			background-color var(--dur-fast),
-			opacity var(--dur) var(--ease);
+		transition: var(--transition-control);
 	}
 
 	.step:disabled {

@@ -98,11 +98,7 @@
 		font-size: var(--text-md);
 		font-weight: 650;
 		text-align: center;
-		transition:
-			background-color var(--dur-fast) var(--ease),
-			border-color var(--dur-fast) var(--ease),
-			box-shadow var(--dur-fast) var(--ease),
-			opacity var(--dur) var(--ease);
+		transition: var(--transition-control);
 	}
 
 	@media (hover: hover) {

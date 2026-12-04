@@ -53,7 +53,7 @@
 		gap: var(--space-3);
 		min-height: 3.5rem;
 		padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
-		transition: background-color var(--dur-fast) var(--ease);
+		transition: var(--transition-control);
 	}
 
 	@media (hover: hover) {
