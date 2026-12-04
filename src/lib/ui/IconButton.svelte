@@ -10,24 +10,35 @@
 		/** Shows the button as switched on. */
 		active?: boolean;
 		size?: 'sm' | 'md' | 'lg';
+		/** Renders a link. */
+		href?: string;
 	}
 
-	let { icon, label, active = false, size = 'md', ...rest }: Props = $props();
+	let { icon, label, active = false, size = 'md', href, ...rest }: Props = $props();
+
+	const ICON_SIZE = { sm: 16, md: 20, lg: 24 } as const;
 </script>
 
-<button
-	type="button"
-	class="icon-button {size}"
-	class:active
-	aria-label={label}
-	title={label}
-	{...rest}
->
-	<Icon name={icon} size={size === 'sm' ? 16 : 20} />
-</button>
+{#if href}
+	<a class="icon-button {size}" class:active {href} aria-label={label} title={label}>
+		<Icon name={icon} size={ICON_SIZE[size]} />
+	</a>
+{:else}
+	<button
+		type="button"
+		class="icon-button {size}"
+		class:active
+		aria-label={label}
+		title={label}
+		{...rest}
+	>
+		<Icon name={icon} size={ICON_SIZE[size]} />
+	</button>
+{/if}
 
 <style>
 	.icon-button {
+		flex: none;
 		display: inline-grid;
 		place-items: center;
 		width: 2.5rem;
@@ -60,13 +71,13 @@
 
 	@media (hover: hover) {
 		.icon-button:hover:not(:disabled) {
-			background: var(--surface-2);
+			background: var(--hover);
 			color: var(--text);
 		}
 	}
 
 	.icon-button:active:not(:disabled) {
-		background: var(--surface-3);
+		background: var(--pressed);
 	}
 
 	.icon-button:disabled {
@@ -76,13 +87,12 @@
 
 	.active {
 		color: var(--text);
-		background: var(--surface-3);
+		background: var(--current);
 	}
 
 	@media (hover: hover) {
 		.active:hover:not(:disabled) {
-			color: var(--text);
-			background: var(--surface-3);
+			background: var(--current);
 		}
 	}
 </style>

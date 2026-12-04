@@ -5,7 +5,7 @@
 <script lang="ts">
 	import { fly } from 'svelte/transition';
 	import Button from '#lib/ui/Button.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
+	import IconButton from '#lib/ui/IconButton.svelte';
 	import { duration, easeIn, easeOut } from '#lib/ui/motion.ts';
 	import { update } from './update.svelte.ts';
 
@@ -24,9 +24,7 @@
 			is ready.
 		</p>
 		<Button variant="primary" size="sm" icon="undo" onclick={() => update.reload()}>Reload</Button>
-		<button type="button" class="close" aria-label="Not now" onclick={() => (dismissed = true)}>
-			<Icon name="close" size={16} />
-		</button>
+		<IconButton icon="close" label="Not now" size="sm" onclick={() => (dismissed = true)} />
 	</div>
 {/if}
 
@@ -55,25 +53,6 @@
 
 	strong {
 		color: var(--text);
-	}
-
-	.close {
-		display: grid;
-		place-items: center;
-		width: 2rem;
-		height: 2rem;
-		padding: 0;
-		border: 0;
-		border-radius: var(--radius-md);
-		background: none;
-		color: var(--text-muted);
-	}
-
-	@media (hover: hover) {
-		.close:hover {
-			background: var(--surface-2);
-			color: var(--text);
-		}
 	}
 
 	@media (min-width: 760px) {

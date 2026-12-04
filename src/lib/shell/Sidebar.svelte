@@ -206,9 +206,7 @@
 				size="sm"
 				onclick={ontheme}
 			/>
-			<a class="icon-link" href={settings} aria-label="Settings" title="Settings">
-				<Icon name="settings" size={18} />
-			</a>
+			<IconButton icon="settings" label="Settings" href={settings} />
 			<IconButton icon="collapse" label="Narrow the sidebar" size="sm" onclick={ontoggle} />
 		</footer>
 	</nav>
@@ -250,15 +248,9 @@
 			</ToolButton>
 		{/if}
 		<div class="rail-foot">
-			<button
-				type="button"
-				class="widen"
-				aria-label="Widen the sidebar"
-				title="Widen the sidebar"
-				onclick={ontoggle}
-			>
-				<Icon name="expand" size={20} />
-			</button>
+			<span class="widen">
+				<IconButton icon="expand" label="Widen the sidebar" onclick={ontoggle} />
+			</span>
 			{#if you.rating !== null}<span class="rail-rating tabular">{you.rating}</span>{/if}
 			<a href={settings} aria-label="{you.name}: face and settings" title="Settings">
 				<Face spec={you.face} size={36} />
@@ -503,15 +495,6 @@
 		text-decoration: none;
 	}
 
-	.icon-link {
-		display: inline-grid;
-		place-items: center;
-		width: 2.5rem;
-		height: 2.5rem;
-		border-radius: var(--radius-md);
-		color: var(--text-muted);
-	}
-
 	.rail {
 		align-items: center;
 		gap: var(--space-3);
@@ -577,28 +560,18 @@
 
 	.widen {
 		display: none;
-		place-items: center;
-		width: 2.5rem;
-		height: 2.5rem;
-		padding: 0;
-		border: 0;
-		border-radius: var(--radius-md);
-		background: none;
-		color: var(--text-muted);
 	}
 
 	/* Widening only helps where the wide sidebar fits. */
 	@media (min-width: 1200px) {
 		.widen {
-			display: grid;
+			display: contents;
 		}
 	}
 
 	@media (hover: hover) {
 		.link:hover,
-		.continue:hover,
-		.icon-link:hover,
-		.widen:hover {
+		.continue:hover {
 			background: var(--surface-3);
 			color: var(--text);
 		}

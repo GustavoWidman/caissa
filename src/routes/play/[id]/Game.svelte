@@ -28,6 +28,7 @@
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import EvalBar from '#lib/ui/EvalBar.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import IconButton from '#lib/ui/IconButton.svelte';
 	import MoveList from '#lib/ui/MoveList.svelte';
 	import OpeningName from '#lib/ui/OpeningName.svelte';
 	import PlayerBar from '#lib/ui/PlayerBar.svelte';
@@ -568,25 +569,21 @@
 <!-- On a phone the moves sit under the board, stepped through with the arrows at either end. -->
 {#snippet strip()}
 	{#if record.moves.length}
-		<button
-			type="button"
-			class="step"
-			aria-label="Previous move"
+		<IconButton
+			icon="prev"
+			label="Previous move"
+			size="lg"
 			disabled={session.ply === 0}
 			onclick={() => session.view(session.ply - 1)}
-		>
-			<Icon name="prev" size={24} />
-		</button>
+		/>
 		<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
-		<button
-			type="button"
-			class="step"
-			aria-label="Next move"
+		<IconButton
+			icon="next"
+			label="Next move"
+			size="lg"
 			disabled={session.ply >= record.moves.length}
 			onclick={() => session.view(session.ply + 1)}
-		>
-			<Icon name="next" size={24} />
-		</button>
+		/>
 	{/if}
 {/snippet}
 
@@ -945,37 +942,6 @@
 		min-width: 0;
 	}
 
-	.step {
-		--icon-stroke: 2.25;
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 2.75rem;
-		height: 2.75rem;
-		padding: 0;
-		border: 0;
-		border-radius: var(--radius-lg);
-		background: none;
-		color: var(--text-muted);
-		transition: var(--transition-control);
-	}
-
-	.step:disabled {
-		opacity: 0.3;
-	}
-
-	@media (hover: hover) {
-		.step:hover:not(:disabled) {
-			background: var(--surface-2);
-			color: var(--text);
-		}
-	}
-
-	.step:active:not(:disabled) {
-		background: var(--surface-2);
-	}
-
-	/* A small button beside a player's name, big enough for a thumb. */
 	.phone .coach-area {
 		padding: var(--space-3);
 	}
