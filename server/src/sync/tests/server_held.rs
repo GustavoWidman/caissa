@@ -55,6 +55,26 @@ impl Server {
             .await
     }
 
+    /// Asks for a challenge from `path` as `client`.
+    async fn challenge_as(
+        &self,
+        path: &str,
+        client: &str,
+        who: Option<&Account>,
+    ) -> (StatusCode, Value) {
+        let (status, body, _) = self
+            .call(Call {
+                method: Method::POST,
+                path,
+                bearer: who.map(Account::bearer),
+                body: Some(b"{}".to_vec()),
+                client,
+                origin: Some(ORIGIN),
+            })
+            .await;
+        (status, body)
+    }
+
     async fn sign_in(&self) -> String {
         self.challenge("/sync/v1/passkeys/sign-ins", None).await
     }
@@ -402,6 +422,54 @@ async fn answers_429_to_sign_ins_past_the_request_rate_of_one_address() {
             StatusCode::TOO_MANY_REQUESTS,
             json!({ "error": "too_many_requests" })
         )
+    );
+}
+
+#[tokio::test]
+async fn caps_the_challenges_one_address_holds_open() {
+    let s = server(Signup::Open, limits());
+    let keyed = s.keyed().await;
+    let (sign_ins, registrations) = (
+        "/sync/v1/passkeys/sign-ins",
+        "/sync/v1/passkeys/registrations",
+    );
+    let too_many = (
+        StatusCode::TOO_MANY_REQUESTS,
+        json!({ "error": "too_many_requests" }),
+    );
+
+    let mut open = Vec::new();
+    loop {
+        let (status, body) = s.challenge_as(sign_ins, "198.51.100.7", None).await;
+        if status != StatusCode::OK {
+            assert_eq!((status, body), too_many);
+            break;
+        }
+        open.push(body["challenge"].as_str().unwrap().to_owned());
+        assert!(open.len() < 1000, "one address holds 1,000 challenges open");
+    }
+    let asked = s
+        .challenge_as(registrations, "198.51.100.7", Some(&keyed.who))
+        .await;
+    assert_eq!(asked, too_many);
+
+    // Another address still gets its challenges.
+    assert_eq!(
+        s.challenge_as(sign_ins, "198.51.100.8", None).await.0,
+        StatusCode::OK
+    );
+    let asked = s
+        .challenge_as(registrations, "198.51.100.8", Some(&keyed.who))
+        .await;
+    assert_eq!(asked.0, StatusCode::OK);
+
+    // A challenge spent, whatever came of it, frees its place.
+    let mut stranger = Authenticator::es256(ORIGIN, &keyed.user());
+    let assertion = stranger.get(&open[0]);
+    assert_eq!(s.assert(&open[0], assertion).await, refused());
+    assert_eq!(
+        s.challenge_as(sign_ins, "198.51.100.7", None).await.0,
+        StatusCode::OK
     );
 }
 
