@@ -226,7 +226,7 @@
 			{#if summarised}
 				<!-- Kept once the analysis is done, so the card keeps its height. -->
 				<div class="progress" class:done={!analysing} aria-hidden="true">
-					<span style:width="{Math.round(100 * progress)}%"></span>
+					<span style:scale="{progress} 1"></span>
 				</div>
 			{/if}
 
@@ -472,7 +472,8 @@
 		display: block;
 		height: 100%;
 		background: var(--primary);
-		transition: width var(--dur) var(--ease);
+		transform-origin: left;
+		transition: scale var(--dur-data) var(--ease-out);
 	}
 
 	.actions {

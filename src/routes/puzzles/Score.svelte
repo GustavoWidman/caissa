@@ -8,6 +8,10 @@
 </script>
 
 <script lang="ts">
+	import { scale } from 'svelte/transition';
+	import { duration, easeIn, easeOut } from '#lib/ui/motion.ts';
+	import Tally from '#lib/ui/Tally.svelte';
+
 	interface Props {
 		rating: number;
 		/** The change, or null while there is none to show. */
@@ -19,9 +23,15 @@
 </script>
 
 <div class="score {size}">
-	<span class="rating tabular" aria-label="Puzzle rating {rating}">{rating}</span>
+	<span class="rating tabular" aria-label="Puzzle rating {rating}"><Tally value={rating} /></span>
 	{#if change !== null}
-		<span class="change tabular" class:up={change > 0} class:down={change < 0}>
+		<span
+			class="change tabular"
+			class:up={change > 0}
+			class:down={change < 0}
+			in:scale={{ start: 0.8, duration: duration('base'), easing: easeOut }}
+			out:scale={{ start: 0.8, duration: duration('fast'), easing: easeIn }}
+		>
 			{signed(change)}
 		</span>
 	{/if}
