@@ -17,6 +17,7 @@
 	import { ASSIST_KEYS, type Assists } from '#lib/store/index.ts';
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
+	import Bubble from '#lib/ui/Bubble.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -138,10 +139,10 @@
 	{/if}
 {/snippet}
 
-{#snippet greeting()}
+{#snippet greeting(tail: 'bottom' | 'start')}
 	{#key opponent}
 		{#if bot}
-			<p class="speech">{bot.lines.greet}</p>
+			<Bubble {tail} fill="surface-2">{bot.lines.greet}</Bubble>
 		{:else}
 			<p class="blurb">Take turns on one board.</p>
 		{/if}
@@ -203,7 +204,7 @@
 
 			<div class="dock">
 				<div class="bar" aria-label="Selected opponent" role="group">
-					{@render greeting()}
+					{@render greeting('bottom')}
 					<div class="bar-row">
 						{@render portrait(40)}
 						<p class="bar-name">{@render nameplate()}</p>
@@ -223,7 +224,7 @@
 				{@render portrait(64)}
 				<div class="hero-text">
 					<p class="hero-name">{@render nameplate()}</p>
-					{@render greeting()}
+					{@render greeting('start')}
 				</div>
 			</div>
 
@@ -369,24 +370,6 @@
 		color: var(--text-muted);
 		font-size: var(--text-sm);
 		font-weight: var(--weight-regular);
-	}
-
-	.speech {
-		width: fit-content;
-		max-width: 100%;
-		padding: var(--space-1) var(--space-3);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-md);
-		background: var(--surface-2);
-		font-size: var(--text-sm);
-		animation: appear var(--dur-slow) var(--ease);
-	}
-
-	@keyframes appear {
-		from {
-			opacity: 0;
-			translate: 0 4px;
-		}
 	}
 
 	.portrait {

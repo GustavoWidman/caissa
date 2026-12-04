@@ -5,6 +5,7 @@
 	import Face from '#lib/faces/Face.svelte';
 	import type { FaceSpec, Mood } from '#lib/faces/render.ts';
 	import type { MoveClass } from '#lib/review/index.ts';
+	import Bubble from './Bubble.svelte';
 	import ClassBadge from './ClassBadge.svelte';
 	import { MOVE_CLASSES } from './classes.ts';
 
@@ -55,7 +56,7 @@
 
 {#if variant === 'speech'}
 	<div class="coach spoken {tone}" style:--accent={accent} aria-live="polite">
-		<div class="bubble">{@render note()}</div>
+		<Bubble as="div" tail="end" tailAt="0.875rem">{@render note()}</Bubble>
 		<Face spec={face} mood={shownMood} size={40} />
 	</div>
 {:else}
@@ -96,36 +97,16 @@
 		gap: var(--space-3);
 	}
 
-	.bubble {
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
+	.spoken :global(.bubble) {
 		min-width: 0;
-		padding: var(--space-2) var(--space-3);
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-lg);
-		background: var(--surface);
-		box-shadow: var(--shadow-2);
-	}
-
-	/* The tail points at the speaker's face. */
-	.bubble::after {
-		content: '';
-		position: absolute;
-		right: -6px;
-		bottom: 0.875rem;
-		width: 0.625rem;
-		height: 0.625rem;
-		background: var(--surface);
-		border: 1px solid var(--border-strong);
-		border-bottom: 0;
-		border-left: 0;
-		rotate: 45deg;
 	}
 
 	.spoken :global(.face) {
 		flex: none;
+	}
+
+	.spoken .body {
+		margin-top: var(--space-half);
 	}
 
 	.praise {
@@ -182,6 +163,7 @@
 	.body {
 		color: var(--text-muted);
 		font-size: var(--text-sm);
+		font-weight: var(--weight-regular);
 		line-height: var(--leading-body);
 	}
 

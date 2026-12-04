@@ -12,6 +12,7 @@
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import { playerRating, type PlayerRating } from '#lib/store/rating.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
+	import Bubble from '#lib/ui/Bubble.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ClassBadge from '#lib/ui/ClassBadge.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
@@ -137,10 +138,12 @@
 				</div>
 			</header>
 			{#if reaction}
-				<p class="said">
-					<span class="visually-hidden">{bot?.name} says:</span>
-					{reaction.line}
-				</p>
+				<div class="said">
+					<Bubble tail="top" tailAt="1.75rem" fill="surface-2">
+						<span class="visually-hidden">{bot?.name} says:</span>
+						{reaction.line}
+					</Bubble>
+				</div>
 			{/if}
 
 			<table class="sheet" aria-busy={summarised && analysing}>
@@ -306,30 +309,7 @@
 	}
 
 	.said {
-		position: relative;
-		width: fit-content;
-		max-width: 100%;
 		margin-top: var(--space-3);
-		padding: var(--space-2) var(--space-3);
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-lg);
-		background: var(--surface-2);
-		font-weight: var(--weight-medium);
-	}
-
-	/* The tail points up at the face. */
-	.said::before {
-		content: '';
-		position: absolute;
-		top: -6px;
-		left: 1.75rem;
-		width: 0.625rem;
-		height: 0.625rem;
-		background: var(--surface-2);
-		border: 1px solid var(--border-strong);
-		border-right: 0;
-		border-bottom: 0;
-		rotate: 45deg;
 	}
 
 	h2 {
