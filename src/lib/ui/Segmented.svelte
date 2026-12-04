@@ -29,13 +29,14 @@
 			type="button"
 			role="radio"
 			aria-checked={option.value === value}
+			class="hit-area"
 			class:selected={option.value === value}
 			onclick={() => {
 				value = option.value;
 				onchange?.(option.value);
 			}}
 		>
-			{option.label}
+			<span class="text">{option.label}</span>
 		</button>
 	{/each}
 </div>
@@ -72,10 +73,15 @@
 		font-weight: var(--weight-medium);
 		font-size: var(--text-sm);
 		line-height: var(--leading-none);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
 		transition: var(--transition-control);
+	}
+
+	/* The label, cut short in its segment while the hit area reaches past it. */
+	.text {
+		display: block;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
 	}
 
 	.selected {

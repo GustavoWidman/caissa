@@ -183,6 +183,8 @@
 	--safe-left: env(safe-area-inset-left, 0px);
 	--safe-right: env(safe-area-inset-right, 0px);
 	--navbar-height: 2.75rem;
+	/** The smallest area a finger hits for sure, which every control reaches on a touch screen. */
+	--touch-target: 2.75rem;
 	/** The height of the app's screen, for layouts that fill it. */
 	--app-height: 100dvh;
 	/** The band over the status bar that every screen keeps clear and covers. */
@@ -354,6 +356,23 @@ a {
 		):active:not(:disabled, [aria-disabled='true']) {
 		opacity: 0.6;
 		transition-duration: 0s;
+	}
+}
+
+/*
+ * A control drawn smaller than a finger, such as a small button or a link in a line of text. On
+ * a touch screen its hit area grows to --touch-target around it, past its edges where it is
+ * smaller, so the layout stays as drawn.
+ */
+@media (pointer: coarse) {
+	.hit-area {
+		position: relative;
+	}
+
+	.hit-area::after {
+		content: '';
+		position: absolute;
+		inset: min(0px, calc((100% - var(--touch-target)) / 2));
 	}
 }
 

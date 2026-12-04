@@ -86,7 +86,7 @@
 		{:else if offline.state.kind === 'idle'}
 			<p class="offline">
 				<Icon name="download" size={16} />
-				<a href={resolve('/more/data')}>Save every puzzle for offline play</a>
+				<a class="hit-area" href={resolve('/more/data')}>Save every puzzle for offline play</a>
 			</p>
 		{/if}
 	</section>
