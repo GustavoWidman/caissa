@@ -312,14 +312,14 @@ test.describe('puzzles on a phone', () => {
 			document.documentElement.scrollWidth - innerWidth
 		]);
 		expect(overflow).toEqual([0, 0]);
+		// Solving takes the whole screen: no tab bar, and the controls end on it.
+		await expect(
+			page.getByRole('navigation', { name: 'Main' }).filter({ visible: true })
+		).toHaveCount(0);
 		const controls = (await page
 			.getByRole('navigation', { name: 'Puzzle controls' })
 			.boundingBox())!;
-		const tabs = (await page
-			.getByRole('navigation', { name: 'Main' })
-			.filter({ visible: true })
-			.boundingBox())!;
-		expect(controls.y + controls.height).toBeLessThanOrEqual(tabs.y + 0.5);
+		expect(controls.y + controls.height).toBeLessThanOrEqual(page.viewportSize()!.height + 0.5);
 	});
 });
 
