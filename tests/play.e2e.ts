@@ -143,8 +143,34 @@ test('a rematch of a timed game opens a new game on the same clock', async ({ pa
 	expect(errors).toEqual([]);
 });
 
+interface FigureFrame {
+	readonly texts: string[];
+	/** Where the dialog holding the figures stands, once it has finished coming in. */
+	readonly top: number | null;
+}
+
+/** Records the text of every element `selector` matches on every animation frame. */
+async function filmFigures(page: Page, selector: string) {
+	await page.addInitScript((selector) => {
+		const frames: FigureFrame[] = [];
+		(window as unknown as { figureFrames: FigureFrame[] }).figureFrames = frames;
+		const shoot = () => {
+			const all = [...document.querySelectorAll<HTMLElement>(selector)];
+			const dialog = all[0]?.closest<HTMLElement>('[role=dialog]');
+			const still = dialog?.getAnimations().every((a) => a.playState !== 'running');
+			frames.push({
+				texts: all.map((el) => el.textContent!.trim()),
+				top: dialog && still ? dialog.getBoundingClientRect().top : null
+			});
+			requestAnimationFrame(shoot);
+		};
+		requestAnimationFrame(shoot);
+	}, selector);
+}
+
 test('the result card sums up the game and hands its analysis to the review', async ({ page }) => {
 	test.setTimeout(120_000);
+	await filmFigures(page, '.result .accuracy, .result .count, .result .performance');
 	await settle(page);
 	await startAgainst(page, 'Pip');
 	let next = 0;
@@ -169,6 +195,19 @@ test('the result card sums up the game and hands its analysis to the review', as
 		await expect(card.getByRole('rowheader', { name: label })).toBeVisible();
 	await expect(card.getByRole('rowheader', { name: 'Game rating' })).toBeVisible();
 	await expect(card.getByRole('table')).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 });
+	// Each figure shows a placeholder until the analysis is done, then its final value, and the
+	// card holds still meanwhile.
+	await page.waitForTimeout(1_000);
+	const filmed = await page.evaluate(
+		() => (window as unknown as { figureFrames: FigureFrame[] }).figureFrames
+	);
+	const open = filmed.filter((f) => f.texts.length > 0);
+	const final = open.at(-1)!.texts;
+	expect(final.every((text) => text !== '')).toBe(true);
+	for (const frame of open)
+		expect(frame.texts.map((text, i) => (text === '' ? final[i] : text))).toEqual(final);
+	const tops = open.flatMap((f) => (f.top === null ? [] : [Math.round(f.top)]));
+	expect(new Set(tops)).toEqual(new Set([tops[0]]));
 
 	const workers: string[] = [];
 	page.on('worker', (worker) => workers.push(worker.url()));
