@@ -427,9 +427,23 @@ describe('an online match under faults', () => {
 		const deadline = Date.now() + 60_000;
 		while (!done() && Date.now() < deadline) {
 			for (const role of ['host', 'guest'] as const) if (!away.has(role)) act(sides[role]);
+			// The rolls pick faults at random, and a reload and a stall come early on, however few
+			// turns the loop gets.
 			const roll = random();
 			const role: Role = random() < 0.5 ? 'host' : 'guest';
-			if (roll < 0.02 && !away.has(role)) {
+			const fault =
+				!reloads && plies >= 6
+					? 'reload'
+					: !stalls && plies >= 12
+						? 'stall'
+						: roll < 0.02
+							? 'away'
+							: roll < 0.03
+								? 'reload'
+								: roll < 0.035
+									? 'stall'
+									: null;
+			if (fault === 'away' && !away.has(role)) {
 				// Off the relay for a moment.
 				away.add(role);
 				relay.disconnect(role);
@@ -437,12 +451,12 @@ describe('an online match under faults', () => {
 					relay.reconnect(role);
 					away.delete(role);
 				}, 30);
-			} else if (roll < 0.03 && !away.size && sides[role].kept.length) {
+			} else if (fault === 'reload' && !away.size && sides[role].kept.length) {
 				// The page reloads with whatever it had in flight.
 				sides[role] = await reload(sides[role], room, real[role]);
 				relay.reconnect(role);
 				reloads++;
-			} else if (roll < 0.035 && !away.size) {
+			} else if (fault === 'stall' && !away.size) {
 				// The socket stalls for seconds without dropping.
 				away.add(role);
 				const end = stall(relay, role, 1_000 + Math.floor(random() * 3_000));
