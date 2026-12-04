@@ -35,12 +35,13 @@
 
 	$effect(() => {
 		if (open) {
+			if (dialog.open && !closing) return;
+			// Opened anew, or again while on its way out, which took its focus.
+			confirmed = false;
 			closing = false;
-			if (!dialog.open) {
-				confirmed = false;
-				dialog.showModal();
-				dialog.focus();
-			}
+			dialog.inert = false;
+			if (!dialog.open) dialog.showModal();
+			dialog.focus();
 		} else if (dialog.open && !closing) {
 			closing = true;
 			closeAfterExit(dialog, () => !open);
