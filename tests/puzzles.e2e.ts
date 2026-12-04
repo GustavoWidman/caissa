@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { Chess } from 'chessops/chess';
 import { makeFen, parseFen } from 'chessops/fen';
-import { makeUci, parseUci } from 'chessops/util';
+import { makeSquare, makeUci, parseUci } from 'chessops/util';
 
 /** Every shipped puzzle by id, read from the shards the build serves. */
 const SOLUTIONS = new Map<string, { fen: string; moves: string[]; themes: string[] }>();
@@ -90,6 +90,77 @@ function storedDone(page: Page, id: string): Promise<boolean> {
 
 const rating = (page: Page) => page.locator('.score .rating').filter({ visible: true });
 
+/** A board frame: the pieces in motion, and every piece as "square colour role", sorted. */
+interface BoardFrame {
+	readonly moving: number;
+	readonly pieces: string;
+	readonly orientation: string;
+}
+
+/** Records the board as shown on every animation frame from the next page load on. */
+async function filmBoard(page: Page) {
+	await page.addInitScript(() => {
+		const frames: BoardFrame[] = [];
+		(window as unknown as { boardFrames: BoardFrame[] }).boardFrames = frames;
+		const shoot = () => {
+			const board = document.querySelector('cg-board');
+			const pieces = [...(board?.querySelectorAll('piece:not(.fading)') ?? [])]
+				.filter((piece) => getComputedStyle(piece).visibility !== 'hidden')
+				.map((piece) => {
+					const [color, role] = piece.classList;
+					return `${(piece as HTMLElement & { cgKey: string }).cgKey} ${color} ${role}`;
+				});
+			frames.push({
+				moving: board?.querySelectorAll('piece.anim').length ?? 0,
+				pieces: pieces.sort().join(','),
+				orientation: board?.closest('.orientation-black') ? 'black' : 'white'
+			});
+			requestAnimationFrame(shoot);
+		};
+		requestAnimationFrame(shoot);
+	});
+}
+
+/** The frames filmed since the last call. */
+function frames(page: Page): Promise<BoardFrame[]> {
+	return page.evaluate(() => {
+		const all = (window as unknown as { boardFrames: BoardFrame[] }).boardFrames;
+		return all.splice(0, all.length);
+	});
+}
+
+/** The pieces of a position as a board frame lists them, after `moves` from `fen`. */
+function piecesOf(fen: string, moves: readonly string[] = []): string {
+	const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+	for (const uci of moves) pos.play(parseUci(uci)!);
+	return [...pos.board]
+		.map(([square, piece]) => `${makeSquare(square)} ${piece.color} ${piece.role}`)
+		.sort()
+		.join(',');
+}
+
+/** The pieces of the solver's side, which the board shows from below. */
+const solverOf = (fen: string) => (fen.split(' ')[1] === 'w' ? 'black' : 'white');
+
+/**
+ * Whether the board showed the puzzle at once, from the solver's side, in place: the first
+ * pieces it showed after `before` are the puzzle's, and only the opponent's set-up move moved.
+ */
+function expectShownInPlace(
+	shot: readonly BoardFrame[],
+	puzzle: { fen: string; moves: readonly string[] },
+	before: string
+) {
+	// A puzzle that follows another takes its place without a blank board in between.
+	if (before) expect(shot.filter((f) => f.pieces === '')).toEqual([]);
+	const shown = shot.filter((f) => f.pieces !== '' && f.pieces !== before);
+	expect(shown[0]?.pieces).toBe(piecesOf(puzzle.fen));
+	expect(shown[0]?.orientation).toBe(solverOf(puzzle.fen));
+	expect(shown.at(-1)?.pieces).toBe(piecesOf(puzzle.fen, puzzle.moves.slice(0, 1)));
+	expect(new Set(shown.map((f) => f.pieces)).size).toBe(2);
+	expect(Math.max(...shot.map((f) => f.moving))).toBeLessThanOrEqual(2);
+}
+
 test.describe('puzzles', () => {
 	test.use({ serviceWorkers: 'block' });
 
@@ -156,6 +227,33 @@ test.describe('puzzles', () => {
 		const puzzle = await dealt(page);
 		await page.reload();
 		expect((await dealt(page)).id).toBe(puzzle.id);
+	});
+
+	test('shows each puzzle in place, then plays only the set-up move', async ({ page }) => {
+		await filmBoard(page);
+		await page.goto('/puzzles');
+		const first = await dealt(page);
+		// The set-up move's slide has landed.
+		await page.waitForTimeout(500);
+		expectShownInPlace(await frames(page), first, '');
+
+		await page.reload();
+		await dealt(page);
+		await page.waitForTimeout(500);
+		const resumed = await frames(page);
+		expect(resumed.filter((f) => f.pieces !== '').map((f) => f.pieces)).toEqual(
+			resumed.filter((f) => f.pieces !== '').map(() => piecesOf(first.fen, first.moves.slice(0, 1)))
+		);
+		expect(Math.max(...resumed.map((f) => f.moving))).toBe(0);
+
+		await page.getByRole('button', { name: 'Solution' }).click();
+		await expect(page.getByText('Solution shown')).toBeVisible();
+		await expect.poll(async () => (await frames(page)).at(-1)?.moving).toBe(0);
+		const solved = piecesOf(first.fen, first.moves);
+		await page.getByRole('button', { name: 'Next puzzle' }).click();
+		const next = await dealt(page);
+		await page.waitForTimeout(500);
+		expectShownInPlace(await frames(page), next, solved);
 	});
 
 	test('trains a theme', async ({ page }) => {
