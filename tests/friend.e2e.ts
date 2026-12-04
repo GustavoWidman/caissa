@@ -1,5 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
-import { inviteOf, moves, open, openRoom, person, play, seatFriends, settled } from './app.ts';
+import {
+	clickTool,
+	inviteOf,
+	moves,
+	open,
+	openRoom,
+	person,
+	play,
+	seatFriends,
+	settled
+} from './app.ts';
 
 /** Plays a move on one friend's device and waits for the other's to show it. */
 async function playTo(page: Page, other: Page, uci: string) {
@@ -150,8 +160,7 @@ test("on a phone the friend's bar sits under the title, the moves under the boar
 
 test("a friend's rematch offer is accepted from the one rematch button", async ({ browser }) => {
 	const [ana, bo] = await seatFriends(browser);
-	if (narrow(ana)) await ana.getByRole('button', { name: 'More' }).click();
-	await ana.getByRole('button', { name: 'Abort' }).click();
+	await clickTool(ana, 'Abort');
 	for (const page of [ana, bo])
 		await expect(page.getByRole('dialog', { name: 'Game aborted' })).toBeVisible();
 	await bo.getByRole('dialog').getByRole('button', { name: 'Rematch' }).click();

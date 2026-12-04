@@ -3,6 +3,7 @@ import { Chess } from 'chessops/chess';
 import { makeBoardFen } from 'chessops/fen';
 import { parsePgn } from 'chessops/pgn';
 import { parseSan } from 'chessops/san';
+import { drag, loadPosition, moves, seatFriends, startBotGame } from './app.ts';
 
 /** A game of 44 plies with captures, castling and checks. */
 const LONG = {
@@ -132,18 +133,6 @@ async function watch(page: Page) {
 		);
 }
 
-async function loadAnalysis(page: Page, pgn: string) {
-	await page.goto('/analysis');
-	// A phone keeps Load behind More.
-	if (page.viewportSize()!.width < 760) await page.getByRole('button', { name: 'More' }).click();
-	await page.getByRole('button', { name: 'Load', exact: true }).click();
-	const sheet = page.getByRole('dialog', { name: 'Load a position' });
-	await sheet.getByLabel('PGN or FEN').fill(pgn);
-	await sheet.getByRole('button', { name: 'Load', exact: true }).click();
-	// The board is measured next, so the sheet has to have finished sliding away.
-	await expect(page.locator('dialog[open]')).toHaveCount(0);
-}
-
 /** The main-line move that leads to `ply`. */
 const moveTo = (page: Page, ply: number) =>
 	page.locator('.tree .mainline > button.move').nth(ply - 1);
@@ -152,7 +141,7 @@ test.describe('a jump of several moves', () => {
 	test('replays a jump of a few moves and lands on the target, its marks shown only at the end', async ({
 		page
 	}) => {
-		await loadAnalysis(page, LONG.pgn);
+		await loadPosition(page, LONG.pgn);
 		await expectBoard(page, LONG.start);
 
 		const frames = await watch(page);
@@ -171,7 +160,7 @@ test.describe('a jump of several moves', () => {
 	});
 
 	test('goes straight to the target of a longer jump, in one animation', async ({ page }) => {
-		await loadAnalysis(page, LONG.pgn);
+		await loadPosition(page, LONG.pgn);
 		await expectBoard(page, LONG.start);
 
 		const frames = await watch(page);
@@ -202,7 +191,7 @@ test.describe('a jump of several moves', () => {
 	});
 
 	test('un-plays en passant, promotions and castling on the way back', async ({ page }) => {
-		await loadAnalysis(page, SPECIAL.pgn);
+		await loadPosition(page, SPECIAL.pgn);
 		// Each jump crosses a special move: en passant at 5, the promotion at 9, castling at 17.
 		for (const ply of [3, 6, 9, 7, 4, 6, 9, 15, 18, 15]) {
 			await moveTo(page, ply).click();
@@ -215,7 +204,7 @@ test.describe('a jump of several moves', () => {
 	});
 
 	test('turns toward a new target when one comes during a replay', async ({ page }) => {
-		await loadAnalysis(page, LONG.pgn);
+		await loadPosition(page, LONG.pgn);
 		await moveTo(page, 3).click();
 		await expect(frame(page)).toHaveClass(/replaying/);
 		await moveTo(page, 9).click();
@@ -233,7 +222,7 @@ test.describe('a jump of several moves', () => {
 		isMobile
 	}) => {
 		test.skip(isMobile, 'keyboard shortcuts are for a desktop keyboard');
-		await loadAnalysis(page, LONG.pgn);
+		await loadPosition(page, LONG.pgn);
 		await page.locator('body').click({ position: { x: 1, y: 1 } });
 		for (const key of ['End', 'ArrowLeft', 'ArrowLeft', 'Home', 'End', 'ArrowLeft', 'Home'])
 			await page.keyboard.press(key);
@@ -246,7 +235,7 @@ test.describe('a jump of several moves', () => {
 	});
 
 	test('a press on the board puts a replay on its target before it acts', async ({ page }) => {
-		await loadAnalysis(page, LONG.pgn);
+		await loadPosition(page, LONG.pgn);
 		await moveTo(page, 3).click();
 		await expectBoard(page, placementAt(LONG.pgn, 3));
 		await page.getByRole('button', { name: 'Start' }).click();
@@ -262,7 +251,7 @@ test.describe('a jump of several moves', () => {
 
 	test('jumps straight to the target when the OS asks for reduced motion', async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await loadAnalysis(page, LONG.pgn);
+		await loadPosition(page, LONG.pgn);
 		const frames = await watch(page);
 		await page.getByRole('button', { name: 'End of line' }).click();
 		await expectBoard(page, LONG.end);
@@ -273,30 +262,6 @@ test.describe('a jump of several moves', () => {
 		expect(new Set(seen.map((f) => f.pieces)).size).toBeLessThanOrEqual(3);
 	});
 });
-
-async function point(page: Page, square: string) {
-	const box = (await page.locator('cg-board').boundingBox())!;
-	const size = box.width / 8;
-	const white = await page.locator('.cg-wrap.orientation-white').count();
-	const file = square.charCodeAt(0) - 97;
-	const rank = Number(square[1]) - 1;
-	const [x, y] = white ? [file, 7 - rank] : [7 - file, rank];
-	return { x: box.x + (x + 0.5) * size, y: box.y + (y + 0.5) * size };
-}
-
-async function drag(page: Page, uci: string) {
-	const a = await point(page, uci.slice(0, 2));
-	const b = await point(page, uci.slice(2, 4));
-	await page.mouse.move(a.x, a.y);
-	await page.mouse.down();
-	for (let i = 1; i <= 8; i++) {
-		await page.mouse.move(a.x + ((b.x - a.x) * i) / 8, a.y + ((b.y - a.y) * i) / 8);
-		await page.waitForTimeout(16);
-	}
-	await page.mouse.up();
-}
-
-const moves = (page: Page) => page.locator('.move-list button.move');
 
 /** Notes whether a replay ran when the next press on the page began. */
 async function notePress(page: Page) {
@@ -315,11 +280,7 @@ test.describe('back to the game from its history', () => {
 	test.use({ serviceWorkers: 'block' });
 
 	test('a move made while the board replays to the game is played', async ({ page }) => {
-		await page.goto('/play?opponent=pip&step=options');
-		await page.getByRole('radio', { name: 'Challenge' }).click();
-		await page.getByRole('button', { name: 'Play Pip' }).click();
-		await expect(page).toHaveURL(/\/play\/[^/]+$/);
-		await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+		await startBotGame(page, 'Pip', { preset: 'Challenge' });
 		await drag(page, 'e2e4');
 		await expect(moves(page)).toHaveCount(2, { timeout: 15_000 });
 		await drag(page, 'g1f3');
@@ -345,43 +306,7 @@ test.describe('back to the game from its history', () => {
 		browser
 	}) => {
 		test.setTimeout(90_000);
-		const person = async (name: string) => {
-			const { defaultBrowserType: _, ...use } = test.info().project.use as Record<string, unknown>;
-			const page = await (await browser.newContext(use)).newPage();
-			await page.goto('/more/profile');
-			const input = page.getByLabel('Your name');
-			await input.fill(name);
-			await input.press('Tab');
-			await expect(input).toHaveValue(name);
-			return page;
-		};
-		const ana = await person('Ana');
-		const bo = await person('Bo');
-		await ana.goto('/friend');
-		await expect(ana.getByText('Send your friend the link below.')).toBeVisible();
-		const room = new URL(ana.url()).pathname.split('/').at(-1)!;
-		const key = await ana.evaluate(
-			(room) =>
-				new Promise<string>((resolve, reject) => {
-					const open = indexedDB.open('caissa');
-					open.onerror = () => reject(open.error);
-					open.onsuccess = () => {
-						const get = open.result.transaction('rooms').objectStore('rooms').get(room);
-						get.onsuccess = () => resolve(get.result.key);
-						get.onerror = () => reject(get.error);
-					};
-				}),
-			room
-		);
-		await bo.goto(`/p/${room}#${key}`);
-		await expect(ana.getByRole('heading', { name: 'Game with Bo' })).toBeVisible();
-		await ana.getByRole('button', { name: 'Ready' }).click();
-		await bo.getByRole('button', { name: 'Ready' }).click();
-		for (const page of [ana, bo]) {
-			await expect(page.locator('cg-board')).toBeVisible();
-			// The lobby has stepped into the game, which takes moves from here.
-			await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
-		}
+		const [ana, bo] = await seatFriends(browser);
 		const anaWhite = (await ana.locator('.cg-wrap.orientation-white').count()) > 0;
 		const [white, black] = anaWhite ? [ana, bo] : [bo, ana];
 		const plan: [Page, string][] = [

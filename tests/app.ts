@@ -197,10 +197,13 @@ export async function seatFriends(
 	return [ana, bo];
 }
 
-/** Opens the game's menu where a phone keeps it behind More. */
-export async function gameMenu(page: Page) {
-	const more = page.getByRole('button', { name: 'More' });
-	if (await more.isVisible()) await more.click();
+/** Clicks a button of the screen's tools, opening More first where a phone keeps it there. */
+export async function clickTool(page: Page, name: string) {
+	const tool = page.getByRole('button', { name, exact: true });
+	const more = page.getByRole('button', { name: 'More', exact: true });
+	await expect(tool.or(more).filter({ visible: true }).first()).toBeVisible();
+	if (!(await tool.isVisible())) await more.click();
+	await tool.click();
 }
 
 /** The moves of the game on the board, in its move list. */
@@ -250,8 +253,7 @@ export async function play(page: Page, uci: string) {
 /** Opens the Load sheet of the analysis board, which a phone keeps behind More, and loads. */
 export async function loadPosition(page: Page, pgnOrFen: string) {
 	await open(page, 'analysis');
-	await gameMenu(page);
-	await page.getByRole('button', { name: 'Load', exact: true }).click();
+	await clickTool(page, 'Load');
 	const sheet = page.getByRole('dialog', { name: 'Load a position' });
 	await sheet.getByLabel('PGN or FEN').fill(pgnOrFen);
 	await sheet.getByRole('button', { name: 'Load', exact: true }).click();
