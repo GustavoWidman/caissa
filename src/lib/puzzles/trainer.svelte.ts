@@ -88,15 +88,26 @@ export class PuzzleTrainer {
 		this.#deps = deps;
 	}
 
-	/** Resumes the puzzle left unfinished, or deals one. */
-	async start(): Promise<void> {
+	/**
+	 * Trains `theme`, or a mix for null: resumes the puzzle left unfinished in it, or deals one.
+	 * A puzzle left unfinished in another theme is left over, as `next` leaves it.
+	 */
+	async start(theme: string | null): Promise<void> {
 		this.#store = await this.#deps.store;
-		const records = (await this.#store?.puzzles.list().catch(() => undefined)) ?? [];
-		this.records = records;
-		this.theme = records[0]?.theme ?? null;
-		const open = records[0];
-		if (open && !open.done) this.#show(open);
-		else await this.deal();
+		const [open, ...older] = (await this.#store?.puzzles.list().catch(() => undefined)) ?? [];
+		this.theme = theme;
+		if (open && !open.done && open.theme === theme) {
+			this.records = [open, ...older];
+			this.#show(open);
+			return;
+		}
+		const left =
+			open && !open.done
+				? { ...open, done: true, updatedAt: Math.max(this.#deps.now(), open.updatedAt) }
+				: open;
+		if (left && left !== open) this.#save(left);
+		this.records = left ? [left, ...older] : [];
+		await this.deal();
 	}
 
 	/** Leaves the puzzle on the board, if it is not over, and deals the next. */

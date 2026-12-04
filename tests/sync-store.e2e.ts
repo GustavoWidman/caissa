@@ -73,8 +73,8 @@ test('a game played and a puzzle solved wait to sync', async ({ page }) => {
 	await drag(page, 'g1f3');
 	await expect(page.locator('.move-list button.move')).not.toHaveCount(0);
 
-	await page.goto('/puzzles');
-	const stage = page.locator('.stage[data-puzzle]');
+	await page.goto('/puzzles/solve');
+	const stage = page.locator('[data-puzzle][data-ready]');
 	await expect(stage).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
 	const puzzleId = (await stage.getAttribute('data-puzzle'))!;
 	const moves = SOLUTIONS.get(puzzleId)!;

@@ -43,6 +43,16 @@ test.describe('with no service worker in control', () => {
 	}) => {
 		await reloadedSaved(page, await download(page));
 	});
+
+	test('the puzzles hub says when every puzzle plays offline', async ({ page }) => {
+		await page.goto('/puzzles');
+		await expect(
+			page.getByRole('link', { name: 'Save every puzzle for offline play' })
+		).toBeVisible();
+		await download(page);
+		await page.goto('/puzzles');
+		await expect(page.getByText(`All ${PUZZLES} puzzles play offline.`)).toBeVisible();
+	});
 });
 
 test('saved puzzle shards stay saved and answer offline', async ({ page, context }) => {

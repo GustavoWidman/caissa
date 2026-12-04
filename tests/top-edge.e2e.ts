@@ -64,6 +64,7 @@ test.describe('the top edge on a phone', () => {
 		'/',
 		'/play',
 		'/puzzles',
+		'/puzzles/solve',
 		'/analysis',
 		'/games',
 		'/more',

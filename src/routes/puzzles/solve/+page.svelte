@@ -10,34 +10,42 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import type { DrawShape } from '@lichess-org/chessground/draw';
 	import { parseSquare } from 'chessops/util';
+	import { replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import Board from '#lib/board/Board.svelte';
+	import BoardScreen from '#lib/board/BoardScreen.svelte';
 	import { coachShapes } from '#lib/board/overlays.ts';
 	import { START_FEN, positionOf, sanOf } from '#lib/chess/position.ts';
 	import type { Color, SquareName, Uci } from '#lib/chess/types.ts';
 	import type { CoachTone } from '#lib/coach/index.ts';
+	import { ownFaceSpec } from '#lib/faces/own.ts';
 	import { MoveTyping, useShortcuts } from '#lib/keys/shortcuts.svelte.ts';
 	import TypedMove from '#lib/keys/TypedMove.svelte';
 	import { countOf } from '#lib/puzzles/catalog.ts';
 	import { ratingChange, streakOf } from '#lib/puzzles/rating.ts';
 	import { solverOf } from '#lib/puzzles/solve.ts';
-	import { THEME_GROUPS, themeLabel } from '#lib/puzzles/themes.ts';
+	import { themeLabel } from '#lib/puzzles/themes.ts';
 	import { PuzzleTrainer } from '#lib/puzzles/trainer.svelte.ts';
-	import { playSound, soundForMove } from '#lib/sound/index.ts';
 	import type { MoveClass } from '#lib/review/index.ts';
+	import { playSound, soundForMove } from '#lib/sound/index.ts';
+	import { settings } from '#lib/store/settings.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import CoachBubble from '#lib/ui/CoachBubble.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
-	import Sheet from '#lib/ui/Sheet.svelte';
-	import ToolButton from '#lib/ui/ToolButton.svelte';
-	import { annotationShape } from '#lib/ui/classes.ts';
-	import type { IconName } from '#lib/ui/icons.ts';
-	import { ownFaceSpec } from '#lib/faces/own.ts';
-	import { settings } from '#lib/store/settings.svelte.ts';
+	import NavBar from '#lib/ui/NavBar.svelte';
 	import PlayerBar from '#lib/ui/PlayerBar.svelte';
-	import { getStore } from '../store.ts';
+	import Toolbar, { type Tool } from '#lib/ui/Toolbar.svelte';
+	import { annotationShape } from '#lib/ui/classes.ts';
+	import { getStore } from '../../store.ts';
+	import Results from '../Results.svelte';
+	import Score, { signed } from '../Score.svelte';
 
 	const desktop = new MediaQuery('(min-width: 760px)');
+	const hub = resolve('/puzzles');
+
+	/** The theme the address asks for: none, or one the catalog lacks, is the mix. */
+	const asked = page.url.searchParams.get('theme');
 
 	const trainer = new PuzzleTrainer({
 		store: getStore(),
@@ -50,11 +58,10 @@
 	});
 
 	onMount(() => {
-		void trainer.start();
+		void trainer.start(asked && countOf(CATALOG, asked) > 0 ? asked : null);
 		return () => trainer.dispose();
 	});
 
-	let themesOpen = $state(false);
 	/** The puzzle the player turned the board around on, away from the solver's side. */
 	let flippedOn = $state<string | null>(null);
 
@@ -110,14 +117,6 @@
 	const rating = $derived(Math.round(trainer.rating.rating));
 	const change = $derived(record && done ? ratingChange(trainer.rating, record.puzzle.id) : null);
 	const streak = $derived(streakOf(trainer.rating));
-	/** The latest results, oldest first. */
-	const recent = $derived(
-		trainer.records
-			.filter((r) => r.result)
-			.slice(0, 10)
-			.reverse()
-	);
-	const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '±0');
 	const side = $derived(solver === 'white' ? 'White' : 'Black');
 
 	const note = $derived.by((): { tone: CoachTone; headline: string; body: string } => {
@@ -175,19 +174,11 @@
 		});
 		return `${resolve('/analysis')}?${query}`;
 	});
-	/** Whether the player has a choice to make rather than tools: retry or the solution, or the next puzzle. */
-	const deciding = $derived(
-		trainer.phase.kind === 'unavailable' ||
-			trainer.phase.kind === 'exhausted' ||
-			(playing && (trainer.feedback === 'wrong' || done))
-	);
 
 	/** Analysis shows the engine's best move, so it waits until the puzzle no longer counts. */
 	const canAnalyse = $derived(!!record?.result);
 
-	const tools = $derived<
-		{ icon: IconName; label: string; onclick: () => void; disabled?: boolean }[]
-	>([
+	const tools = $derived<Tool[]>([
 		{
 			icon: 'hint',
 			label: 'Hint',
@@ -200,12 +191,23 @@
 			onclick: () => trainer.showSolution(),
 			disabled: !playing || done
 		},
-		{ icon: 'flip', label: 'Flip', onclick: flip }
+		{ icon: 'flip', label: 'Flip', onclick: flip },
+		{ icon: 'analysis', label: 'Analyse', href: analyse, disabled: !canAnalyse }
 	]);
 
-	function train(theme: string | null) {
-		themesOpen = false;
-		if (theme !== trainer.theme || !playing) void trainer.train(theme);
+	/** The choice that stands in for the tools, named so a different one fades in over the last. */
+	const choice = $derived.by(() => {
+		if (trainer.phase.kind === 'unavailable' || trainer.phase.kind === 'exhausted')
+			return trainer.phase.kind;
+		if (!playing) return null;
+		if (trainer.feedback === 'wrong') return 'wrong';
+		return done ? 'done' : null;
+	});
+
+	/** Trains the mix from the next puzzle on, and says so in the address for a reload. */
+	function mix() {
+		replaceState(resolve('/puzzles/solve'), {});
+		void trainer.train(null);
 	}
 
 	const typing = new MoveTyping(
@@ -221,93 +223,26 @@
 			nextPuzzle: { run: () => void trainer.next(), when: () => done }
 		}
 	});
-
-	const fmt = new Intl.NumberFormat('en');
 </script>
 
-<svelte:head><title>Puzzles · caissa</title></svelte:head>
+<svelte:head><title>{label} · Puzzles · caissa</title></svelte:head>
 
-{#snippet themeButton()}
-	<button
-		type="button"
-		class="theme"
-		aria-haspopup="dialog"
-		aria-label="Theme: {label}"
-		onclick={() => (themesOpen = true)}
-	>
-		<Icon name="puzzle" size={18} />
-		<span>{label}</span>
-		<Icon name="chevron" size={16} />
-	</button>
-{/snippet}
-
-{#snippet score()}
-	<div class="score">
-		<span class="rating tabular" aria-label="Puzzle rating {rating}">{rating}</span>
-		{#if change !== null}
-			<span class="change tabular" class:up={change > 0} class:down={change < 0}>
-				{signed(change)}
-			</span>
-		{/if}
-	</div>
-{/snippet}
-
-{#snippet history()}
-	<div class="history">
-		{#if streak > 1}<span class="streak tabular">{streak} in a row</span>{/if}
-		<ol class="recent" aria-label="Latest puzzles">
-			{#each recent as r (r.puzzle.id)}
-				<li
-					class:win={r.result?.win}
-					title="{r.result?.win ? 'Solved' : 'Failed'}, rated {r.puzzle.rating}"
-				>
-					<Icon name={r.result?.win ? 'check' : 'close'} size={14} />
-					<span class="visually-hidden">{r.result?.win ? 'Solved' : 'Failed'}</span>
-				</li>
-			{/each}
-		</ol>
-	</div>
-{/snippet}
+<NavBar title={label} parent={hub} />
 
 <!-- As in a game: the solver is you, the other side is the puzzle, rated once it is done. -->
 {#snippet bar(color: Color)}
 	{@const you = color === solver}
-	<div class="bar">
-		<PlayerBar
-			name={you ? settings.current.playerName : 'Puzzle'}
-			rating={you ? rating : done && puzzle ? puzzle.rating : null}
-			face={you ? ownFaceSpec(settings.current.face) : null}
-			{color}
-			{fen}
-			active={playing && fen.split(' ')[1] === color[0]}
-		/>
-	</div>
+	<PlayerBar
+		name={you ? settings.current.playerName : 'Puzzle'}
+		rating={you ? rating : done && puzzle ? puzzle.rating : null}
+		face={you ? ownFaceSpec(settings.current.face) : null}
+		{color}
+		{fen}
+		active={playing && fen.split(' ')[1] === color[0]}
+	/>
 {/snippet}
 
-{#snippet board()}
-	<div class="board-wrap" class:empty={!puzzle}>
-		<!-- A board of its own for each puzzle, which shows in place rather than moving from the last. -->
-		{#key puzzle?.id}
-			<Board
-				{fen}
-				line={trainer.line.length ? trainer.line : undefined}
-				{orientation}
-				movable={trainer.canMove ? solver : null}
-				{lastMove}
-				lastMoveClass={lastClass}
-				{shapes}
-				autoQueen={false}
-				onmove={(uci) => trainer.move(uci)}
-			/>
-		{/key}
-		<TypedMove {typing} />
-	</div>
-{/snippet}
-
-{#snippet coach()}
-	<CoachBubble tone={note.tone} headline={note.headline} body={note.body || undefined} />
-{/snippet}
-
+<!-- Where the puzzle comes from, once it no longer counts. -->
 {#snippet about()}
 	{#if puzzle && done}
 		<p class="about">
@@ -320,18 +255,21 @@
 	{/if}
 {/snippet}
 
-<!-- What the player can do now: a choice after a wrong move, the next puzzle once it is over. -->
-{#snippet actions(size: 'md' | 'lg')}
-	{#if trainer.phase.kind === 'unavailable'}
+{#snippet decision()}
+	{@const size = desktop.current ? 'md' : 'lg'}
+	{#if choice === 'unavailable'}
 		<Button variant="primary" {size} icon="undo" onclick={() => void trainer.deal()}>
 			Try again
 		</Button>
-	{:else if trainer.phase.kind === 'exhausted'}
-		<Button variant="primary" {size} icon="puzzle" onclick={() => train(null)}>Healthy mix</Button>
-	{:else if trainer.feedback === 'wrong'}
+	{:else if choice === 'exhausted'}
+		{#if trainer.theme !== null}
+			<Button {size} icon="puzzle" onclick={mix}>Healthy mix</Button>
+		{/if}
+		<Button variant="primary" {size} icon="puzzle" href={hub}>Themes</Button>
+	{:else if choice === 'wrong'}
 		<Button {size} icon="eye" onclick={() => trainer.showSolution()}>Solution</Button>
 		<Button variant="primary" {size} icon="undo" onclick={() => trainer.retry()}>Retry</Button>
-	{:else if done}
+	{:else if choice === 'done'}
 		<Button {size} icon="analysis" href={analyse}>Analyse</Button>
 		<Button variant="primary" {size} icon="next" onclick={() => void trainer.next()}>
 			Next puzzle
@@ -339,127 +277,121 @@
 	{/if}
 {/snippet}
 
-{#snippet toolButtons(variant: 'bar' | 'tile')}
-	{#each tools as tool (tool.icon)}
-		<ToolButton
-			{variant}
-			icon={tool.icon}
-			label={tool.label}
-			disabled={tool.disabled}
-			onclick={tool.onclick}
-		/>
-	{/each}
-	<ToolButton
-		{variant}
-		icon="analysis"
-		label="Analyse"
-		href={canAnalyse ? analyse : undefined}
-		disabled={!canAnalyse}
-	/>
-{/snippet}
-
 <!-- The puzzle on the board, and whether it waits for the player's move, for the end-to-end tests. -->
-<div class="stage" data-puzzle={puzzle?.id} data-ready={trainer.canMove}>
-	{#if desktop.current}
-		<div class="trainer desktop board-stage">
-			<div class="board-col">
-				{@render bar(orientation === 'white' ? 'black' : 'white')}
-				{@render board()}
-				{@render bar(orientation)}
-			</div>
-			<aside class="side card" aria-label="Puzzle">
-				<header class="head">
-					<h1>Puzzles</h1>
-					{@render themeButton()}
-				</header>
-				<section class="standing" aria-label="Your puzzle rating">
-					<div class="standing-top">
-						{@render score()}
-						<span class="caption">Puzzle rating</span>
-					</div>
-					{@render history()}
-				</section>
-				<div class="coach-area">
-					{@render coach()}
-					{@render about()}
-				</div>
-				{#if deciding}
-					<div class="decision">{@render actions('md')}</div>
-				{:else}
-					<div class="tools">{@render toolButtons('tile')}</div>
-				{/if}
-			</aside>
-		</div>
-	{:else}
-		<div class="trainer phone">
-			<h1 class="visually-hidden">Puzzles</h1>
-			<header class="top">
-				{@render themeButton()}
-				{@render score()}
-			</header>
-			{@render board()}
-			<div class="strip">{@render history()}</div>
-			<div class="coach-area">
-				{@render coach()}
-				{@render about()}
-			</div>
-			{#if deciding}
-				<div class="decision">{@render actions('lg')}</div>
-			{:else}
-				<nav class="toolbar" aria-label="Puzzle controls">{@render toolButtons('bar')}</nav>
-			{/if}
-		</div>
-	{/if}
-</div>
+<BoardScreen
+	screen="puzzle"
+	phoneBars={false}
+	data-puzzle={puzzle?.id}
+	data-ready={trainer.canMove}
+	--desk-controls="4.75rem"
+>
+	{#snippet opponent()}{@render bar(orientation === 'white' ? 'black' : 'white')}{/snippet}
+	{#snippet own()}{@render bar(orientation)}{/snippet}
 
-<Sheet bind:open={themesOpen} title="Themes">
-	<div class="themes">
-		<button
-			type="button"
-			class="choice"
-			aria-pressed={trainer.theme === null}
-			onclick={() => train(null)}
-		>
-			<span>{themeLabel(null)}</span>
-			<span class="count tabular">{fmt.format(countOf(CATALOG, null))}</span>
-		</button>
-		{#each THEME_GROUPS as group (group.label)}
-			<h3>{group.label}</h3>
-			<div class="group">
-				{#each group.themes.filter((t) => countOf(CATALOG, t) > 0) as theme (theme)}
-					<button
-						type="button"
-						class="choice"
-						aria-pressed={trainer.theme === theme}
-						onclick={() => train(theme)}
-					>
-						<span>{themeLabel(theme)}</span>
-						<span class="count tabular">{fmt.format(countOf(CATALOG, theme))}</span>
-					</button>
-				{/each}
+	{#snippet board()}
+		<div class="board" class:empty={!puzzle}>
+			<!-- A board of its own for each puzzle, which shows in place rather than moving from the last. -->
+			{#key puzzle?.id}
+				<Board
+					{fen}
+					line={trainer.line.length ? trainer.line : undefined}
+					{orientation}
+					movable={trainer.canMove ? solver : null}
+					{lastMove}
+					lastMoveClass={lastClass}
+					{shapes}
+					autoQueen={false}
+					onmove={(uci) => trainer.move(uci)}
+				/>
+			{/key}
+			<TypedMove {typing} />
+		</div>
+	{/snippet}
+
+	{#snippet strip()}
+		<div class="strip">
+			<Results records={trainer.records} {streak} />
+			<Score {rating} {change} />
+		</div>
+	{/snippet}
+
+	{#snippet message()}
+		<CoachBubble
+			tone={note.tone}
+			headline={note.headline}
+			body={note.body || undefined}
+			variant={desktop.current ? 'card' : 'speech'}
+		/>
+		{#if !desktop.current}{@render about()}{/if}
+	{/snippet}
+
+	{#snippet controls()}
+		<Toolbar
+			label="Puzzle controls"
+			{tools}
+			variant={desktop.current ? 'tile' : 'bar'}
+			decision={choice ? decision : undefined}
+			decisionKey={choice ?? undefined}
+		/>
+	{/snippet}
+
+	{#snippet head()}
+		<h1>Puzzles</h1>
+		<a class="theme" href={hub} aria-label="Theme: {label}">
+			<Icon name="puzzle" size={18} />
+			<span>{label}</span>
+			<Icon name="chevron" size={16} />
+		</a>
+	{/snippet}
+
+	{#snippet panel()}
+		<section class="standing" aria-label="Your puzzle rating">
+			<div class="standing-top">
+				<Score {rating} {change} size="lg" />
+				<span class="caption">Puzzle rating</span>
 			</div>
-		{/each}
-	</div>
-</Sheet>
+			<Results records={trainer.records} {streak} />
+			{@render about()}
+		</section>
+	{/snippet}
+</BoardScreen>
 
 <style>
-	.stage {
-		container-type: inline-size;
-	}
-
-	.trainer {
-		--bar: 3.25rem;
-	}
-
-	.board-wrap {
+	.board {
 		position: relative;
 		width: 100%;
-		min-width: 0;
 	}
 
 	/* Until the first puzzle comes, the board shows its squares and no pieces. */
 	.empty :global(piece) {
 		visibility: hidden;
+	}
+
+	.strip {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+		width: 100%;
+		min-width: 0;
+		padding-inline: var(--space-2);
+	}
+
+	.about {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 var(--space-2);
+		color: var(--text-faint);
+		font-size: var(--text-xs);
+	}
+
+	.about a {
+		color: var(--text-muted);
+		font-weight: var(--weight-medium);
+	}
+
+	h1 {
+		font-size: var(--text-xl);
 	}
 
 	.theme {
@@ -470,13 +402,12 @@
 		min-width: 0;
 		min-height: 2.25rem;
 		padding: 0 var(--space-2);
-		border: 0;
 		border-radius: var(--radius-md);
 		background: var(--surface-2);
 		color: var(--text);
 		font-size: var(--text-sm);
 		font-weight: var(--weight-medium);
-		cursor: pointer;
+		text-decoration: none;
 	}
 
 	.theme span {
@@ -486,7 +417,6 @@
 	}
 
 	.theme :global(.icon:last-child) {
-		rotate: 90deg;
 		color: var(--text-muted);
 	}
 
@@ -496,127 +426,11 @@
 		}
 	}
 
-	.score {
-		display: flex;
-		align-items: baseline;
-		gap: var(--space-2);
-	}
-
-	.rating {
-		font-weight: var(--weight-bold);
-		line-height: var(--leading-none);
-	}
-
-	.change {
-		font-size: var(--text-sm);
-		font-weight: var(--weight-bold);
-		color: var(--text-muted);
-	}
-
-	.change.up {
-		color: var(--primary-text);
-	}
-
-	.change.down {
-		color: var(--danger);
-	}
-
-	.history {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		min-width: 0;
-	}
-
-	.streak {
-		flex: none;
-		color: var(--text-muted);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-medium);
-	}
-
-	.recent {
-		display: flex;
-		gap: 3px;
-		min-width: 0;
-		margin: 0;
-		padding: 0;
-		list-style: none;
-		overflow: hidden;
-	}
-
-	.recent li {
-		--icon-stroke: 2.75;
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 1.5rem;
-		height: 1.5rem;
-		border-radius: var(--radius-sm);
-		background: var(--danger-soft);
-		color: var(--danger-text);
-	}
-
-	.recent li.win {
-		background: var(--primary-soft);
-		color: var(--primary-text);
-	}
-
-	.about {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 var(--space-2);
-		margin-top: var(--space-2);
-		color: var(--text-faint);
-		font-size: var(--text-xs);
-	}
-
-	.about a {
-		color: var(--text-muted);
-		font-weight: var(--weight-medium);
-	}
-
-	.decision {
-		display: grid;
-		grid-auto-flow: column;
-		grid-auto-columns: 1fr;
-		gap: var(--space-2);
-	}
-
-	/* Desktop: the board between its bars, as in a game (`.board-stage` in app.css). */
-	.bar {
-		display: flex;
-		align-items: center;
-		min-width: 0;
-	}
-
-	.bar > :global(.player) {
-		flex: 1;
-	}
-
-	.side {
-		min-height: 22rem;
-	}
-
-	.head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-3);
-		padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
-		border-bottom: 1px solid var(--border);
-	}
-
-	.head h1 {
-		font-size: var(--text-xl);
-	}
-
 	.standing {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
 		padding: var(--space-4);
-		border-bottom: 1px solid var(--border);
 	}
 
 	.standing-top {
@@ -626,154 +440,8 @@
 		gap: var(--space-2);
 	}
 
-	.desktop .rating {
-		font-size: var(--text-2xl);
-	}
-
 	.caption {
 		color: var(--text-faint);
 		font-size: var(--text-sm);
-	}
-
-	.desktop .history {
-		min-height: 1.5rem;
-	}
-
-	.desktop .coach-area {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		padding: var(--space-3);
-	}
-
-	.desktop .tools {
-		display: grid;
-		grid-template-columns: repeat(4, 1fr);
-		gap: var(--space-1);
-		padding: var(--space-2);
-		border-top: 1px solid var(--border);
-	}
-
-	.desktop .decision {
-		padding: var(--space-3);
-		border-top: 1px solid var(--border);
-	}
-
-	/*
-	 * Phone: the board spans the screen between a bar for the theme and rating and the controls,
-	 * and the coach's note takes the height left, so nothing scrolls.
-	 */
-	.phone {
-		--strip: 2.75rem;
-		--controls: 4.25rem;
-		/* The least room the coach's note keeps under the board. */
-		--note: 6rem;
-		--size: min(
-			100cqw,
-			var(--app-height) - var(--status-bar) - var(--tabbar-height) - var(--safe-bottom) -
-				var(--bar) - var(--strip) - var(--controls) - var(--note)
-		);
-		display: flex;
-		flex-direction: column;
-		height: calc(var(--app-height) - var(--tabbar-height) - var(--safe-bottom));
-		padding-top: var(--status-bar);
-	}
-
-	.top {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-3);
-		height: var(--bar);
-		padding: 0 var(--space-3);
-	}
-
-	.phone .rating {
-		font-size: var(--text-xl);
-	}
-
-	.phone .board-wrap {
-		--board-radius: 0;
-		flex: none;
-		align-self: center;
-		width: var(--size);
-	}
-
-	.strip {
-		display: flex;
-		align-items: center;
-		height: var(--strip);
-		padding: 0 var(--space-3);
-	}
-
-	.phone .coach-area {
-		flex: 1 1 0;
-		min-height: 0;
-		overflow-y: auto;
-		padding: 0 var(--space-3);
-	}
-
-	.toolbar {
-		display: grid;
-		grid-template-columns: repeat(4, 1fr);
-		gap: var(--space-1);
-		height: var(--controls);
-		padding: var(--space-1) var(--space-2) var(--space-2);
-	}
-
-	.phone .decision {
-		height: var(--controls);
-		align-items: center;
-		padding: 0 var(--space-3);
-	}
-
-	.themes h3 {
-		margin: var(--space-4) 0 var(--space-2);
-		color: var(--text-muted);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-medium);
-	}
-
-	.group {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
-		gap: var(--space-1);
-	}
-
-	.choice {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-2);
-		width: 100%;
-		min-height: 2.75rem;
-		padding: 0 var(--space-3);
-		border: 1px solid transparent;
-		border-radius: var(--radius-md);
-		background: var(--surface-2);
-		color: var(--text);
-		font-size: var(--text-md);
-		font-weight: var(--weight-medium);
-		text-align: left;
-		cursor: pointer;
-		transition: var(--transition-control);
-	}
-
-	.choice[aria-pressed='true'] {
-		border-color: var(--primary);
-		box-shadow: var(--ring-selected);
-		background: var(--primary-soft);
-	}
-
-	@media (hover: hover) {
-		.choice:hover:not([aria-pressed='true']) {
-			background: var(--surface-3);
-		}
-	}
-
-	.count {
-		color: var(--text-faint);
-		font-size: var(--text-xs);
-		font-weight: var(--weight-medium);
 	}
 </style>
