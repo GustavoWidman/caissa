@@ -102,11 +102,9 @@ for (const phone of PHONES)
 			const coach = page.locator('.coach');
 			await expect(coach).toBeVisible();
 			await page.waitForTimeout(400);
-			// The bot may answer with a line of its own, under the note, which then may scroll.
-			const alone = !(await page.locator('[data-region="message"] .speech .bubble').isVisible());
 			const fit = await noteFits(page);
 			expect(fit.within).toBe(true);
-			if (alone) expect(fit.scrolls).toBe(false);
+			expect(fit.scrolls).toBe(false);
 			// The longest kind of note: a headline and a three-line explanation.
 			await coach.evaluate((el) => {
 				el.querySelector('.headline span')!.textContent = 'Best move.';
@@ -121,6 +119,23 @@ for (const phone of PHONES)
 			});
 			const long = await noteFits(page);
 			expect(long.within).toBe(true);
-			if (alone) expect(long.scrolls).toBe(false);
+			expect(long.scrolls).toBe(false);
+		});
+
+		test('the bot’s line gives way to the coach’s note, so one note shows at a time', async ({
+			page
+		}) => {
+			await page.goto('/play?opponent=pip&step=options');
+			await page.getByRole('radio', { name: 'Friendly' }).click();
+			await page.getByRole('button', { name: 'Play Pip' }).click();
+			await expect(page).toHaveURL(/\/play\/[^/]+$/);
+			// The bot greets as the game opens; a hint asked for then takes the area.
+			const line = page.locator('[data-region="message"] .speech .bubble');
+			await expect(line).toBeVisible();
+			await page.getByRole('button', { name: 'Hint' }).click();
+			await expect(page.locator('.coach')).toBeVisible();
+			await expect(line).toBeHidden();
+			await page.waitForTimeout(400);
+			expect(await noteFits(page)).toEqual({ within: true, scrolls: false });
 		});
 	});
