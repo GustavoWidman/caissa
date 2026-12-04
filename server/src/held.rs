@@ -4,9 +4,9 @@
 //! "Server-held passkeys" and the key file under "The server key".
 
 use std::collections::HashMap;
-use std::fs::OpenOptions;
-use std::io::{self, Write as _};
-use std::os::unix::fs::OpenOptionsExt;
+use std::fs::{File, OpenOptions};
+use std::io::{self, Read as _, Write as _};
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
@@ -386,11 +386,27 @@ pub struct ServerKeys {
 
 impl ServerKeys {
     /// Reads the key file, or creates it with one new key, readable by this user only, when
-    /// there is none.
+    /// there is none. Refuses a file that group or others may open.
     pub fn load(path: &Path) -> Result<ServerKeys, String> {
         let shown = path.display();
-        match std::fs::read_to_string(path) {
-            Ok(text) => ServerKeys::parse(&text).map_err(|e| format!("{shown}: {e}")),
+        match File::open(path) {
+            Ok(mut file) => {
+                let mut text = String::new();
+                let mode = file
+                    .metadata()
+                    .and_then(|meta| file.read_to_string(&mut text).map(|_| meta))
+                    .map_err(|e| format!("{shown}: {e}"))?
+                    .permissions()
+                    .mode();
+                if mode & 0o077 != 0 {
+                    return Err(format!(
+                        "{shown} is open to group or others, mode {:o}; make it its owner's alone \
+                         with chmod 600 {shown}",
+                        mode & 0o777
+                    ));
+                }
+                ServerKeys::parse(&text).map_err(|e| format!("{shown}: {e}"))
+            }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 let line = format!("{}\n", URL_SAFE_NO_PAD.encode(store::random::<32>()));
                 let created = OpenOptions::new()

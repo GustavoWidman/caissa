@@ -221,9 +221,12 @@
                 `prf` and the player lets the server keep the key. The service reads the file
                 through systemd's `LoadCredential`, so it may belong to root.
 
-                With null, the server keeps the keys in `/var/lib/caissa/passkey-keys`, which it
-                creates with one new key. Either way, keep the file out of the database's
-                backups, so that a backup alone hands out no sync key.
+                The file must never be backed up with the database: whoever holds both holds
+                the sync key of every server-held passkey. Point this at a secret outside
+                `/var/lib/caissa`, such as one from agenix or sops-nix. With null, the server
+                keeps the keys in `/var/lib/caissa/passkey-keys`, beside the database, which it
+                creates with one new key; then a backup of `/var/lib/caissa` must leave that
+                file out. The server refuses to start when the file is open to group or others.
 
                 To rotate the key, put a new one on the first line, from `head -c 32
                 /dev/urandom | basenc --base64url | tr -d =`, keep the old ones below it, and
