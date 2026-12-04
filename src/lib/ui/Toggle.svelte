@@ -39,12 +39,14 @@
 </label>
 
 <style>
+	/* A row of a List, set like a ListRow. */
 	.toggle {
 		position: relative;
 		display: flex;
 		align-items: center;
-		gap: var(--space-4);
+		gap: var(--space-3);
 		min-height: 3rem;
+		padding: var(--space-2) var(--row-inset, 0px);
 		cursor: pointer;
 	}
 
@@ -57,17 +59,18 @@
 		flex: 1;
 		display: flex;
 		flex-direction: column;
+		gap: var(--space-half);
 		min-width: 0;
 	}
 
 	.label {
-		line-height: 1.3;
+		line-height: var(--leading-snug);
 	}
 
 	.description {
 		color: var(--text-faint);
 		font-size: var(--text-sm);
-		line-height: 1.3;
+		line-height: var(--leading-snug);
 	}
 
 	input {
