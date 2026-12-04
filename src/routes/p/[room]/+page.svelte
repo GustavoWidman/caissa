@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -22,7 +24,8 @@
 	import ConnectionChip from '#lib/ui/ConnectionChip.svelte';
 	import NavBar from '#lib/ui/NavBar.svelte';
 	import OpeningName from '#lib/ui/OpeningName.svelte';
-	import Page from '#lib/ui/Page.svelte';
+	import PushedPage from '#lib/ui/PushedPage.svelte';
+	import { SCREEN_MOTION } from '#lib/shell/screens.ts';
 	import Game from '../../play/[id]/Game.svelte';
 	import { getStore } from '../../store.ts';
 	import { lockRoom, releaseRoom } from '../locks.ts';
@@ -160,62 +163,70 @@
 		rating
 	});
 
-	const title = $derived(
-		match?.session ? `vs ${friendName(match.lobby.peer?.name)}` : 'Play a friend'
+	const lobbyTitle = $derived(
+		match?.lobby.peer ? `Game with ${friendName(match.lobby.peer.name)}` : 'Play a friend'
 	);
+
+	const phone = new MediaQuery('(max-width: 759px)');
+	/**
+	 * The lobby on screen as the game begins, kept there until the browser has drawn it for the
+	 * step forward into the game, as the app steps between screens.
+	 */
+	let holding = $state(false);
+	/** The match whose lobby was on screen at the last update. */
+	let lobbyOf: OnlineMatch | null = null;
+	$effect.pre(() => {
+		const from = lobbyOf;
+		lobbyOf = match && !match.session ? match : null;
+		if (!match?.session || from !== match) return;
+		const root = document.documentElement;
+		if (!document.startViewTransition || prefersReducedMotion.current || root.dataset.navigation)
+			return;
+		holding = true;
+		root.dataset.navigation = SCREEN_MOTION[phone.current ? 'phone' : 'desktop'].step;
+		const transition = document.startViewTransition(async () => {
+			holding = false;
+			await tick();
+		});
+		void transition.finished.finally(() => delete root.dataset.navigation);
+	});
 </script>
 
-<NavBar {title} parent={resolve('/')}>
-	{#snippet subtitle()}
-		{#if match?.session}
-			<OpeningName fens={match.session.fens.slice(0, match.session.ply + 1)} subtitle />
-		{/if}
-	{/snippet}
-	{#snippet actions()}
-		{#if match?.session}<ConnectionChip state={match.connection} />{/if}
-	{/snippet}
-</NavBar>
-
-{#if match?.session}
+{#if match?.session && !holding}
+	<NavBar title="vs {friendName(match.lobby.peer?.name)}" parent={resolve('/')}>
+		{#snippet subtitle()}
+			{#if match?.session}
+				<OpeningName fens={match.session.fens.slice(0, match.session.ply + 1)} subtitle />
+			{/if}
+		{/snippet}
+		{#snippet actions()}
+			{#if match}<ConnectionChip state={match.connection} />{/if}
+		{/snippet}
+	</NavBar>
 	{#key match.session}
 		<Game session={match.session} {match} />
 	{/key}
 {:else if match}
-	<div class="under-nav">
-		<Page title="Play a friend" hideTitle>
-			<Lobby {match} {link} {you} friendFace={friendSpec} onopening={(t) => keepTerms(t)} />
-		</Page>
-	</div>
+	<PushedPage title={lobbyTitle} parent={resolve('/')}>
+		<Lobby {match} {link} {you} friendFace={friendSpec} onopening={(t) => keepTerms(t)} />
+	</PushedPage>
 {:else if elsewhere}
-	<div class="under-nav">
-		<Page title="Play a friend">
-			<p class="elsewhere">
-				This game is open in another tab or window. Close it there to play here.
-			</p>
-		</Page>
-	</div>
+	<PushedPage title="Play a friend" parent={resolve('/')}>
+		<p class="elsewhere">
+			This game is open in another tab or window. Close it there to play here.
+		</p>
+	</PushedPage>
 {:else if missing}
-	<div class="under-nav">
-		<Page title="Play a friend">
-			<EmptyState
-				size="page"
-				text="This link is missing its key. Ask your friend to send it again."
-			>
-				{#snippet action()}
-					<Button variant="primary" href={resolve('/friend')} icon="link">Make a new link</Button>
-				{/snippet}
-			</EmptyState>
-		</Page>
-	</div>
+	<PushedPage title="Play a friend" parent={resolve('/')}>
+		<EmptyState size="page" text="This link is missing its key. Ask your friend to send it again.">
+			{#snippet action()}
+				<Button variant="primary" href={resolve('/friend')} icon="link">Make a new link</Button>
+			{/snippet}
+		</EmptyState>
+	</PushedPage>
 {/if}
 
 <style>
-	@media (max-width: 759px) {
-		.under-nav {
-			padding-top: var(--navbar-height);
-		}
-	}
-
 	.elsewhere {
 		color: var(--text-muted);
 	}
