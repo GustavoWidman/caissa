@@ -10,9 +10,9 @@
 	- `board`: a square as wide as the screen, or as the height left allows;
 	- `own`: the lower player's bar;
 	- `strip`: one row under the board, such as the moves;
-	- `message`: whatever the height left is, at least `--phone-message` (5rem by default),
-	  holding what is said (the coach, the bot, a prompt); it scrolls inside itself only when that
-	  runs longer than the screen has room for;
+	- `message`: whatever the height left is, at least `--phone-message`, holding what is said
+	  (the coach, the bot, a prompt); by default the height of the coach's longest note, which
+	  then shows whole, and it scrolls inside itself only when more than that is said;
 	- `controls`: the toolbar, or the choice that stands in for it, `--controls` tall;
 	then the home indicator, or the tab bar on a tab's screen. Without `phoneBoard`, only the
 	message area and the controls.
@@ -183,7 +183,7 @@
 	.column {
 		--strip: 3rem;
 		--controls: 4.25rem;
-		--message-min: var(--phone-message, 5rem);
+		--message-min: var(--phone-message, 6.25rem);
 		--eval-row: calc(18px + var(--space-2));
 		--above: var(--status-bar);
 		--below: calc(var(--tabbar-height) + var(--safe-bottom));
@@ -250,7 +250,7 @@
 
 	.column .message {
 		flex: 1 1 0;
-		padding: var(--space-2) var(--space-3);
+		padding: var(--space-1) var(--space-3);
 	}
 
 	.column .controls {
