@@ -156,11 +156,18 @@ async function filmFigures(page: Page, selector: string) {
 		(window as unknown as { figureFrames: FigureFrame[] }).figureFrames = frames;
 		const shoot = () => {
 			const all = [...document.querySelectorAll<HTMLElement>(selector)];
-			const dialog = all[0]?.closest<HTMLElement>('[role=dialog]');
-			const still = dialog?.getAnimations().every((a) => a.playState !== 'running');
+			const card = all[0]?.closest<HTMLElement>('.result');
+			// The card holds still once nothing that carries it animates, as while it opens.
+			const carried = (a: Animation) =>
+				a.playState === 'running' &&
+				a.effect instanceof KeyframeEffect &&
+				a.effect.target instanceof Element &&
+				!!card &&
+				a.effect.target.contains(card);
+			const still = !document.getAnimations().some(carried);
 			frames.push({
 				texts: all.map((el) => el.textContent!.trim()),
-				top: dialog && still ? dialog.getBoundingClientRect().top : null
+				top: card && still ? card.getBoundingClientRect().top : null
 			});
 			requestAnimationFrame(shoot);
 		};
