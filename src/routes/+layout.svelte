@@ -4,68 +4,38 @@
 	import { on } from 'svelte/events';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { afterNavigate, onNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { BOTS } from '#lib/bots/roster.ts';
-	import { replay, turnOf } from '#lib/chess/position.ts';
-	import type { Fen, SquareName } from '#lib/chess/types.ts';
-	import { ownFaceSpec, playerFace } from '#lib/faces/own.ts';
+	import { ownFaceSpec } from '#lib/faces/own.ts';
 	import ShortcutsSheet from '#lib/keys/ShortcutsSheet.svelte';
-	import Sidebar, { type NavItem, type OpenGame } from '#lib/shell/Sidebar.svelte';
-	import { ratingTrend, rematches, unfinished } from '#lib/shell/summary.ts';
+	import { screenOf, type Tab } from '#lib/shell/screens.ts';
+	import Sidebar, { type NavItem } from '#lib/shell/Sidebar.svelte';
 	import UpdateBar from '#lib/shell/UpdateBar.svelte';
 	import { update } from '#lib/shell/update.svelte.ts';
 	import { unlockAudioOnGesture } from '#lib/sound/index.ts';
 	import { writeLocal } from '#lib/local.ts';
-	import { playerRating } from '#lib/store/rating.ts';
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import Icon from '#lib/ui/Icon.svelte';
-	import { summarize } from '#lib/ui/games.ts';
 	import type { IconName } from '#lib/ui/icons.ts';
 	import { library } from './library.svelte.ts';
-	import { showing } from './p/showing.svelte.ts';
-	import { rematchOf } from './play/rematch.ts';
 	import { getStore } from './store.ts';
 
 	let { children } = $props();
 
-	const NAV: readonly {
-		href: string;
-		/** Route ids that light this item up. */
-		routes: readonly string[];
-		label: string;
-		icon: IconName;
-	}[] = [
-		{ href: resolve('/'), routes: ['/'], label: 'Home', icon: 'home' },
-		{ href: resolve('/play'), routes: ['/play'], label: 'Play', icon: 'pawn' },
-		{ href: resolve('/puzzles'), routes: ['/puzzles'], label: 'Puzzles', icon: 'puzzle' },
-		{ href: resolve('/analysis'), routes: ['/analysis'], label: 'Analysis', icon: 'analysis' },
-		{ href: resolve('/games'), routes: ['/games', '/review'], label: 'Games', icon: 'games' },
-		{ href: resolve('/settings'), routes: ['/settings'], label: 'Settings', icon: 'settings' }
+	/** The tabs of a phone and the sidebar's links, each to the root screen of its section. */
+	const TABS: readonly { tab: Tab; href: string; label: string; icon: IconName }[] = [
+		{ tab: 'home', href: resolve('/'), label: 'Home', icon: 'home' },
+		{ tab: 'puzzles', href: resolve('/puzzles'), label: 'Puzzles', icon: 'puzzle' },
+		{ tab: 'analysis', href: resolve('/analysis'), label: 'Analysis', icon: 'analysis' },
+		{ tab: 'more', href: resolve('/more'), label: 'More', icon: 'more' }
 	];
 
-	/** Screens pushed over a tab, which take the whole phone screen under a nav bar of their own. */
-	const PUSHED: readonly string[] = [
-		'/play/[id]',
-		'/review/[id]',
-		'/p/[room]',
-		'/account/code',
-		'/account/link'
-	];
-
-	/** Screens that keep a phone's foot for their own controls, where the update bar stays away. */
-	const OWN_FOOT: readonly string[] = [...PUSHED, '/analysis', '/puzzles'];
-
-	const home = resolve('/');
-	const pushed = $derived(PUSHED.includes(page.route.id ?? ''));
-	const ownFoot = $derived(OWN_FOOT.includes(page.route.id ?? ''));
+	const screen = $derived(screenOf(page.route.id, page.url));
+	/** A screen pushed over a tab, which takes the whole phone screen under a nav bar of its own. */
+	const pushed = $derived(screen.depth > 0);
 	const phone = new MediaQuery('(max-width: 759px)');
-	const depth = (route: string | null | undefined) => (PUSHED.includes(route ?? '') ? 1 : 0);
-	const isCurrent = (routes: readonly string[]) => {
-		const id = page.route.id ?? '';
-		return routes.some((r) => id === r || (r !== '/' && id.startsWith(`${r}/`)));
-	};
+	const nav = $derived<NavItem[]>(TABS.map((t) => ({ ...t, current: t.tab === screen.tab })));
 
 	/** A tap on the tab of the screen already at its root scrolls it back to the top. */
 	function retap(event: MouseEvent, href: string) {
@@ -74,6 +44,31 @@
 		window.scrollTo({ top: 0, behavior: prefersReducedMotion.current ? 'instant' : 'smooth' });
 	}
 
+	/**
+	 * How far each tab's root screen was scrolled when the person left it, by its path. A step
+	 * back through history restores its position on its own; a return through the tab bar or
+	 * the sidebar finds it here.
+	 */
+	const scrolled = new Map<string, number>();
+	beforeNavigate(({ from }) => {
+		if (from && screenOf(from.route.id, from.url).depth === 0)
+			scrolled.set(from.url.pathname, window.scrollY);
+	});
+	afterNavigate(({ to, type }) => {
+		if (type !== 'link' && type !== 'goto') return;
+		if (!to || screenOf(to.route.id, to.url).depth > 0) return;
+		const top = scrolled.get(to.url.pathname);
+		if (top) scrollBack(top);
+	});
+
+	/** Scrolls to `top`, over the next few frames while the screen grows tall enough for it. */
+	function scrollBack(top: number, frames = 20) {
+		window.scrollTo(0, top);
+		if (window.scrollY < top - 1 && frames > 0)
+			requestAnimationFrame(() => scrollBack(top, frames - 1));
+	}
+
+	const systemDark = new MediaQuery('(prefers-color-scheme: dark)');
 	let recolourings = 0;
 
 	/**
@@ -84,7 +79,7 @@
 	 */
 	$effect(() => {
 		const { theme } = settings.current;
-		void dark;
+		void systemDark.current;
 		const root = document.documentElement;
 		const recolouring = ++recolourings;
 		root.dataset.recolouring = '';
@@ -113,19 +108,20 @@
 	});
 
 	/**
-	 * On a phone, a pushed screen slides in from the right and slides back out on the way back,
-	 * while the bars stay in place. A tab switch, a change within one screen, or a step the
-	 * browser already animated is instant.
+	 * On a phone, a pushed screen or step slides in from the right and slides back out on the
+	 * way back, while the bars stay in place. A tab switch, a change within one screen, or a
+	 * step the browser already animated is instant.
 	 */
 	onNavigate((navigation) => {
-		const from = navigation.from?.route.id;
-		const to = navigation.to?.route.id;
 		if (!document.startViewTransition || prefersReducedMotion.current || !phone.current) return;
-		if (!from || !to || from === to || (depth(from) === 0 && depth(to) === 0)) return;
+		if (!navigation.from || !navigation.to) return;
+		const from = screenOf(navigation.from.route.id, navigation.from.url);
+		const to = screenOf(navigation.to.route.id, navigation.to.url);
+		if (from.key === to.key || (from.depth === 0 && to.depth === 0)) return;
 		if (navigation.type === 'popstate' && animated) return;
 		const back =
-			depth(to) < depth(from) ||
-			(depth(to) === depth(from) && navigation.type === 'popstate' && (navigation.delta ?? 0) < 0);
+			to.depth < from.depth ||
+			(to.depth === from.depth && navigation.type === 'popstate' && (navigation.delta ?? 0) < 0);
 		const root = document.documentElement;
 		root.dataset.navigation = back ? 'back' : 'forward';
 		return new Promise((ready) => {
@@ -137,83 +133,12 @@
 		});
 	});
 
-	const games = $derived(library.games);
 	afterNavigate(() => void library.refresh());
-
-	/** The sidebar's links: the tab bar's, with Play as the bots and counts beside them. */
-	const sideNav = $derived<NavItem[]>([
-		{ href: home, label: 'Home', icon: 'home', current: isCurrent(['/']) },
-		{
-			href: resolve('/play'),
-			label: 'Bots',
-			icon: 'pawn',
-			current: isCurrent(['/play']),
-			count: BOTS.length
-		},
-		{
-			href: resolve('/friend'),
-			label: 'Play a friend',
-			short: 'Friend',
-			icon: 'link',
-			current: isCurrent(['/friend', '/p'])
-		},
-		{
-			href: resolve('/puzzles'),
-			label: 'Puzzles',
-			icon: 'puzzle',
-			current: isCurrent(['/puzzles'])
-		},
-		{
-			href: resolve('/analysis'),
-			label: 'Analysis',
-			icon: 'analysis',
-			current: isCurrent(['/analysis'])
-		},
-		{
-			href: resolve('/games'),
-			label: 'Games',
-			icon: 'games',
-			current: isCurrent(['/games', '/review']),
-			count: games?.length ?? null
-		}
-	]);
-
-	const rating = $derived(games ? playerRating(games) : null);
-	const trend = $derived(rating ? ratingTrend(rating, Date.now()) : null);
-	const recent = $derived(rematches(games ?? []));
-
-	/** The unfinished game, unless it is the one on screen. */
-	const open = $derived.by((): OpenGame | null => {
-		const game = games ? unfinished(games) : undefined;
-		if (!game) return null;
-		const row = summarize(game);
-		const href = library.continueHref(game, row.href);
-		if (page.url.pathname === href || showing.gameId === game.id) return null;
-		const fen = replay(game.startFen, game.moves).at(-1) as Fen;
-		const last = game.moves.at(-1);
-		return {
-			href,
-			name: row.opponent.name,
-			face: playerFace(row.opponent, settings.current.face),
-			yourMove:
-				game.white.kind === 'human' && game.black.kind === 'human' ? true : turnOf(fen) === row.you,
-			fen,
-			orientation: row.you,
-			lastMove: last ? ([last.slice(0, 2), last.slice(2, 4)] as [SquareName, SquareName]) : null,
-			moves: row.moves
-		};
-	});
 
 	const you = $derived({
 		name: settings.current.playerName,
-		face: ownFaceSpec(settings.current.face),
-		rating: rating && rating.games > 0 ? Math.round(rating.rating) : null
+		face: ownFaceSpec(settings.current.face)
 	});
-
-	const systemDark = new MediaQuery('(prefers-color-scheme: dark)');
-	const dark = $derived(
-		settings.current.theme === 'system' ? systemDark.current : settings.current.theme === 'dark'
-	);
 
 	/** Whether the person narrowed the sidebar to the rail, kept for the next launch. */
 	let narrowed = $state(false);
@@ -228,11 +153,6 @@
 		else delete root.dataset.sidebar;
 		writeLocal('caissa.sidebar', narrowed ? 'rail' : null);
 	}
-
-	let offline = $state(false);
-	onMount(() => {
-		void navigator.serviceWorker?.ready.then(() => (offline = true));
-	});
 
 	onMount(() => update.watch());
 
@@ -269,18 +189,11 @@
 		<div class="side side-{variant}">
 			<Sidebar
 				{variant}
-				{home}
-				newGame={resolve('/play')}
-				settings={resolve('/settings')}
-				nav={sideNav}
-				{open}
-				{trend}
-				rematches={recent}
-				onrematch={(r) => rematchOf(r.game)}
+				home={resolve('/')}
+				play={resolve('/play')}
+				profile={resolve('/more/profile')}
+				{nav}
 				{you}
-				{offline}
-				{dark}
-				ontheme={() => settings.update({ theme: dark ? 'light' : 'dark' })}
 				ontoggle={toggleSidebar}
 			/>
 		</div>
@@ -291,11 +204,11 @@
 	</main>
 
 	<nav class="tabbar" aria-label="Main">
-		{#each NAV as item (item.href)}
+		{#each nav as item (item.href)}
 			<a
 				href={item.href}
 				class="tab"
-				aria-current={isCurrent(item.routes) ? 'page' : undefined}
+				aria-current={item.current ? 'page' : undefined}
 				onclick={(event) => retap(event, item.href)}
 			>
 				<Icon name={item.icon} />
@@ -305,7 +218,7 @@
 	</nav>
 </div>
 
-{#if !(phone.current && ownFoot)}<UpdateBar />{/if}
+{#if !(phone.current && screen.foot)}<UpdateBar />{/if}
 
 <ShortcutsSheet />
 
@@ -365,7 +278,7 @@
 		inset: auto 0 0 0;
 		z-index: var(--z-chrome);
 		display: grid;
-		grid-template-columns: repeat(6, minmax(0, 1fr));
+		grid-template-columns: repeat(4, minmax(0, 1fr));
 		height: calc(var(--tabbar-height) + var(--safe-bottom));
 		padding: 0 env(safe-area-inset-right, 0px) var(--safe-bottom) env(safe-area-inset-left, 0px);
 		background: var(--surface);
@@ -378,7 +291,7 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 2px;
+		gap: var(--space-half);
 		min-width: 0;
 		color: var(--text-faint);
 		text-decoration: none;
