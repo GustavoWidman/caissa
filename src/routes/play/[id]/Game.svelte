@@ -784,6 +784,11 @@
 		margin-top: auto;
 	}
 
+	/* With nothing to ask it takes no room, not even the gap over it. */
+	.asks:empty {
+		display: none;
+	}
+
 	.result-line {
 		color: var(--text-muted);
 	}

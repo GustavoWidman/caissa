@@ -103,7 +103,7 @@ for (const phone of PHONES)
 			await expect(coach).toBeVisible();
 			await page.waitForTimeout(400);
 			// The bot may answer with a line of its own, under the note, which then may scroll.
-			const alone = (await page.locator('[data-region="message"] .speech').count()) === 0;
+			const alone = !(await page.locator('[data-region="message"] .speech .bubble').isVisible());
 			const fit = await noteFits(page);
 			expect(fit.within).toBe(true);
 			if (alone) expect(fit.scrolls).toBe(false);

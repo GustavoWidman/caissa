@@ -202,6 +202,13 @@
 		--above: calc(var(--status-bar) + var(--navbar-height));
 	}
 
+	/* On a phone narrower than most, the coach's longest note takes a line more. */
+	@container (max-width: 389px) {
+		.column {
+			--message-min: var(--phone-message, 6.75rem);
+		}
+	}
+
 	/* A pushed screen has no tab bar under it, only the home indicator. */
 	:global(.shell.pushed) .column {
 		--below: var(--safe-bottom);
@@ -248,9 +255,10 @@
 		padding-inline: var(--space-1);
 	}
 
+	/* Its padding is the strip's and the controls' own, so all its height holds what is said. */
 	.column .message {
 		flex: 1 1 0;
-		padding: var(--space-1) var(--space-3);
+		padding: 0 var(--space-3);
 	}
 
 	.column .controls {
