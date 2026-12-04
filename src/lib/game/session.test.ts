@@ -396,6 +396,29 @@ describe('clocks', () => {
 		expect(session.record.result).toEqual({ winner: null, termination: 'timeout' });
 	});
 
+	it('stand still at the time they showed when the game ends', async () => {
+		const session = open(record({ timeControl: blitz }), harness());
+		session.move('e2e4' as Uci);
+		await botMoves();
+		vi.advanceTimersByTime(5_000);
+		const white = session.clockMs('white')!;
+		const black = session.clockMs('black')!;
+		session.resign();
+		expect(session.clockMs('white')).toBe(white);
+		vi.advanceTimersByTime(10_000);
+		expect(session.clockMs('white')).toBe(white);
+		expect(session.clockMs('black')).toBe(black);
+	});
+
+	it('show a flagged side out of time once the game is over', async () => {
+		const session = open(record({ timeControl: blitz }), harness());
+		session.move('e2e4' as Uci);
+		await botMoves();
+		await vi.advanceTimersByTimeAsync(61_000);
+		expect(session.phase.kind).toBe('over');
+		expect(session.clockMs('white')).toBe(0);
+	});
+
 	it('count the time away after a reload', async () => {
 		const h = harness();
 		const first = open(record({ timeControl: blitz }), h);
