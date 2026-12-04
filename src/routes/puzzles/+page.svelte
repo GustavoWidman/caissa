@@ -70,7 +70,7 @@
 	<section class="card padded standing" aria-label="Your puzzle rating" class:loading={!records}>
 		<div class="top">
 			<span class="caption">Puzzle rating</span>
-			<Score rating={Math.round(standing.rating)} {change} size="lg" />
+			<Score rating={records ? Math.round(standing.rating) : null} {change} size="lg" />
 		</div>
 		{#if standing.history.length}
 			<Results records={records ?? []} streak={streakOf(standing)} />

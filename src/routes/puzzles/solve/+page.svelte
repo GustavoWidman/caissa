@@ -114,7 +114,7 @@
 		return out;
 	});
 
-	const rating = $derived(Math.round(trainer.rating.rating));
+	const rating = $derived(trainer.known ? Math.round(trainer.rating.rating) : null);
 	const change = $derived(record && done ? ratingChange(trainer.rating, record.puzzle.id) : null);
 	const streak = $derived(streakOf(trainer.rating));
 	const side = $derived(solver === 'white' ? 'White' : 'Black');

@@ -13,7 +13,8 @@
 	import Tally from '#lib/ui/Tally.svelte';
 
 	interface Props {
-		rating: number;
+		/** Null until the store has answered. */
+		rating: number | null;
 		/** The change, or null while there is none to show. */
 		change?: number | null;
 		size?: 'md' | 'lg';
@@ -23,7 +24,9 @@
 </script>
 
 <div class="score {size}">
-	<span class="rating tabular" aria-label="Puzzle rating {rating}"><Tally value={rating} /></span>
+	<span class="rating tabular" aria-label={rating === null ? undefined : `Puzzle rating ${rating}`}>
+		<Tally value={rating} />
+	</span>
 	{#if change !== null}
 		<span
 			class="change tabular"

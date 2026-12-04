@@ -370,3 +370,52 @@ test.describe('on a desktop', () => {
 			await expect(page.getByText('Puzzle', { exact: true })).toBeVisible();
 		});
 });
+
+test.describe('the puzzle rating', () => {
+	test.use({ serviceWorkers: 'block' });
+
+	test('shows at its value on the way in, counting only a change it saw', async ({ page }) => {
+		// Every rating shown, on every frame from each page load on.
+		await page.addInitScript(() => {
+			const seen: string[] = [];
+			(window as unknown as { ratings: string[] }).ratings = seen;
+			const look = () => {
+				for (const el of document.querySelectorAll('.score .rating')) {
+					const text = el.textContent?.trim();
+					if (text && seen.at(-1) !== text) seen.push(text);
+				}
+				requestAnimationFrame(look);
+			};
+			requestAnimationFrame(look);
+		});
+		const seen = () =>
+			page.evaluate(() => {
+				const all = (window as unknown as { ratings: string[] }).ratings;
+				return all.splice(0, all.length);
+			});
+
+		await page.goto(SOLVE);
+		await dealt(page);
+		await page.getByRole('button', { name: 'Solution' }).click();
+		await expect(page.locator('.score .change').filter({ visible: true })).toHaveText(/^−\d+$/);
+		await page.waitForTimeout(800);
+		const after = (await rating(page).textContent())!.trim();
+		// The loss counts down from the rating before it.
+		expect((await seen()).length).toBeGreaterThan(2);
+
+		await page.goto('/puzzles');
+		await expect(rating(page)).toHaveText(after);
+		await page.waitForTimeout(800);
+		expect(await seen()).toEqual([after]);
+
+		await page.getByRole('link', { name: 'Solve puzzles' }).click();
+		await dealt(page);
+		await page.waitForTimeout(800);
+		expect(await seen()).toEqual([after]);
+
+		await page.reload();
+		await dealt(page);
+		await page.waitForTimeout(800);
+		expect(await seen()).toEqual([after]);
+	});
+});
