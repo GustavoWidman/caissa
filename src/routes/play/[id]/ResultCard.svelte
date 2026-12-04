@@ -258,7 +258,7 @@
 	.scrim {
 		position: fixed;
 		inset: 0;
-		z-index: 90;
+		z-index: var(--z-modal);
 		background: var(--scrim);
 		animation: fade var(--dur) var(--ease) both;
 	}
@@ -289,7 +289,7 @@
 		position: absolute;
 		top: var(--space-2);
 		right: var(--space-2);
-		z-index: 1;
+		z-index: var(--z-raised);
 	}
 
 	header {
@@ -314,7 +314,7 @@
 		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-lg);
 		background: var(--surface-2);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 	}
 
 	/* The tail points up at the face. */
@@ -359,7 +359,7 @@
 	.player {
 		width: 32%;
 		vertical-align: top;
-		font-weight: 400;
+		font-weight: var(--weight-regular);
 	}
 
 	.player :global(:is(.avatar, .face)) {
@@ -369,7 +369,7 @@
 	.vs {
 		color: var(--text-faint);
 		font-size: var(--text-sm);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		vertical-align: middle;
 		padding-bottom: var(--space-6);
 	}
@@ -392,7 +392,7 @@
 
 	.change {
 		margin-left: var(--space-1);
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 		color: var(--text-muted);
 	}
 
@@ -408,7 +408,7 @@
 	tfoot th {
 		color: var(--text-muted);
 		font-size: var(--text-sm);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		white-space: nowrap;
 	}
 
@@ -426,7 +426,7 @@
 		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-md);
 		font-size: var(--text-2xl);
-		font-weight: 800;
+		font-weight: var(--weight-heavy);
 	}
 
 	.accuracy.white {
@@ -459,7 +459,7 @@
 
 	.count {
 		font-size: var(--text-lg);
-		font-weight: 800;
+		font-weight: var(--weight-heavy);
 	}
 
 	.class-row {
@@ -482,7 +482,7 @@
 
 	.performance {
 		font-size: var(--text-lg);
-		font-weight: 800;
+		font-weight: var(--weight-heavy);
 	}
 
 	.settle {

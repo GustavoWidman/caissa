@@ -34,7 +34,7 @@
 		background: var(--surface-3);
 		color: var(--text-muted);
 		font-size: calc(var(--size) * 0.45);
-		font-weight: 600;
-		line-height: 1;
+		font-weight: var(--weight-medium);
+		line-height: var(--leading-none);
 	}
 </style>

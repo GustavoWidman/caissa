@@ -798,7 +798,7 @@
 		position: absolute;
 		left: 50%;
 		bottom: var(--space-3);
-		z-index: 30;
+		z-index: var(--z-board-overlay);
 		translate: -50% 0;
 		display: inline-flex;
 		align-items: center;
@@ -808,7 +808,7 @@
 		border-radius: var(--radius-sm);
 		background: var(--text);
 		color: var(--bg);
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 		font-size: var(--text-sm);
 		cursor: pointer;
 	}
@@ -827,7 +827,7 @@
 		background: none;
 		color: var(--text-muted);
 		font-size: var(--text-sm);
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 		cursor: pointer;
 		transition:
 			background-color var(--dur-fast),
@@ -1070,7 +1070,7 @@
 		background: var(--surface-3);
 		color: var(--text);
 		font-size: var(--text-xs);
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 		white-space: nowrap;
 		cursor: pointer;
 	}
@@ -1159,7 +1159,7 @@
 		border-radius: var(--radius-md);
 		background: var(--surface-2);
 		font-size: var(--text-sm);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 	}
 
 	.prompt + .prompt,

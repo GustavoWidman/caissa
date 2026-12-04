@@ -154,7 +154,7 @@
 		content: '';
 		display: block;
 		height: 1px;
-		margin-left: calc(var(--space-4) + 36px + var(--space-3));
+		margin-left: calc(var(--space-4) + var(--row-media) + var(--space-3));
 		background: var(--border);
 	}
 
@@ -165,7 +165,7 @@
 	}
 
 	.accuracy {
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		color: var(--text-muted);
 	}
 
@@ -182,7 +182,7 @@
 		padding: 0 var(--space-4);
 		text-align: left;
 		font-size: var(--text-sm);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		color: var(--text-faint);
 		border-bottom: 1px solid var(--border);
 	}
@@ -219,7 +219,7 @@
 	}
 
 	.name {
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 	}
 
 	.rating,

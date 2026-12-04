@@ -285,7 +285,7 @@
 
 	.vs {
 		color: var(--text-faint);
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 	}
 
 	.ready-chip {
@@ -295,7 +295,7 @@
 		background: var(--surface-3);
 		color: var(--text-muted);
 		font-size: var(--text-xs);
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
 	}
@@ -339,7 +339,7 @@
 	}
 
 	.term.changed {
-		background: color-mix(in srgb, var(--warning) 14%, transparent);
+		background: var(--warning-soft);
 	}
 
 	.t-label {
@@ -360,11 +360,11 @@
 	}
 
 	.t-state.ok {
-		color: light-dark(color-mix(in srgb, var(--primary-edge) 80%, var(--text)), var(--primary));
+		color: var(--primary-text);
 	}
 
 	.t-state.warn {
-		color: light-dark(color-mix(in srgb, var(--warning) 70%, var(--text)), var(--warning));
+		color: var(--warning-text);
 	}
 
 	@media (max-width: 479px) {

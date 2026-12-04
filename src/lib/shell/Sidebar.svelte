@@ -302,7 +302,7 @@
 		gap: var(--space-1);
 		color: light-dark(var(--primary-edge), var(--primary));
 		font-size: var(--text-xs);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		white-space: nowrap;
 	}
 
@@ -328,7 +328,7 @@
 		padding: 0 var(--space-3);
 		border-radius: var(--radius-md);
 		color: var(--text-muted);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		text-decoration: none;
 		transition:
 			background-color var(--dur-fast) var(--ease),
@@ -363,7 +363,7 @@
 		padding: var(--space-1) var(--space-3) 0;
 		color: var(--text-faint);
 		font-size: 0.6875rem;
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
 	}
@@ -429,7 +429,7 @@
 	.change {
 		color: var(--text-muted);
 		font-size: var(--text-sm);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 	}
 
 	.change.up {
@@ -454,7 +454,7 @@
 	}
 
 	.spark .area {
-		fill: color-mix(in srgb, var(--primary) 14%, transparent);
+		fill: var(--primary-soft);
 	}
 
 	.spark .end {
@@ -565,7 +565,7 @@
 		border-radius: var(--radius-md);
 		color: var(--text-muted);
 		font-size: 0.6875rem;
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		text-decoration: none;
 		transition:
 			background-color var(--dur-fast) var(--ease),
@@ -619,7 +619,7 @@
 
 	.rail-rating {
 		font-size: var(--text-sm);
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 	}
 
 	.widen {

@@ -33,7 +33,7 @@
 	.update {
 		position: fixed;
 		inset: auto var(--space-4) calc(var(--tabbar-height) + var(--safe-bottom) + var(--space-2));
-		z-index: 60;
+		z-index: var(--z-toast);
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);

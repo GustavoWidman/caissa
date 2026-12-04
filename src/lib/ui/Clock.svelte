@@ -30,7 +30,7 @@
 		padding: 0 var(--space-3);
 		border-radius: var(--radius-md);
 		font-size: var(--text-xl);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		background: var(--surface-3);
 		color: var(--text-muted);
 		transition:

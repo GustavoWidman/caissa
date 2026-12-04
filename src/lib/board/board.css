@@ -120,7 +120,7 @@
 
 .board-frame coords {
 	font-family: var(--font);
-	font-weight: 600;
+	font-weight: var(--weight-medium);
 	font-size: 11px;
 	opacity: 1;
 	text-transform: none;
@@ -145,7 +145,7 @@
 .board-frame .cg-wrap coords.ranks coord {
 	transform: none;
 	padding: 3px 0 0 4px;
-	line-height: 1;
+	line-height: var(--leading-none);
 }
 
 .board-frame .cg-wrap coords.files {
@@ -160,7 +160,7 @@
 .board-frame .cg-wrap coords.files coord {
 	text-align: right;
 	padding: 0 4px 3px 0;
-	line-height: 1;
+	line-height: var(--leading-none);
 }
 
 .board-frame .cg-shapes,

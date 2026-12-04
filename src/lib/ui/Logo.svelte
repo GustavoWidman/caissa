@@ -40,9 +40,9 @@
 
 	.wordmark {
 		font-size: calc(var(--size) * 0.66);
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 		letter-spacing: -0.02em;
-		line-height: 1;
+		line-height: var(--leading-none);
 		color: var(--text);
 	}
 </style>

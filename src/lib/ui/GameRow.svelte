@@ -77,7 +77,7 @@
 	.name {
 		min-width: 0;
 		overflow: hidden;
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		white-space: nowrap;
 		text-overflow: ellipsis;
 	}
@@ -85,7 +85,7 @@
 	.rating {
 		margin-left: var(--space-1);
 		color: var(--text-muted);
-		font-weight: 400;
+		font-weight: var(--weight-regular);
 	}
 
 	.meta {
@@ -111,13 +111,13 @@
 	.accuracy {
 		margin-left: auto;
 		color: var(--text-muted);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 	}
 
 	/* Over the row's stretched link, so they stay buttons of their own. */
 	.extra {
 		position: relative;
-		z-index: 1;
+		z-index: var(--z-raised);
 		display: flex;
 		align-items: center;
 		gap: var(--space-1);
@@ -131,7 +131,7 @@
 		gap: 2px;
 		color: var(--text-muted);
 		font-size: var(--text-sm);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		text-decoration: none;
 	}
 

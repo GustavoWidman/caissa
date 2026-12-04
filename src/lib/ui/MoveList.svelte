@@ -138,7 +138,7 @@
 		border: 0;
 		border-radius: var(--radius-sm);
 		background: none;
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		font-size: var(--text-md);
 		white-space: nowrap;
 		color: var(--text);
@@ -154,7 +154,7 @@
 	}
 
 	.move.current {
-		background: color-mix(in srgb, var(--text) 14%, transparent);
+		background: var(--current);
 	}
 
 	.empty {

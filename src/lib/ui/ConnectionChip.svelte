@@ -39,7 +39,7 @@
 
 	.relayed,
 	.direct {
-		color: light-dark(color-mix(in srgb, var(--primary-edge) 80%, var(--text)), var(--primary));
+		color: var(--primary-text);
 	}
 
 	.connecting,

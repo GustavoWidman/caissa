@@ -534,7 +534,7 @@
 	.status {
 		color: var(--text-muted);
 		font-size: var(--text-sm);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 	}
 
 	.failed {
@@ -632,7 +632,7 @@
 			justify-content: center;
 			align-items: start;
 			gap: var(--space-5);
-			padding: var(--space-5) calc(var(--space-5) + 20px + var(--space-2));
+			padding: var(--space-5) calc(var(--space-5) + var(--eval-gutter));
 		}
 
 		.eval {

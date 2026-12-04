@@ -59,7 +59,7 @@
 	.promotion {
 		position: absolute;
 		inset: 0;
-		z-index: 30;
+		z-index: var(--z-board-overlay);
 		background: var(--promotion-scrim);
 		animation: fade var(--dur) var(--ease);
 	}

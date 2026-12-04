@@ -528,7 +528,7 @@
 		border-radius: 4px;
 		background: var(--white-side);
 		color: var(--black-side);
-		font-weight: 800;
+		font-weight: var(--weight-heavy);
 		text-align: center;
 	}
 
@@ -616,7 +616,7 @@
 
 	.file {
 		color: var(--text-muted);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		font-size: var(--text-sm);
 		cursor: pointer;
 	}
@@ -641,7 +641,7 @@
 			justify-content: center;
 			align-items: start;
 			gap: var(--space-5);
-			padding: var(--space-5) calc(var(--space-5) + 20px + var(--space-2));
+			padding: var(--space-5) calc(var(--space-5) + var(--eval-gutter));
 		}
 
 		.eval {

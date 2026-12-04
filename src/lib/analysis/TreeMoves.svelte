@@ -77,7 +77,7 @@
 	.number {
 		margin: 0 0.15rem 0 0.35rem;
 		color: var(--text-faint);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 	}
 
 	.move {
