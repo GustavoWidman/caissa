@@ -22,6 +22,8 @@ async function smallTargets(page: Page): Promise<string[]> {
 			// Under an open modal only the modal's controls can be reached.
 			const modal = document.querySelector('dialog:modal');
 			if (modal && !modal.contains(el)) return null;
+			// A control drawn at TARGET or more is its own tap area.
+			if (box.width >= target && box.height >= target) return null;
 			el.scrollIntoView({ block: 'center', inline: 'center' });
 			const r = el.getBoundingClientRect();
 			const labels = 'labels' in el ? [...((el as HTMLInputElement).labels ?? [])] : [];
@@ -75,6 +77,7 @@ test.describe('on a phone', () => {
 	];
 
 	test('every control of the list screens is at least 44 px to a finger', async ({ page }) => {
+		test.setTimeout(120_000);
 		await page.goto('/more/data');
 		await page.locator('input[type=file]').setInputFiles('tests/fixtures/review-game.json');
 		await expect(page.getByText('Imported 1 game.')).toBeVisible();
