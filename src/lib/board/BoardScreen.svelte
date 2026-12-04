@@ -275,14 +275,21 @@
 		--say: var(--space-6);
 		/* The width the screen lays out in. */
 		--room: 100cqw;
-		--side: clamp(16rem, 0.3 * var(--room), 23rem);
+		/*
+		 * The margins either side, narrower on a narrower screen, and the card beside the board,
+		 * as narrow as its contents allow, so the board keeps a sensible size down to where the
+		 * phone's layout takes over; it grows no faster than the screen does.
+		 */
+		--inline: clamp(var(--space-2), 1.6cqw, var(--space-5));
+		--side: clamp(15.5rem, 0.3 * var(--room), 23rem);
 		--gap: var(--space-3);
-		--gutter: calc(var(--pad) + var(--eval-gutter));
+		/* The left margin, with room for the evaluation bar. */
+		--gutter: calc(var(--inline) + var(--eval-gutter));
 		--column: calc(var(--size) + 2 * var(--bar) + 2 * var(--space-2));
 		/* The height under the room for what the opponent says, which the card fills. */
 		--tall: calc(var(--app-height) - 2 * var(--pad) - var(--say));
 		--size: min(
-			var(--room) - var(--side) - var(--gap) - 2 * var(--gutter),
+			var(--room) - var(--side) - var(--gap) - var(--gutter) - var(--inline),
 			var(--tall) - 2 * var(--bar) - 2 * var(--space-2)
 		);
 		--message: var(--desk-message, 10rem);
@@ -291,7 +298,7 @@
 		justify-content: center;
 		align-items: start;
 		gap: var(--gap);
-		padding: calc(var(--pad) + var(--say)) var(--gutter) var(--pad);
+		padding: calc(var(--pad) + var(--say)) var(--inline) var(--pad) var(--gutter);
 		min-height: var(--app-height);
 	}
 
@@ -377,7 +384,7 @@
 		.stage {
 			--side-height: 22rem;
 			--size: min(
-				var(--room) - 2 * var(--gutter),
+				var(--room) - var(--gutter) - var(--inline),
 				var(--tall) - 2 * var(--bar) - 2 * var(--space-2) - var(--gap) - var(--side-height)
 			);
 			grid-template-columns: var(--size);
