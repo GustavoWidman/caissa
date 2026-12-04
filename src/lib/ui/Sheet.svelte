@@ -5,13 +5,16 @@
 
 	interface Props {
 		open: boolean;
+		/** The sheet's name, and its heading unless `header` gives one. */
 		title: string;
+		/** A heading of its own beside the close button, such as a title with a face. */
+		header?: Snippet;
 		/** Called after the sheet closes, by the close button, Escape or a tap outside. */
 		onclose?: () => void;
 		children: Snippet;
 	}
 
-	let { open = $bindable(), title, onclose, children }: Props = $props();
+	let { open = $bindable(), title, header, onclose, children }: Props = $props();
 
 	let dialog: HTMLDialogElement;
 	/** Whether the sheet is on its way out, sliding away before it closes. */
@@ -92,7 +95,7 @@
 		>
 			<span class="handle" aria-hidden="true"></span>
 			<header>
-				<h2>{title}</h2>
+				{#if header}{@render header()}{:else}<h2>{title}</h2>{/if}
 				<IconButton icon="close" label="Close" onclick={() => (open = false)} />
 			</header>
 		</div>

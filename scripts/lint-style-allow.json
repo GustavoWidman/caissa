@@ -70,8 +70,7 @@
 	},
 	"src/routes/play/[id]/ResultCard.svelte": {
 		"leading": 1,
-		"weight": 2,
-		"z-index": 1
+		"weight": 2
 	},
 	"src/routes/puzzles/+page.svelte": {
 		"weight": 4

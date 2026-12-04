@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { ReviewSession } from '#lib/analysis/session.svelte.ts';
 	import type { Color } from '#lib/chess/types.ts';
@@ -15,7 +16,8 @@
 	import Bubble from '#lib/ui/Bubble.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ClassBadge from '#lib/ui/ClassBadge.svelte';
-	import IconButton from '#lib/ui/IconButton.svelte';
+	import Dialog from '#lib/ui/Dialog.svelte';
+	import Sheet from '#lib/ui/Sheet.svelte';
 	import { MOVE_CLASSES } from '#lib/ui/classes.ts';
 	import { getStore } from '../../store.ts';
 
@@ -68,6 +70,8 @@
 
 	const analysis = new ReviewSession();
 	let open = $state(false);
+	/** Whether the card has opened, so it mounts then and stays while it closes. */
+	let shown = $state(false);
 	let ratings = $state.raw<{ before: PlayerRating; after: PlayerRating } | null>(null);
 
 	/** The review once its analysis is done: its figures show only when they are final. */
@@ -84,7 +88,7 @@
 		// The engines go to the review. A game against a friend stays open, since the two
 		// sides may still settle its ending.
 		if (!session.vsRemote) session.dispose();
-		const timer = setTimeout(() => (open = true), OPEN_DELAY_MS);
+		const timer = setTimeout(() => (shown = open = true), OPEN_DELAY_MS);
 		void (async () => {
 			const store = await getStore();
 			if (summarised) void analysis.load(store, record.id);
@@ -116,27 +120,23 @@
 
 	const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '±0');
 
-	function onkeydown(event: KeyboardEvent) {
-		if (open && event.key === 'Escape') open = false;
-	}
+	/** A sheet from the bottom on a phone, a dialog in the middle of a wider screen. */
+	const wide = new MediaQuery('(min-width: 760px)');
+	const Shell = $derived(wide.current ? Dialog : Sheet);
 </script>
 
-<svelte:window {onkeydown} />
-
-{#if open}
-	<div class="scrim" role="presentation" onclick={() => (open = false)}></div>
-	<div class="result" role="dialog" aria-modal="false" aria-labelledby="result-title">
-		<div class="close">
-			<IconButton icon="close" label="Close" onclick={() => (open = false)} />
-		</div>
-		<div class="body">
-			<header class:reacting={reaction}>
+{#if shown}
+	<Shell bind:open title={headline}>
+		{#snippet header()}
+			<div class="head" class:reacting={reaction}>
 				{#if reaction}<Face spec={reaction.face} mood={reaction.mood} size={72} />{/if}
 				<div class="title">
-					<h2 id="result-title">{headline}</h2>
+					<h2>{headline}</h2>
 					{#if how}<p class="how">{how}</p>{/if}
 				</div>
-			</header>
+			</div>
+		{/snippet}
+		<div class="result">
 			{#if reaction}
 				<div class="said">
 					<Bubble tail="top" tailAt="1.75rem" fill="surface-2">
@@ -254,57 +254,21 @@
 				</div>
 			</div>
 		</div>
-	</div>
+	</Shell>
 {/if}
 
 <style>
-	.scrim {
-		position: fixed;
-		inset: 0;
-		z-index: var(--z-modal);
-		background: var(--scrim);
-		animation: fade var(--dur) var(--ease) both;
-	}
-
-	.result {
-		position: fixed;
-		z-index: 91;
-		display: flex;
-		flex-direction: column;
-		background: var(--surface);
-		color: var(--text);
-		box-shadow: var(--shadow-3);
-		inset: auto 0 0 0;
-		max-height: min(0.92 * var(--app-height), 100%);
-		border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-		animation: rise var(--dur-slow) var(--ease) both;
-	}
-
-	.body {
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		padding: var(--space-5) var(--space-4) calc(var(--space-4) + var(--safe-bottom));
-		padding-inline: max(var(--space-4), env(safe-area-inset-left, 0px))
-			max(var(--space-4), env(safe-area-inset-right, 0px));
-	}
-
-	.close {
-		position: absolute;
-		top: var(--space-2);
-		right: var(--space-2);
-		z-index: var(--z-raised);
-	}
-
-	header {
+	/* Centred on the card: the start pads as far as the close button reaches from the end. */
+	.head {
 		text-align: center;
-		padding-inline: var(--space-8);
+		padding-inline-start: calc(var(--space-8) + var(--space-2));
 	}
 
-	header.reacting {
+	.head.reacting {
 		display: flex;
 		align-items: center;
 		gap: var(--space-4);
-		padding-inline: 0 var(--space-8);
+		padding-inline-start: 0;
 		text-align: left;
 	}
 
@@ -527,10 +491,6 @@
 	}
 
 	@media (max-height: 700px) {
-		.body {
-			padding-top: var(--space-4);
-		}
-
 		h2 {
 			font-size: var(--text-xl);
 		}
@@ -551,40 +511,6 @@
 
 		.actions {
 			margin-top: var(--space-3);
-		}
-	}
-
-	@media (min-width: 760px) {
-		.result {
-			inset: 50% auto auto 50%;
-			translate: -50% -50%;
-			width: min(25rem, calc(100vw - 2rem));
-			max-height: calc(var(--app-height) - 2rem);
-			border-radius: var(--radius-lg);
-			animation-name: pop;
-		}
-
-		.body {
-			padding: var(--space-6) var(--space-5) var(--space-5);
-		}
-	}
-
-	@keyframes fade {
-		from {
-			opacity: 0;
-		}
-	}
-
-	@keyframes rise {
-		from {
-			translate: 0 100%;
-		}
-	}
-
-	@keyframes pop {
-		from {
-			opacity: 0;
-			scale: 0.96;
 		}
 	}
 
