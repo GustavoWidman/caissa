@@ -11,6 +11,11 @@ const { bands } = JSON.parse(readFileSync('src/lib/puzzles/catalog.json', 'utf8'
 };
 const PUZZLES = new Intl.NumberFormat('en').format(bands.reduce((sum, b) => sum + b.count, 0));
 
+// Each test downloads every shard (up to 30 s, and 5 s for each check around it), reloads (two
+// 5 s checks), and one waits up to 30 s for the service worker to take control: 80 s at most,
+// with room for the page loads.
+test.describe.configure({ timeout: 90_000 });
+
 async function download(page: Page) {
 	const fetched = new Set<string>();
 	page.on('request', (request) => {
