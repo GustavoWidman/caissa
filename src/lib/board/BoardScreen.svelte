@@ -288,7 +288,7 @@
 		display: flex;
 		flex-direction: column;
 		height: var(--column);
-		overflow: hidden;
+		overflow: clip;
 	}
 
 	.side > * {
