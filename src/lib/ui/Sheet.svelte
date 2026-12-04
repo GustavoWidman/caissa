@@ -152,7 +152,7 @@
 		border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 		box-shadow: var(--shadow-3);
 		padding-bottom: var(--safe-bottom);
-		animation: rise var(--dur-slow) var(--ease-out);
+		animation: rise var(--dur-slow) var(--ease-slide);
 	}
 
 	.closing .panel {
