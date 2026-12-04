@@ -305,7 +305,7 @@ test.describe('back to the game from its history', () => {
 		const person = async (name: string) => {
 			const { defaultBrowserType: _, ...use } = test.info().project.use as Record<string, unknown>;
 			const page = await (await browser.newContext(use)).newPage();
-			await page.goto('/settings');
+			await page.goto('/more/profile');
 			const input = page.getByLabel('Your name');
 			await input.fill(name);
 			await input.press('Tab');

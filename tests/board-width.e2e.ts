@@ -143,7 +143,7 @@ for (const standalone of [false, true]) {
 		});
 
 		test('fills the width in a review', async ({ page }) => {
-			await page.goto('/settings');
+			await page.goto('/more/data');
 			await page.locator('input[type=file]').setInputFiles('tests/fixtures/brilliant-review.json');
 			await expect(page.getByText('Imported 1 game.')).toBeVisible();
 			await page.goto('/review/e2e-brilliant-review');

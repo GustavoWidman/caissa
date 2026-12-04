@@ -20,7 +20,7 @@ function storedBoard(page: Page): Promise<string | undefined> {
 }
 
 test('a board theme picked in settings survives a reload', async ({ page }) => {
-	await page.goto('/settings');
+	await page.goto('/more/appearance');
 	const brown = page.getByRole('radio', { name: 'Brown' });
 	await brown.click();
 	await expect(brown).toHaveAttribute('aria-checked', 'true');
@@ -34,7 +34,7 @@ test.describe('a piece set picked in settings', () => {
 	test.use({ serviceWorkers: 'block' });
 
 	test('reaches the board only once its images have loaded', async ({ page }) => {
-		await page.goto('/settings');
+		await page.goto('/more/appearance');
 		const board = page.locator('.board-frame');
 		await expect(board).toHaveAttribute('style', /\/pieces\/staunty\//);
 		let arrive!: () => void;

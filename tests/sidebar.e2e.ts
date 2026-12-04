@@ -12,14 +12,14 @@ test.describe('the desktop sidebar', () => {
 	}) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await page.goto('/');
-		await expect(main(page).getByRole('link', { name: 'New game' })).toBeVisible();
+		await expect(main(page).getByRole('link', { name: 'Play', exact: true })).toBeVisible();
 		await expect(main(page)).toHaveCount(1);
 		expect((await main(page).boundingBox())!.width).toBeCloseTo(248, 0);
 
 		await page.getByRole('button', { name: 'Narrow the sidebar' }).click();
 		expect((await main(page).boundingBox())!.width).toBeCloseTo(76, 0);
 		await page.reload();
-		await expect(main(page).getByRole('link', { name: 'New game' })).toBeVisible();
+		await expect(main(page).getByRole('link', { name: 'Play', exact: true })).toBeVisible();
 		expect((await main(page).boundingBox())!.width).toBeCloseTo(76, 0);
 
 		await page.getByRole('button', { name: 'Widen the sidebar' }).click();
@@ -29,43 +29,35 @@ test.describe('the desktop sidebar', () => {
 	test('is the rail below 1200px, without a way to widen it', async ({ page }) => {
 		await page.setViewportSize({ width: 1024, height: 800 });
 		await page.goto('/');
-		await expect(main(page).getByRole('link', { name: 'Bots' })).toBeVisible();
+		await expect(main(page).getByRole('link', { name: 'Puzzles' })).toBeVisible();
 		expect((await main(page).boundingBox())!.width).toBeCloseTo(76, 0);
 		await expect(page.getByRole('button', { name: 'Widen the sidebar' })).toBeHidden();
 	});
 
-	test('offers the unfinished game and a rematch of the last bot', async ({ page }) => {
+	test("holds Play and the four sections, and lights a pushed screen's section", async ({
+		page
+	}) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.goto('/settings');
+		await page.goto('/more/data');
 		await page.locator('input[type=file]').setInputFiles('tests/fixtures/review-game.json');
 		await expect(page.getByText('Imported 1 game.')).toBeVisible();
-		await page.goto('/games');
-		await main(page)
-			.getByRole('button', { name: /^Rematch Bram/ })
-			.click();
-		await expect(page).toHaveURL(/\/play\/[^/]+$/);
-		await expect(page).toHaveTitle(/vs Bram/);
+		const links = main(page).getByRole('list').getByRole('link');
+		await expect(links).toHaveText(['Home', 'Puzzles', 'Analysis', 'More']);
+		await expect(main(page).getByRole('link', { name: 'More', exact: true })).toHaveAttribute(
+			'aria-current',
+			'page'
+		);
 
-		// A game is kept, and offered to continue, from its first move. Until then Back reopens it.
-		const home = main(page).getByRole('link', { name: 'Home', exact: true });
-		const resume = main(page).getByRole('region', { name: 'Continue' }).getByRole('link');
-		await home.click();
-		await expect(page).toHaveURL(/\/$/);
-		await expect(resume).toHaveCount(0);
-		await page.goBack();
-		await expect(page.locator('cg-board')).toBeVisible();
-		const board = (await page.locator('cg-board').boundingBox())!;
-		const square = (file: number, rank: number) => ({
-			x: board.x + (file + 0.5) * (board.width / 8),
-			y: board.y + (7.5 - rank) * (board.height / 8)
-		});
-		for (const at of [square(4, 1), square(4, 3)]) await page.mouse.click(at.x, at.y);
-		await expect(page.locator('.move-list button.move')).not.toHaveCount(0);
-
-		await home.click();
-		await expect(resume).toContainText('Bram');
-		await resume.click();
-		await expect(page).toHaveURL(/\/play\/[^/]+$/);
+		await main(page).getByRole('link', { name: 'Play', exact: true }).click();
+		await expect(page).toHaveURL(/\/play$/);
+		await expect(main(page).getByRole('link', { name: 'Home', exact: true })).toHaveAttribute(
+			'aria-current',
+			'page'
+		);
+		// No counts or ratings fill in once the games have loaded.
+		await page.reload();
+		await expect(page.getByRole('heading', { name: 'Play' })).toBeVisible();
+		await expect(main(page)).not.toContainText(/\d/);
 	});
 });
 
@@ -75,8 +67,8 @@ test.describe('a pull past either end of the page', () => {
 	test.use({ serviceWorkers: 'block', hasTouch: true, viewport: { width: 1440, height: 900 } });
 
 	test("uncovers the sidebar's colour beside it, wide or narrowed", async ({ page, context }) => {
-		await page.goto('/settings');
-		await expect(page.getByRole('button', { name: 'Erase' })).toBeVisible();
+		await page.goto('/play');
+		await expect(page.getByRole('radio', { name: /^Pip\b/ })).toBeVisible();
 		const cdp = await context.newCDPSession(page);
 		const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y: number) =>
 			cdp.send('Input.dispatchTouchEvent', {

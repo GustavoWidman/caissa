@@ -29,7 +29,7 @@ async function click(page: Page, uci: string) {
 }
 
 async function typeMovesOn(page: Page) {
-	await page.goto('/settings');
+	await page.goto('/more/gameplay');
 	const toggle = page.getByRole('switch', { name: 'Type moves with the keyboard' });
 	await page.getByText('Type moves with the keyboard').click();
 	await expect(toggle).toBeChecked();

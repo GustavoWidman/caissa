@@ -16,7 +16,7 @@ async function download(page: Page) {
 		const path = new URL(request.url()).pathname;
 		if (SHARDS.includes(path)) fetched.add(path);
 	});
-	await page.goto('/settings');
+	await page.goto('/more/data');
 	const row = page.locator('.row', { hasText: 'Offline puzzles' });
 	await expect(row).toContainText(`${PUZZLES} puzzles,`);
 	await row.getByRole('button', { name: 'Download' }).click();

@@ -22,17 +22,17 @@ async function authenticator(page: Page, prf: boolean) {
 	});
 }
 
-const status = (page: Page) => page.getByRole('region', { name: 'Account' }).getByRole('status');
+const status = (page: Page) => page.getByRole('main').getByRole('status');
 
 test('a passkey added on a device signs it back in to the same account', async ({ page }) => {
 	await authenticator(page, true);
-	await page.goto('/settings');
+	await page.goto('/account');
 	await page.getByRole('button', { name: 'Turn on' }).click();
 	await expect(status(page)).toHaveText(/^Synced /);
 	await page.getByRole('link', { name: 'Link a device' }).click();
 	const key = (await page.getByTestId('sync-key').textContent())!.trim();
 
-	await page.goto('/settings');
+	await page.goto('/account');
 	await page.getByRole('button', { name: 'Add', exact: true }).click();
 	await expect(page.getByText('Passkey added.')).toBeVisible();
 
@@ -45,7 +45,7 @@ test('a passkey added on a device signs it back in to the same account', async (
 
 	await page.getByRole('link', { name: /^Link this device/ }).click();
 	await page.getByRole('button', { name: 'Use a passkey' }).click();
-	await expect(page).toHaveURL(/\/settings$/);
+	await expect(page).toHaveURL(/\/account$/);
 	await expect(status(page)).toHaveText(/^Synced /);
 	await page.getByRole('link', { name: 'Link a device' }).click();
 	await expect(page.getByTestId('sync-key')).toHaveText(key);
@@ -53,7 +53,7 @@ test('a passkey added on a device signs it back in to the same account', async (
 
 test('a password manager without PRF is told passkeys do not work', async ({ page }) => {
 	await authenticator(page, false);
-	await page.goto('/settings');
+	await page.goto('/account');
 	await page.getByRole('button', { name: 'Turn on' }).click();
 	await expect(status(page)).toHaveText(/^Synced /);
 	await page.getByRole('button', { name: 'Add', exact: true }).click();

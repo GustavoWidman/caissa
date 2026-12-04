@@ -84,7 +84,7 @@ test.describe('a Maia that fails to load', () => {
 
 	test('leaves its bot playing from Stockfish, and says so', async ({ page, context }) => {
 		await context.route('**/maia/**', (route) => route.abort());
-		await page.goto('/settings');
+		await page.goto('/more/data');
 		await page.locator('input[type=file]').setInputFiles('tests/fixtures/brilliant-live.json');
 		await expect(page.getByText('Imported 1 game.')).toBeVisible();
 		await page.goto('/play/e2e-brilliant-live');

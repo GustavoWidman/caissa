@@ -468,20 +468,40 @@ test.describe('drawing with the left button', () => {
 	}
 
 	test('draws an arrow and tints a square while Alt is held', async ({ page }) => {
-		await page.goto('/settings');
-		await expect(page.locator('cg-board')).toBeVisible();
+		await startAgainst(page, 'Pip');
 		await altDrag(page, 'd4', 'd6');
 		await expect(page.locator('.arrows path')).toHaveCount(1);
 		await altDrag(page, 'h4', 'h4');
 		await expect(page.locator('square.highlight:visible')).toHaveCount(1);
 	});
 
-	test('draws nothing once the setting is off', async ({ page }) => {
-		await page.goto('/settings');
+	test('draws nothing once the setting is off', async ({ page, isMobile }) => {
+		test.skip(isMobile, 'the drawing key is set with a keyboard and a mouse');
+		await page.goto('/more/gameplay');
 		await page
 			.getByRole('radiogroup', { name: 'Draw with left click while holding' })
 			.getByRole('radio', { name: 'Off' })
 			.click();
+		// The setting is written to IndexedDB before the page that reads it loads.
+		await expect
+			.poll(() =>
+				page.evaluate(
+					() =>
+						new Promise<unknown>((done) => {
+							const open = indexedDB.open('caissa');
+							open.onsuccess = () => {
+								const store = open.result.transaction('settings').objectStore('settings');
+								const get = store.get('settings');
+								get.onsuccess = () => {
+									done(get.result?.drawKey);
+									open.result.close();
+								};
+							};
+						})
+				)
+			)
+			.toBe('off');
+		await startAgainst(page, 'Pip');
 		await altDrag(page, 'd4', 'd6');
 		await altDrag(page, 'h4', 'h4');
 		await expect(page.locator('.arrows path')).toHaveCount(0);

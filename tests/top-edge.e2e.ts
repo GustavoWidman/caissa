@@ -49,7 +49,7 @@ test.describe('the top edge on a phone', () => {
 			const body = (await response.text()).replace(/\(display-mode: *standalone\)/g, 'all');
 			await route.fulfill({ response, body });
 		});
-		await page.goto('/settings');
+		await page.goto('/more/data');
 		await page.locator('input[type=file]').setInputFiles('tests/fixtures/review-game.json');
 		await expect(page.getByText('Imported 1 game.')).toBeVisible();
 	});
@@ -66,7 +66,8 @@ test.describe('the top edge on a phone', () => {
 		'/puzzles',
 		'/analysis',
 		'/games',
-		'/settings',
+		'/more',
+		'/more/appearance',
 		'/play/e2e-review-game',
 		'/review/e2e-review-game'
 	]) {

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 async function importGame(page: Page) {
-	await page.goto('/settings');
+	await page.goto('/more/data');
 	await page.locator('input[type=file]').setInputFiles('tests/fixtures/review-game.json');
 	await expect(page.getByText('Imported 1 game.')).toBeVisible();
 }
