@@ -335,8 +335,8 @@
 		border-bottom: 1px solid var(--border);
 	}
 
-	/* What follows the title or the first item sits at the far end. */
-	.head > :global(:last-child:not(:first-child, .back)) {
+	/* The last of two or more items, Back aside, sits at the far end. */
+	.head > :global(:last-child:not(:first-child, .back, .back + *)) {
 		margin-left: auto;
 	}
 
