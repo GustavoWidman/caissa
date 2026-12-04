@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { slide } from 'svelte/transition';
-	import { duration, easeOut } from '#lib/ui/motion.ts';
+	import { fly } from 'svelte/transition';
+	import { duration, easeIn, easeOut } from '#lib/ui/motion.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Board from '#lib/board/Board.svelte';
+	import BoardScreen from '#lib/board/BoardScreen.svelte';
 	import { coachShapes, marksToShapes } from '#lib/board/overlays.ts';
 	import { findMarks, type OverlayKind } from '#lib/chess/overlays.ts';
 	import { isCheck, sanOf, turnOf } from '#lib/chess/position.ts';
@@ -35,9 +36,9 @@
 	import Sheet from '#lib/ui/Sheet.svelte';
 	import Speech from '#lib/ui/Speech.svelte';
 	import Toggle from '#lib/ui/Toggle.svelte';
-	import ToolButton from '#lib/ui/ToolButton.svelte';
+	import Toolbar, { type Tool } from '#lib/ui/Toolbar.svelte';
+	import Avatar from '#lib/ui/Avatar.svelte';
 	import { annotationShape } from '#lib/ui/classes.ts';
-	import type { IconName } from '#lib/ui/icons.ts';
 	import { termRows } from '../../p/lobby.ts';
 	import { launch } from '../handoff.ts';
 	import ResultCard from './ResultCard.svelte';
@@ -57,6 +58,8 @@
 	const online = untrack(() => props.match ?? null);
 
 	const desktop = new MediaQuery('(min-width: 760px)');
+	/** How long a game that ended on the board shows its last move before the result. */
+	const REVEAL_MS = 700;
 	const OVERLAYS: readonly OverlayKind[] = ['undefended', 'pinned', 'checkable', 'trapped'];
 	const other = (color: Color): Color => (color === 'white' ? 'black' : 'white');
 
@@ -152,8 +155,19 @@
 	});
 
 	const endedBefore = untrack(() => session.phase.kind === 'over');
-	/** On a phone against a bot, Caissa and the bot speak in the room above the board. */
-	const talkAbove = $derived(!desktop.current && session.vsBot);
+	/**
+	 * Whether the screen shows the game's end: the result card, the result in the message area
+	 * and the end's choices in the controls, all at once. A resignation or an agreement shows
+	 * it at once; a game that ended on the board waits a moment, so its last move is seen.
+	 */
+	let revealed = $state(untrack(() => session.phase.kind === 'over'));
+	$effect(() => {
+		if (!over || revealed) return;
+		const prompt = ['resignation', 'agreement', 'aborted'].includes(over.termination);
+		const timer = setTimeout(() => (revealed = true), prompt ? 0 : REVEAL_MS);
+		return () => clearTimeout(timer);
+	});
+	const ended = $derived(over && revealed ? over : null);
 
 	function player(color: Color) {
 		const p = record[color];
@@ -306,15 +320,9 @@
 		}
 	});
 
-	const tools = $derived<
-		{
-			icon: IconName;
-			label: string;
-			onclick: () => void;
-			disabled?: boolean;
-			active?: boolean;
-		}[]
-	>([
+	const premoveCount = $derived(session.premoves.length);
+
+	const tools = $derived<Tool[]>([
 		{
 			icon: 'hint',
 			label: session.hintPending ? 'Thinking' : 'Hint',
@@ -332,8 +340,12 @@
 			icon: online ? 'lock' : 'analysis',
 			label: online ? 'Terms' : 'Aids',
 			onclick: () => (aidsOpen = true),
-			active: !online && ASSIST_KEYS.some((key) => session.active[key])
+			on: !online && ASSIST_KEYS.some((key) => session.active[key])
 		}
+	]);
+	const phoneTools = $derived<Tool[]>([
+		...tools,
+		{ icon: 'more', label: 'More', onclick: () => (menuOpen = true) }
 	]);
 </script>
 
@@ -341,95 +353,60 @@
 	<title>{record.white.name} vs {record.black.name} · caissa</title>
 </svelte:head>
 
-{#snippet bar(color: Color, edge: 'top' | 'bottom')}
+{#snippet bar(color: Color)}
 	{@const p = player(color)}
 	{@const ms = session.clockMs(color, now)}
-	<div class="bar {edge}">
-		<PlayerBar
-			name={p.name}
-			rating={p.rating}
-			face={p.face}
-			mood={p.mood}
-			status={p.status}
-			{color}
-			fen={session.fen}
-			active={!over &&
-				session.ply === record.moves.length &&
-				session.fen.split(' ')[1] === color[0]}
-		>
-			{#snippet badge()}
-				{#if p.isBot && session.maiaDown}
-					<Chip tone="warning" icon="alert" onclick={() => (maiaInfo = true)}>Stockfish</Chip>
-				{/if}
-				{#if color === session.humanColor && session.premoves.length}
-					<Chip icon="close" onclick={() => session.cancelPremoves()}>Cancel premoves</Chip>
-				{/if}
-			{/snippet}
-			{#snippet clock()}
-				{#if ms !== null}
-					<Clock
-						{ms}
-						{color}
-						running={session.clockRunning && session.liveFen.split(' ')[1] === color[0]}
-					/>
-				{/if}
-			{/snippet}
-		</PlayerBar>
-		{#if p.isBot && !(talkAbove && edge === 'top')}
-			<div class="speech-anchor">{@render speech('above')}</div>
-		{/if}
-	</div>
+	<PlayerBar
+		name={p.name}
+		rating={p.rating}
+		face={p.face}
+		mood={p.mood}
+		status={p.status}
+		{color}
+		fen={session.fen}
+		active={!over && session.ply === record.moves.length && session.fen.split(' ')[1] === color[0]}
+	>
+		{#snippet badge()}
+			{#if p.isBot && session.maiaDown}
+				<Chip tone="warning" icon="alert" onclick={() => (maiaInfo = true)}>Stockfish</Chip>
+			{/if}
+		{/snippet}
+		{#snippet clock()}
+			{#if ms !== null}
+				<Clock
+					{ms}
+					{color}
+					running={session.clockRunning && session.liveFen.split(' ')[1] === color[0]}
+				/>
+			{/if}
+		{/snippet}
+	</PlayerBar>
+	<!-- On a wider screen the bot speaks over its bar; on a phone, in the message area. -->
+	{#if p.isBot && desktop.current}
+		<div class="speech-anchor">{@render speech('above')}</div>
+	{/if}
 {/snippet}
 
 <!-- The result card says the bot's last line, so the bubble stays quiet once it opens. -->
 {#snippet speech(placement: 'above' | 'inline')}
-	<Speech line={over && !endedBefore ? null : session.speech} {placement} />
+	<Speech
+		line={over && !endedBefore ? null : session.speech}
+		{placement}
+		speaker={placement === 'inline' ? speaker : undefined}
+	/>
 {/snippet}
 
-{#snippet board()}
-	<div class="board-wrap">
-		<Board
-			fen={session.fen}
-			line={shownLine}
-			{orientation}
-			movable={session.movable}
-			{lastMove}
-			{lastMoveClass}
-			{shapes}
-			premoves={session.premoves}
-			onpremove={(session.vsBot || session.vsRemote) && settings.current.premoves
-				? (uci) => session.premove(uci)
-				: undefined}
-			oncancelpremoves={() => session.cancelPremoves()}
-			onmove={play}
-		/>
-		<TypedMove {typing} />
-		{#if !session.isLive}
-			<div class="live">
-				<Chip solid icon="last" onclick={() => session.view(record.moves.length)}>
-					Back to game
-				</Chip>
-			</div>
-		{/if}
-	</div>
+{#snippet speaker()}
+	{@const p = player(session.botColor ?? other(home))}
+	<Avatar name={p.name} face={p.face} mood={p.mood} size={32} />
 {/snippet}
 
-{#snippet boardRow()}
-	<div class="board-row">
-		{#if session.active.evalBar}
-			<div
-				class="eval"
-				transition:slide={{ duration: desktop.current ? 0 : duration('base'), easing: easeOut }}
-			>
-				<EvalBar
-					score={shownScore}
-					{orientation}
-					direction={desktop.current ? 'vertical' : 'horizontal'}
-				/>
-			</div>
-		{/if}
-		{@render board()}
-	</div>
+{#snippet evaluation()}
+	<EvalBar
+		score={shownScore}
+		{orientation}
+		direction={desktop.current ? 'vertical' : 'horizontal'}
+	/>
 {/snippet}
 
 {#snippet prompt(text: string, actions?: { label: string; run: () => void; primary?: boolean }[])}
@@ -502,7 +479,7 @@
 	{@render coachActions('sm')}
 {/snippet}
 
-{#snippet coach(withActions: boolean, variant: 'card' | 'speech' = 'card')}
+{#snippet coach(withActions: boolean, variant: 'card' | 'speech')}
 	{#if phase.kind === 'coach'}
 		<CoachBubble
 			tone={phase.note.tone}
@@ -538,21 +515,26 @@
 	{/if}
 {/snippet}
 
-{#snippet endActions(size: 'md' | 'lg')}
+{#snippet endActions(size: 'md' | 'lg', icons: boolean)}
 	{#if over && over.termination !== 'aborted'}
 		<Button
 			variant="primary"
 			{size}
 			href={resolve('/review/[id]', { id: record.id })}
-			icon="analysis"
+			icon={icons ? 'analysis' : undefined}
 		>
 			Game review
 		</Button>
 	{/if}
-	<Button {size} onclick={rematch} icon="flip" disabled={online?.offers.rematch === 'me'}>
+	<Button
+		{size}
+		onclick={rematch}
+		icon={icons ? 'flip' : undefined}
+		disabled={online?.offers.rematch === 'me'}
+	>
 		{rematchLabel}
 	</Button>
-	<Button {size} onclick={() => goto(resolve('/play'))} icon="pawn">
+	<Button {size} onclick={() => goto(resolve('/play'))} icon={icons ? 'pawn' : undefined}>
 		{session.bot ? 'New bot' : 'New game'}
 	</Button>
 {/snippet}
@@ -566,113 +548,139 @@
 	{/if}
 {/snippet}
 
-<!-- On a phone the moves sit under the board, stepped through with the arrows at either end. -->
-{#snippet strip()}
-	{#if record.moves.length}
-		<IconButton
-			icon="prev"
-			label="Previous move"
-			size="lg"
-			disabled={session.ply === 0}
-			onclick={() => session.view(session.ply - 1)}
-		/>
-		<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
-		<IconButton
-			icon="next"
-			label="Next move"
-			size="lg"
-			disabled={session.ply >= record.moves.length}
-			onclick={() => session.view(session.ply + 1)}
-		/>
-	{/if}
+{#snippet endChoice()}
+	<div class="end-actions">{@render endActions('md', desktop.current)}</div>
 {/snippet}
 
-<div class="stage">
-	{#if desktop.current}
-		<div class="game desktop board-stage">
-			<div class="board-col">
-				{@render bar(other(orientation), 'top')}
-				{@render boardRow()}
-				{@render bar(orientation, 'bottom')}
+{#snippet coachChoice()}
+	{@render coachActions('lg')}
+{/snippet}
+
+{#snippet underTools()}
+	<div class="game-actions">{@render gameActions('md')}</div>
+{/snippet}
+
+<BoardScreen
+	screen="game"
+	evaluation={session.active.evalBar ? evaluation : undefined}
+	--desk-controls="7.5rem"
+>
+	{#snippet opponent()}{@render bar(other(orientation))}{/snippet}
+	{#snippet own()}{@render bar(orientation)}{/snippet}
+
+	{#snippet board()}
+		<Board
+			fen={session.fen}
+			line={shownLine}
+			{orientation}
+			movable={session.movable}
+			{lastMove}
+			{lastMoveClass}
+			{shapes}
+			premoves={session.premoves}
+			onpremove={(session.vsBot || session.vsRemote) && settings.current.premoves
+				? (uci) => session.premove(uci)
+				: undefined}
+			oncancelpremoves={() => session.cancelPremoves()}
+			onmove={play}
+		/>
+		<TypedMove {typing} />
+		{#if !session.isLive}
+			<div class="live">
+				<Chip solid icon="last" onclick={() => session.view(record.moves.length)}>
+					Back to game
+				</Chip>
 			</div>
-			<aside class="side card">
-				{#if online}
-					<div class="online-status">
-						<ConnectionChip state={online.connection} />
-						<Chip icon="lock" onclick={() => (aidsOpen = true)}>Terms locked</Chip>
-					</div>
-				{/if}
-				<div class="moves">
-					<OpeningName fens={shownLine} />
-					<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
-				</div>
-				<div class="coach-area">{@render prompts()}{@render coach(true)}</div>
-				{#if over}
-					<div class="result-line">
-						<strong>{resultTitle}</strong>
-						{TERMINATION[over.termination]}
-					</div>
-					<div class="end-actions">{@render endActions('md')}</div>
-				{:else}
-					<div class="tools">
-						{#each tools as tool (tool.icon)}
-							<ToolButton
-								variant="tile"
-								icon={tool.icon}
-								label={tool.label}
-								on={tool.active}
-								disabled={tool.disabled}
-								onclick={tool.onclick}
-							/>
-						{/each}
-					</div>
-					<div class="game-actions">{@render gameActions('md')}</div>
-				{/if}
-			</aside>
-		</div>
-	{:else}
-		<div class="game phone" class:with-eval={session.active.evalBar}>
-			{#if talkAbove}
-				<div class="talk">
-					<div class="talk-stack">
-						{@render coach(false, 'speech')}
-						{#if player(other(orientation)).isBot}{@render speech('inline')}{/if}
-					</div>
-				</div>
-			{/if}
-			<div class="board-block">
-				{@render bar(other(orientation), 'top')}
-				{@render boardRow()}
-				{@render bar(orientation, 'bottom')}
-			</div>
-			<div class="strip">{@render strip()}</div>
-			{#if !talkAbove}
-				<div class="coach-area">{@render prompts()}{@render coach(false)}</div>
-			{/if}
-			{#if over}
-				<div class="phone-end">
-					<p class="result-line"><strong>{resultTitle}</strong> {TERMINATION[over.termination]}</p>
-					<div class="end-actions">{@render endActions('lg')}</div>
-				</div>
-			{:else if phase.kind === 'coach'}
-				<div class="decision">{@render coachActions('lg')}</div>
+		{/if}
+	{/snippet}
+
+	<!-- On a phone the moves sit under the board, stepped through with the arrows at either end. -->
+	{#snippet strip()}
+		{#if record.moves.length}
+			<IconButton
+				icon="prev"
+				label="Previous move"
+				size="lg"
+				disabled={session.ply === 0}
+				onclick={() => session.view(session.ply - 1)}
+			/>
+			<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
+			<IconButton
+				icon="next"
+				label="Next move"
+				size="lg"
+				disabled={session.ply >= record.moves.length}
+				onclick={() => session.view(session.ply + 1)}
+			/>
+		{/if}
+	{/snippet}
+
+	<!--
+		What is said stands at the top: the result once the game is over, else the bot's line on a
+		phone and Caissa's note. What asks for an answer stands at the foot, over the controls.
+	-->
+	{#snippet message()}
+		<div class="voices">
+			{#if ended}
+				<p class="result-line" in:fly={{ y: 4, duration: duration('base'), easing: easeOut }}>
+					<strong>{resultTitle}</strong>
+					{TERMINATION[ended.termination]}
+				</p>
 			{:else}
-				<nav class="toolbar" aria-label="Game controls">
-					{#each tools as tool (tool.icon)}
-						<ToolButton
-							icon={tool.icon}
-							label={tool.label}
-							on={tool.active}
-							disabled={tool.disabled}
-							onclick={tool.onclick}
-						/>
-					{/each}
-					<ToolButton icon="more" label="More" onclick={() => (menuOpen = true)} />
-				</nav>
+				{#if session.bot && !desktop.current}{@render speech('inline')}{/if}
+				{@render coach(desktop.current, desktop.current ? 'card' : 'speech')}
 			{/if}
 		</div>
-	{/if}
-</div>
+		<div class="asks">
+			{@render prompts()}
+			{#if premoveCount && !over}
+				<div
+					class="prompt"
+					role="status"
+					in:fly={{ y: 4, duration: duration('base'), easing: easeOut }}
+					out:fly={{ y: 4, duration: duration('fast'), easing: easeIn }}
+				>
+					<p>
+						<span class="count tabular">{premoveCount}</span>
+						{premoveCount === 1 ? 'premove' : 'premoves'} queued
+					</p>
+					<Button size="sm" icon="close" onclick={() => session.cancelPremoves()}>
+						Cancel premoves
+					</Button>
+				</div>
+			{/if}
+		</div>
+	{/snippet}
+
+	{#snippet controls()}
+		<Toolbar
+			label="Game controls"
+			tools={desktop.current ? tools : phoneTools}
+			variant={desktop.current ? 'tile' : 'bar'}
+			decision={ended
+				? endChoice
+				: !desktop.current && phase.kind === 'coach'
+					? coachChoice
+					: undefined}
+			decisionKey={ended ? 'end' : 'coach'}
+			after={desktop.current ? underTools : undefined}
+		/>
+	{/snippet}
+
+	{#snippet head()}
+		{#if online}
+			<ConnectionChip state={online.connection} />
+			<Chip icon="lock" onclick={() => (aidsOpen = true)}>Terms locked</Chip>
+		{:else}
+			<OpeningName fens={shownLine} />
+		{/if}
+	{/snippet}
+
+	{#snippet panel()}
+		{#if online}<div class="opening"><OpeningName fens={shownLine} /></div>{/if}
+		<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
+	{/snippet}
+</BoardScreen>
 
 <Sheet bind:open={aidsOpen} title={online ? 'Terms' : 'Aids'}>
 	{#if online}
@@ -731,11 +739,11 @@
 	onconfirm={offerDraw}
 />
 
-{#if over && !endedBefore}
+{#if ended && !endedBefore}
 	<ResultCard
 		{session}
 		headline={resultTitle}
-		how={over.termination === 'error' && online ? stopped : TERMINATION[over.termination]}
+		how={ended.termination === 'error' && online ? stopped : TERMINATION[ended.termination]}
 		onrematch={rematch}
 		{rematchLabel}
 		rematchDisabled={online?.offers.rematch === 'me'}
@@ -743,38 +751,9 @@
 {/if}
 
 <style>
-	.stage {
-		container-type: inline-size;
-	}
-
-	.game {
-		--bar: 3.25rem;
-	}
-
-	.bar {
-		position: relative;
-		display: flex;
-		align-items: center;
-		min-width: 0;
-	}
-
-	.bar > :global(.player) {
-		flex: 1;
-	}
-
 	.speech-anchor {
 		position: absolute;
 		inset: 0 0 auto;
-	}
-
-	.phone .speech-anchor {
-		inset-inline: var(--space-3);
-	}
-
-	.board-wrap {
-		position: relative;
-		width: 100%;
-		min-width: 0;
 	}
 
 	.live {
@@ -785,190 +764,53 @@
 		translate: -50% 0;
 	}
 
+	.voices {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+
+	/* What asks for an answer keeps to the foot of the message area. */
+	.asks {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		margin-top: auto;
+	}
+
 	.result-line {
 		color: var(--text-muted);
 	}
 
 	.result-line strong {
 		color: var(--text);
+		font-size: var(--text-lg);
 	}
 
 	.end-actions {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: var(--space-2);
 	}
 
-	.end-actions > :global(:first-child:nth-last-child(3)) {
-		grid-column: 1 / -1;
-	}
+	@media (min-width: 760px) {
+		.end-actions {
+			grid-template-columns: 1fr 1fr;
+		}
 
-	.desktop .board-row {
-		position: relative;
-	}
-
-	.desktop .eval {
-		position: absolute;
-		inset: 0 calc(100% + var(--space-2)) 0 auto;
-	}
-
-	.moves {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-		padding-top: var(--space-2);
-	}
-
-	.moves :global(.move-list) {
-		flex: 1;
-		min-height: 0;
-	}
-
-	.side .coach-area {
-		padding: var(--space-3);
-		border-top: 1px solid var(--border);
-	}
-
-	.side .coach-area:empty {
-		display: none;
-	}
-
-	.side .tools {
-		display: grid;
-		grid-template-columns: repeat(4, 1fr);
-		gap: var(--space-1);
-		padding: var(--space-2);
-		border-top: 1px solid var(--border);
+		.end-actions > :global(:first-child:nth-last-child(3)) {
+			grid-column: 1 / -1;
+		}
 	}
 
 	.game-actions {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: var(--space-2);
-		padding: 0 var(--space-2) var(--space-2);
 	}
 
-	.side .result-line {
-		padding: var(--space-3) var(--space-4) 0;
-		border-top: 1px solid var(--border);
-	}
-
-	.side .end-actions {
-		padding: var(--space-3) var(--space-4) var(--space-4);
-	}
-
-	.phone {
-		--eval-row: 0px;
-		--strip: 3rem;
-		--controls: 4.25rem;
-		--size: min(
-			100cqw,
-			var(--app-height) - var(--status-bar) - var(--navbar-height) - var(--safe-bottom) -
-				var(--strip) - 2 * var(--bar) - var(--eval-row) - var(--controls)
-		);
-		display: flex;
-		flex-direction: column;
-		min-height: var(--app-height);
-		padding: calc(var(--status-bar) + var(--navbar-height)) 0 var(--safe-bottom);
-	}
-
-	.phone.with-eval {
-		--eval-row: calc(18px + var(--space-2));
-	}
-
-	/*
-	 * The board spans the screen, and the height it leaves goes above it against a bot and below
-	 * it against a person. Above, the bot's words appear over its bar and Caissa speaks from the
-	 * right, her bubble standing on the bot's bar and growing upwards rather than scrolling, so a
-	 * note never moves the board. Below, a person's offers show.
-	 */
-	.talk {
-		position: relative;
-		flex: 1 1 0;
-	}
-
-	/* Caissa's note, then the bot's line right over its bar, the two standing on the bar. */
-	.talk-stack {
-		position: absolute;
-		inset: auto var(--space-3) 0;
-		z-index: 2;
-		display: flex;
-		flex-direction: column;
-		pointer-events: none;
-	}
-
-	.talk-stack > :global(.coach) {
-		margin: 0 0 var(--space-1) var(--space-5);
-		pointer-events: auto;
-	}
-
-	.board-block {
-		display: flex;
-		flex-direction: column;
-	}
-
-	.phone > .coach-area {
-		flex: 1 1 0;
-		min-height: 0;
-		overflow-y: auto;
-	}
-
-	.phone .bar {
-		height: var(--bar);
-		padding: 0 var(--space-3);
-	}
-
-	.phone .board-row {
-		--board-radius: 0;
-		align-self: center;
-		width: var(--size);
-	}
-
-	.phone .eval {
-		padding: 0 var(--space-3) var(--space-2);
-	}
-
-	/* The moves under the board, empty until the first one and as tall either way. */
-	.strip {
-		display: flex;
-		align-items: center;
-		height: var(--strip);
-		padding-inline: var(--space-1);
-	}
-
-	.strip :global(.move-list) {
-		flex: 1;
-		min-width: 0;
-	}
-
-	.phone .coach-area {
-		padding: var(--space-3);
-	}
-
-	.phone .coach-area:empty {
-		padding: 0;
-	}
-
-	.toolbar {
-		display: grid;
-		grid-template-columns: repeat(5, 1fr);
-		gap: var(--space-1);
-		padding: var(--space-1) var(--space-2) var(--space-2);
-	}
-
-	.decision {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: var(--space-2);
-		padding: var(--space-2) var(--space-3) var(--space-3);
-	}
-
-	.phone-end {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-		padding: var(--space-3);
+	.opening {
+		padding: var(--space-2) var(--space-3) 0;
 	}
 
 	.menu {
@@ -976,15 +818,6 @@
 		grid-template-columns: 1fr 1fr;
 		gap: var(--space-2);
 		padding-bottom: var(--space-3);
-	}
-
-	.online-status {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-2);
-		padding: var(--space-2) var(--space-3);
-		border-bottom: 1px solid var(--border);
 	}
 
 	.prompt {
@@ -1000,14 +833,13 @@
 		font-weight: var(--weight-medium);
 	}
 
-	.prompt + .prompt,
-	.prompt + :global(*) {
-		margin-top: var(--space-2);
-	}
-
 	.prompt-actions {
 		display: flex;
 		gap: var(--space-2);
+	}
+
+	.count {
+		font-weight: var(--weight-bold);
 	}
 
 	.locked {
