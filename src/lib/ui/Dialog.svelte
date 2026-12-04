@@ -1,24 +1,42 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Button from './Button.svelte';
+	import IconButton from './IconButton.svelte';
 	import { closeAfterExit } from './dialog.ts';
 
-	interface Props {
-		open: boolean;
-		title: string;
+	/** A question to confirm or cancel. */
+	interface Confirm {
 		confirmLabel: string;
 		cancelLabel?: string;
 		/** Colours the confirm button for a destructive action. */
 		danger?: boolean;
 		onconfirm: () => void;
-		oncancel?: () => void;
-		/** The body text. */
-		children?: Snippet;
 	}
+
+	/** Content to read, closed by its close button. */
+	interface Content {
+		confirmLabel?: never;
+		cancelLabel?: never;
+		danger?: never;
+		onconfirm?: never;
+	}
+
+	type Props = (Confirm | Content) & {
+		open: boolean;
+		/** The dialog's name, and its heading unless `header` gives one. */
+		title: string;
+		/** A heading of its own, such as a title with a face. */
+		header?: Snippet;
+		/** Called after the dialog closes other than by its confirm button. */
+		oncancel?: () => void;
+		/** The body text of a question, or the content. */
+		children?: Snippet;
+	};
 
 	let {
 		open = $bindable(),
 		title,
+		header,
 		confirmLabel,
 		cancelLabel = 'Cancel',
 		danger = false,
@@ -49,6 +67,7 @@
 	});
 
 	function confirm() {
+		if (!confirmLabel) return;
 		confirmed = true;
 		open = false;
 	}
@@ -59,7 +78,8 @@
 	class="dialog"
 	class:closing
 	tabindex="-1"
-	aria-labelledby="{uid}-title"
+	aria-labelledby={header ? undefined : `${uid}-title`}
+	aria-label={header ? title : undefined}
 	aria-hidden={closing || undefined}
 	inert={closing}
 	onclose={() => {
@@ -67,7 +87,7 @@
 		if (dialog.open) return;
 		closing = false;
 		open = false;
-		if (confirmed) onconfirm();
+		if (confirmed) onconfirm?.();
 		else oncancel?.();
 	}}
 	oncancel={(e) => {
@@ -85,14 +105,25 @@
 	}}
 >
 	<div class="panel">
-		<h2 id="{uid}-title">{title}</h2>
-		{#if children}<div class="body">{@render children()}</div>{/if}
-		<div class="actions">
-			<Button variant="ghost" onclick={() => (open = false)}>{cancelLabel}</Button>
-			<Button variant={danger ? 'danger-solid' : 'primary'} onclick={confirm}>
-				{confirmLabel}
-			</Button>
+		<div class="head">
+			{#if header}{@render header()}{:else}<h2 id="{uid}-title">{title}</h2>{/if}
+			{#if !confirmLabel}
+				<span class="close">
+					<IconButton icon="close" label="Close" onclick={() => (open = false)} />
+				</span>
+			{/if}
 		</div>
+		{#if confirmLabel}
+			{#if children}<div class="body">{@render children()}</div>{/if}
+			<div class="actions">
+				<Button variant="ghost" onclick={() => (open = false)}>{cancelLabel}</Button>
+				<Button variant={danger ? 'danger-solid' : 'primary'} onclick={confirm}>
+					{confirmLabel}
+				</Button>
+			</div>
+		{:else if children}
+			{@render children()}
+		{/if}
 	</div>
 </dialog>
 
@@ -133,6 +164,23 @@
 		flex-direction: column;
 		gap: var(--space-2);
 		padding: var(--space-5);
+	}
+
+	.head {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+
+	.head > :global(:first-child) {
+		flex: 1;
+		min-width: 0;
+	}
+
+	/* The close button sits in the corner, as near the edges as the sheet's. */
+	.close {
+		align-self: flex-start;
+		margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) 0 0;
 	}
 
 	.body {
