@@ -1,9 +1,22 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { Chess } from 'chessops/chess';
-import { parseFen } from 'chessops/fen';
-import { makeUci, parseUci } from 'chessops/util';
+import {
+	clickTool,
+	dealt,
+	drag,
+	importGame,
+	moves,
+	open,
+	openReview,
+	openSolver,
+	play,
+	puzzleStage,
+	seatFriends,
+	startBotGame,
+	startLocalGame,
+	wrongMove
+} from './app.ts';
 
 /**
  * Every board screen holds its layout still: from one state to the next the board, the player
@@ -12,9 +25,6 @@ import { makeUci, parseUci } from 'chessops/util';
  * With `BOARD_LAYOUT_OUT=<dir>` set, each test writes every box it measured to
  * `<dir>/<project>-<screen>-<width>x<height>.json`.
  */
-
-/** Where the puzzles are solved. */
-const PUZZLE_PATH = '/puzzles/solve';
 
 const REGIONS = [
 	'top',
@@ -211,65 +221,12 @@ function problemsOf(seen: readonly Seen[], groups: readonly Group[], phone: bool
 type Look = (page: Page, state: string) => Promise<void>;
 type Flow = (look: Look, fixtures: { page: Page; browser: Browser }) => Promise<void>;
 
-/** Waits for the board to hold still and returns its box. */
-async function boardBox(page: Page) {
-	const board = page.locator('cg-board');
-	let last = JSON.stringify(await board.boundingBox());
-	for (let i = 0; i < 30; i++) {
-		await page.waitForTimeout(50);
-		const now = JSON.stringify(await board.boundingBox());
-		if (now === last && now !== 'null') break;
-		last = now;
-	}
-	return JSON.parse(last) as Box;
-}
-
-async function point(page: Page, square: string) {
-	const box = await boardBox(page);
-	const black = await page.locator('.cg-wrap.orientation-black').count();
-	const size = box.width / 8;
-	const file = square.charCodeAt(0) - 97;
-	const rank = Number(square[1]) - 1;
-	const [x, y] = black ? [7 - file, rank] : [file, 7 - rank];
-	return { x: box.x + (x + 0.5) * size, y: box.y + (y + 0.5) * size };
-}
-
-async function drag(page: Page, uci: string) {
-	const a = await point(page, uci.slice(0, 2));
-	const b = await point(page, uci.slice(2, 4));
-	await page.mouse.move(a.x, a.y);
-	await page.mouse.down();
-	for (let i = 1; i <= 8; i++) {
-		await page.mouse.move(a.x + ((b.x - a.x) * i) / 8, a.y + ((b.y - a.y) * i) / 8);
-		await page.waitForTimeout(16);
-	}
-	await page.mouse.up();
-	const piece = { q: 'queen', r: 'rook', b: 'bishop', n: 'knight' }[uci[4] ?? ''];
-	if (piece) await page.getByRole('dialog', { name: 'Promote to' }).getByLabel(piece).click();
-}
-
-const moves = (page: Page) => page.locator('.move-list button.move');
-
-/** Plays a move and waits for the move list to show it. */
-async function play(page: Page, uci: string) {
-	const before = await moves(page).count();
-	await drag(page, uci);
-	await expect(moves(page)).toHaveCount(before + 1);
-}
-
 /** What the screen says out loud: the coach, the bot, a prompt. */
 const said = (page: Page) => page.locator('[aria-live="polite"]:visible').filter({ hasText: /\S/ });
 
-/** Opens the game menu where it hides behind More, on a phone. */
-async function menu(page: Page) {
-	const more = page.getByRole('button', { name: 'More' });
-	if (await more.isVisible()) await more.click();
-}
-
 /** Resigns and closes the result card. */
 async function resign(page: Page, result: string | RegExp) {
-	await menu(page);
-	await page.getByRole('button', { name: 'Resign' }).click();
+	await clickTool(page, 'Resign');
 	await page.getByRole('dialog').getByRole('button', { name: 'Resign' }).click();
 	await closeResult(page, result);
 }
@@ -281,29 +238,6 @@ async function closeResult(page: Page, result: string | RegExp) {
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 
-/** Starts a game from the setup screen against `opponent`, with no clock, as White. */
-async function startGame(page: Page, opponent: RegExp, start: string, preset?: string) {
-	await page.goto('/play');
-	// A bot is picked from the grid, and a friend on this device opens its options at once.
-	await page
-		.getByRole('radio', { name: opponent })
-		.or(page.getByRole('button', { name: opponent }))
-		.click();
-	await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
-	const choose = page.getByRole('button', { name: 'Choose' });
-	if (await choose.isVisible()) await choose.click();
-	await page.getByRole('radio', { name: 'White', exact: true }).click();
-	await page
-		.getByRole('radiogroup', { name: 'Time' })
-		.getByRole('radio', { name: 'None', exact: true })
-		.click();
-	if (preset) await page.getByRole('radio', { name: preset }).click();
-	await page.getByRole('button', { name: start, exact: true }).click();
-	await expect(page).toHaveURL(/\/play\/[^/]+$/);
-	await expect(page.locator('cg-board')).toBeVisible();
-	await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
-}
-
 const botGame: Flow = async (look, { page }) => {
 	// The bot's engine loads only while `held` is unset, so it can be kept thinking.
 	let held: Promise<void> | null = null;
@@ -311,7 +245,7 @@ const botGame: Flow = async (look, { page }) => {
 		if (held) await held;
 		await route.continue();
 	});
-	await startGame(page, /^Pip\b/, 'Play Pip', 'Friendly');
+	await startBotGame(page, 'Pip', { colour: 'White', time: 'None', preset: 'Friendly' });
 	await expect(said(page)).not.toHaveCount(0);
 	await look(page, 'start');
 
@@ -339,7 +273,7 @@ const botGame: Flow = async (look, { page }) => {
 };
 
 const friendLocal: Flow = async (look, { page }) => {
-	await startGame(page, /^A friend on this device/, 'Start');
+	await startLocalGame(page, { colour: 'White', time: 'None' });
 	await look(page, 'start');
 	for (const uci of ['e2e4', 'e7e5', 'g1f3', 'b8c6']) await play(page, uci);
 	await look(page, 'after a few moves');
@@ -347,57 +281,13 @@ const friendLocal: Flow = async (look, { page }) => {
 	await look(page, 'game over');
 };
 
-/** A second person on their own device, the size of this test's screen. */
-async function person(browser: Browser, page: Page, name: string): Promise<Page> {
-	const { defaultBrowserType: _, ...use } = test.info().project.use as Record<string, unknown>;
-	const context = await browser.newContext({
-		...use,
+const friendOnline: Flow = async (look, { page, browser }) => {
+	// Each on a device the size of this test's screen.
+	const [ana, bo] = await seatFriends(browser, {
 		viewport: page.viewportSize(),
 		serviceWorkers: 'block'
 	});
-	const other = await context.newPage();
-	await other.goto('/more/profile');
-	const input = other.getByLabel('Your name');
-	await input.fill(name);
-	await input.press('Tab');
-	await expect(input).toHaveValue(name);
-	return other;
-}
-
-/** The link the host would send, read from the host's own store of rooms. */
-async function inviteOf(page: Page): Promise<string> {
-	const room = new URL(page.url()).pathname.split('/').at(-1)!;
-	const key = await page.evaluate(
-		(room) =>
-			new Promise<string>((resolve, reject) => {
-				const open = indexedDB.open('caissa');
-				open.onerror = () => reject(open.error);
-				open.onsuccess = () => {
-					const get = open.result.transaction('rooms').objectStore('rooms').get(room);
-					get.onsuccess = () => resolve(get.result.key);
-					get.onerror = () => reject(get.error);
-				};
-			}),
-		room
-	);
-	return `/p/${room}#${key}`;
-}
-
-const friendOnline: Flow = async (look, { page, browser }) => {
-	const ana = await person(browser, page, 'Ana');
-	const bo = await person(browser, page, 'Bo');
 	try {
-		await ana.goto('/friend');
-		await expect(ana.getByText('Send your friend the link below.')).toBeVisible();
-		await bo.goto(await inviteOf(ana));
-		await expect(bo.getByRole('heading', { name: 'Game with Ana' })).toBeVisible();
-		await ana.getByRole('button', { name: 'Ready' }).click();
-		await bo.getByRole('button', { name: 'Ready' }).click();
-		for (const p of [ana, bo]) {
-			await expect(p.locator('cg-board')).toBeVisible();
-			// The lobby has stepped into the game, which takes moves from here.
-			await expect(p.locator('html')).not.toHaveAttribute('data-navigation');
-		}
 		const anaWhite = (await ana.locator('.cg-wrap.orientation-white').count()) > 0;
 		const [white, black] = anaWhite ? [ana, bo] : [bo, ana];
 		await look(white, 'start');
@@ -409,8 +299,7 @@ const friendOnline: Flow = async (look, { page, browser }) => {
 			await play(mover, uci);
 			await expect(moves(other)).toHaveCount(await moves(mover).count());
 		}
-		await menu(black);
-		await black.getByRole('button', { name: 'Offer draw' }).click();
+		await clickTool(black, 'Offer draw');
 		await expect(white.getByText(`${anaWhite ? 'Bo' : 'Ana'} offers a draw.`)).toBeVisible();
 		await look(white, 'draw offered');
 
@@ -424,10 +313,8 @@ const friendOnline: Flow = async (look, { page, browser }) => {
 };
 
 const review: Flow = async (look, { page }) => {
-	await page.goto('/more/data');
-	await page.locator('input[type=file]').setInputFiles('tests/fixtures/review-game.json');
-	await expect(page.getByText('Imported 1 game.')).toBeVisible();
-	await page.goto('/review/e2e-review-game');
+	await importGame(page);
+	await openReview(page);
 	await expect(page.getByRole('status')).toContainText('Analysing');
 	await look(page, 'summary while analysing');
 	await expect(page.getByRole('status')).toHaveCount(0, { timeout: 240_000 });
@@ -453,46 +340,8 @@ const review: Flow = async (look, { page }) => {
 	await look(page, 'retry');
 };
 
-/** Every shipped puzzle by id, read from the shards the build serves. */
-const solutions = new Map<string, { fen: string; moves: string[] }>();
-function solutionOf(id: string) {
-	if (!solutions.size)
-		for (const file of readdirSync('static/lichess-puzzles').filter((f) => f.endsWith('.json'))) {
-			const { puzzles } = JSON.parse(readFileSync(`static/lichess-puzzles/${file}`, 'utf8')) as {
-				puzzles: [string, string, string][];
-			};
-			for (const [id, fen, moves] of puzzles) solutions.set(id, { fen, moves: moves.split(' ') });
-		}
-	return solutions.get(id)!;
-}
-
-const puzzleStage = (page: Page) => page.locator('[data-puzzle][data-ready]');
-
-/** The puzzle on the board, once it waits for the player's move. */
-async function dealt(page: Page) {
-	await expect(puzzleStage(page)).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
-	return solutionOf((await puzzleStage(page).getAttribute('data-puzzle'))!);
-}
-
-/** A legal move off the solution that neither mates, promotes nor castles. */
-function wrongMove(fen: string, moves: readonly string[]): string {
-	const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
-	pos.play(parseUci(moves[0]!)!);
-	for (const [from, dests] of pos.allDests())
-		for (const to of dests) {
-			const uci = makeUci({ from, to });
-			const promotes = pos.board.pawn.has(from) && (to >> 3 === 0 || to >> 3 === 7);
-			const castles = pos.board.king.has(from) && pos.board.rook.has(to);
-			if (uci === moves[1] || promotes || castles) continue;
-			const after = pos.clone();
-			after.play({ from, to });
-			if (!after.isCheckmate()) return uci;
-		}
-	throw new Error(`no wrong move in ${fen}`);
-}
-
 const puzzles: Flow = async (look, { page }) => {
-	await page.goto(PUZZLE_PATH);
+	await openSolver(page);
 	const puzzle = await dealt(page);
 	await look(page, 'start');
 
@@ -513,7 +362,7 @@ const puzzles: Flow = async (look, { page }) => {
 };
 
 const analysis: Flow = async (look, { page }) => {
-	await page.goto('/analysis');
+	await open(page, 'analysis');
 	const meter = page.getByRole('meter', { name: 'Evaluation' });
 	const depth = page.getByText(/^Depth \d+$/);
 	await expect(meter).toHaveAttribute('aria-valuetext', /\d/, { timeout: 30_000 });
