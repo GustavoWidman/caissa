@@ -208,6 +208,7 @@ test("on a phone the friend's bar sits under the title, the moves under the boar
 	const strip = (await ana.locator('[data-region="strip"]').boundingBox())!;
 	expect(top.y).toBeCloseTo(navbar.y + navbar.height, 0);
 	expect(strip.y).toBeCloseTo(bottom.y + bottom.height, 0);
+	await expect(ana.getByRole('navigation', { name: 'Main' })).toBeHidden();
 });
 
 test("a friend's rematch offer is accepted from the one rematch button", async ({ browser }) => {
