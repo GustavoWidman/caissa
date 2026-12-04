@@ -392,6 +392,7 @@
 		</div>
 	{:else}
 		<div class="trainer phone">
+			<h1 class="visually-hidden">Puzzles</h1>
 			<header class="top">
 				{@render themeButton()}
 				{@render score()}
