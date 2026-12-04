@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
-	import Icon from './Icon.svelte';
+	import IconButton from './IconButton.svelte';
 
 	interface Props {
 		title: string;
@@ -28,9 +28,7 @@
 </script>
 
 <header class="navbar">
-	<button type="button" class="back" aria-label="Back" onclick={back}>
-		<Icon name="prev" size={26} />
-	</button>
+	<span class="back"><IconButton icon="prev" label="Back" size="lg" onclick={back} /></span>
 	<div class="heading">
 		<h1 class="title">{title}</h1>
 		{@render subtitle?.()}
@@ -56,15 +54,7 @@
 
 	.back {
 		justify-self: start;
-		display: grid;
-		place-items: center;
-		width: 2.75rem;
-		height: 2.75rem;
-		padding: 0;
-		border: 0;
-		border-radius: var(--radius-md);
-		background: none;
-		color: var(--text);
+		display: flex;
 	}
 
 	.heading {
