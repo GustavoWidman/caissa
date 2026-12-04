@@ -93,6 +93,7 @@
 		font-weight: var(--weight-medium);
 		line-height: 1.6;
 		white-space: nowrap;
+		transition: var(--transition-control);
 	}
 
 	@media (hover: hover) {
@@ -102,8 +103,7 @@
 	}
 
 	.move.current {
-		background: var(--surface-3);
-		box-shadow: inset 0 -2px 0 var(--primary);
+		background: var(--current);
 	}
 
 	.variation {

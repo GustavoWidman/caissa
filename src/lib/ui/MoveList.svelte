@@ -202,10 +202,6 @@
 			font-size: var(--text-lg);
 		}
 
-		.move.current {
-			box-shadow: inset 0 -2px 0 var(--text-muted);
-		}
-
 		.move.empty:empty {
 			display: none;
 		}
