@@ -2,66 +2,29 @@ import { expect, test, type Page } from '@playwright/test';
 import { Chess } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
 import { makeUci } from 'chessops/util';
+import {
+	drag,
+	installed,
+	moves,
+	open,
+	squareAt,
+	startBotGame,
+	startLocalGame,
+	storedSetting
+} from './app.ts';
 
 const KNIGHT_SHUFFLE = ['g1f3', 'b1c3', 'f3g1', 'c3b1', 'g1f3', 'b1c3'];
 
-async function settle(page: Page) {
-	await page.goto('/');
-	await expect
-		.poll(
-			() => page.evaluate(() => navigator.serviceWorker.controller !== null).catch(() => false),
-			{
-				timeout: 30_000
-			}
-		)
-		.toBe(true);
-}
-
-async function startAgainst(page: Page, bot: string, time = 'None') {
-	await page.goto('/play');
-	await page.getByRole('radio', { name: new RegExp(`^${bot}\\b`) }).click();
-	const choose = page.getByRole('button', { name: 'Choose' });
-	if (await choose.isVisible()) await choose.click();
-	await page.getByRole('radio', { name: 'Challenge' }).click();
-	await page
-		.getByRole('radiogroup', { name: 'Time' })
-		.getByRole('radio', { name: time, exact: true })
-		.click();
-	await page.getByRole('button', { name: `Play ${bot}` }).click();
-	await expect(page).toHaveURL(/\/play\/[^/]+$/);
-	await expect(page.locator('cg-board')).toBeVisible();
-	// The board takes input once the screen has finished sliding in.
-	await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
-}
-
-const moveCount = (page: Page) => page.locator('.move-list button.move').count();
-
-async function point(page: Page, square: string) {
-	const box = (await page.locator('cg-board').boundingBox())!;
-	const size = box.width / 8;
-	const file = square.charCodeAt(0) - 97;
-	const rank = Number(square[1]) - 1;
-	return { x: box.x + (file + 0.5) * size, y: box.y + (7 - rank + 0.5) * size };
-}
-
-async function drag(page: Page, uci: string) {
-	const a = await point(page, uci.slice(0, 2));
-	const b = await point(page, uci.slice(2, 4));
-	await page.mouse.move(a.x, a.y);
-	await page.mouse.down();
-	for (let i = 1; i <= 8; i++) {
-		await page.mouse.move(a.x + ((b.x - a.x) * i) / 8, a.y + ((b.y - a.y) * i) / 8);
-		await page.waitForTimeout(16);
-	}
-	await page.mouse.up();
-}
+/** A rated game against `bot` with no clock, or the clock `time` names. */
+const startAgainst = (page: Page, bot: string, time = 'None') =>
+	startBotGame(page, bot, { preset: 'Challenge', time });
 
 async function playOne(page: Page, plan: readonly string[], from: number): Promise<number> {
-	const before = await moveCount(page);
+	const before = await moves(page).count();
 	for (let i = from; i < plan.length; i++) {
 		await drag(page, plan[i]!);
 		const moved = await expect
-			.poll(() => moveCount(page), { timeout: 1_000 })
+			.poll(() => moves(page).count(), { timeout: 1_000 })
 			.toBeGreaterThan(before)
 			.then(() => true)
 			.catch(() => false);
@@ -71,7 +34,9 @@ async function playOne(page: Page, plan: readonly string[], from: number): Promi
 }
 
 async function botReplies(page: Page, after: number) {
-	await expect.poll(() => moveCount(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(after + 1);
+	await expect
+		.poll(() => moves(page).count(), { timeout: 15_000 })
+		.toBeGreaterThanOrEqual(after + 1);
 }
 
 test('a game, against a bot or a friend on this device, hides the tab bar on a phone', async ({
@@ -82,26 +47,22 @@ test('a game, against a bot or a friend on this device, hides the tab bar on a p
 	const tabs = page.getByRole('navigation', { name: 'Main' });
 	await startAgainst(page, 'Pip');
 	await expect(tabs).toBeHidden();
-	await page.goto('/play');
-	await page.getByRole('button', { name: /^A friend on this device/ }).click();
-	await page.getByRole('button', { name: 'Start', exact: true }).click();
-	await expect(page).toHaveURL(/\/play\/[^/]+$/);
-	await expect(page.locator('cg-board')).toBeVisible();
+	await startLocalGame(page);
 	await expect(tabs).toBeHidden();
 });
 
 test('a game against Pip: moves, reload, resign, then it is in the list', async ({ page }) => {
-	await settle(page);
+	await installed(page);
 	await startAgainst(page, 'Pip');
 	let next = 0;
 	for (let i = 0; i < 2; i++) {
 		next = await playOne(page, KNIGHT_SHUFFLE, next);
-		await botReplies(page, await moveCount(page));
+		await botReplies(page, await moves(page).count());
 	}
-	expect(await moveCount(page)).toBe(4);
+	expect(await moves(page).count()).toBe(4);
 
 	await page.reload();
-	await expect(page.locator('.move-list button.move')).toHaveCount(4);
+	await expect(moves(page)).toHaveCount(4);
 	next = await playOne(page, KNIGHT_SHUFFLE, next);
 	await botReplies(page, 5);
 
@@ -111,17 +72,17 @@ test('a game against Pip: moves, reload, resign, then it is in the list', async 
 	await page.getByRole('dialog').getByRole('button', { name: 'Resign' }).click();
 	await expect(page.getByRole('heading', { name: 'Pip won' })).toBeVisible();
 
-	await page.goto('/games');
+	await open(page, 'games');
 	await expect(page.getByText('Pip').filter({ visible: true }).first()).toBeVisible();
 });
 
 test('a rematch from the result card opens a new game against the same bot', async ({ page }) => {
-	await settle(page);
+	await installed(page);
 	await startAgainst(page, 'Pip');
 	let next = 0;
 	for (let i = 0; i < 2; i++) {
 		next = await playOne(page, KNIGHT_SHUFFLE, next);
-		await botReplies(page, await moveCount(page));
+		await botReplies(page, await moves(page).count());
 	}
 	const finished = page.url();
 	const narrow = (page.viewportSize()?.width ?? 0) < 760;
@@ -142,12 +103,12 @@ test('a rematch from the result card opens a new game against the same bot', asy
 test('a rematch of a timed game opens a new game on the same clock', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
-	await settle(page);
+	await installed(page);
 	await startAgainst(page, 'Pip', '5 min');
 	let next = 0;
 	for (let i = 0; i < 2; i++) {
 		next = await playOne(page, KNIGHT_SHUFFLE, next);
-		await botReplies(page, await moveCount(page));
+		await botReplies(page, await moves(page).count());
 	}
 	const finished = page.url();
 	const narrow = (page.viewportSize()?.width ?? 0) < 760;
@@ -199,8 +160,7 @@ const QUIET = ['e2e3', 'g1f3', 'b1c3', 'c3b1', 'a1b1', 'b1a1', 'h1g1', 'g1h1', '
 /** Every legal move in the game's position, read from its move list, that allows no mate in one. */
 async function legalMoves(page: Page): Promise<string[]> {
 	const pos = Chess.default();
-	for (const san of await page.locator('.move-list button.move').allTextContents())
-		pos.play(parseSan(pos, san.trim())!);
+	for (const san of await moves(page).allTextContents()) pos.play(parseSan(pos, san.trim())!);
 	const mates = (after: Chess) =>
 		[...after.allDests()].some(([from, dests]) =>
 			[...dests].some((to) => {
@@ -221,17 +181,17 @@ async function legalMoves(page: Page): Promise<string[]> {
 	return out;
 }
 
-/** Plays `moves` moves, each answered by the bot: the first quiet one that is legal, or any. */
-async function playQuietly(page: Page, moves: number) {
+/** Plays `count` moves, each answered by the bot: the first quiet one that is legal, or any. */
+async function playQuietly(page: Page, count: number) {
 	const queue = [...QUIET];
-	for (let i = 0; i < moves; i++) {
+	for (let i = 0; i < count; i++) {
 		const legal = await legalMoves(page);
 		const quiet = queue.findIndex((uci) => legal.includes(uci));
 		const uci = quiet >= 0 ? queue.splice(quiet, 1)[0]! : legal[0]!;
 		if (quiet >= 0) queue.push(uci);
-		const before = await moveCount(page);
+		const before = await moves(page).count();
 		await drag(page, uci);
-		await expect.poll(() => moveCount(page)).toBe(before + 1);
+		await expect.poll(() => moves(page).count()).toBe(before + 1);
 		await botReplies(page, before + 1);
 	}
 }
@@ -239,7 +199,7 @@ async function playQuietly(page: Page, moves: number) {
 test('the result card sums up the game and hands its analysis to the review', async ({ page }) => {
 	test.setTimeout(180_000);
 	await filmFigures(page, '.result .accuracy, .result .count, .result .performance');
-	await settle(page);
+	await installed(page);
 	await startAgainst(page, 'Pip');
 	// Ten moves each: the fewest whose accuracy the card sums up.
 	await playQuietly(page, 10);
@@ -310,7 +270,7 @@ function shownPieces(page: Page): Promise<Record<string, string>> {
 
 /** Taps a square: a touch on a phone, a click with a mouse. */
 async function tap(page: Page, isMobile: boolean, square: string) {
-	const at = await point(page, square);
+	const at = await squareAt(page, square);
 	if (isMobile) await page.touchscreen.tap(at.x, at.y);
 	else await page.mouse.click(at.x, at.y);
 }
@@ -335,7 +295,7 @@ test.describe('premoves', () => {
 		const release = await holdBot(page);
 		await startAgainst(page, 'Pip');
 		await drag(page, 'e2e4');
-		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+		await expect(moves(page)).toHaveCount(1);
 		await premove(page, 'g1f3', 2);
 		await premove(page, 'b1c3', 4);
 		const shown = await shownPieces(page);
@@ -344,9 +304,8 @@ test.describe('premoves', () => {
 		expect(shown.g1).toBeUndefined();
 		expect(shown.b1).toBeUndefined();
 		release();
-		const moves = page.locator('.move-list button.move');
-		await expect(moves.nth(2)).toHaveText(/Nf3/, { timeout: 15_000 });
-		await expect(moves.nth(4)).toHaveText(/Nc3/, { timeout: 15_000 });
+		await expect(moves(page).nth(2)).toHaveText(/Nf3/, { timeout: 15_000 });
+		await expect(moves(page).nth(4)).toHaveText(/Nc3/, { timeout: 15_000 });
 		await expect(page.locator('square.premove:visible')).toHaveCount(0);
 	});
 
@@ -354,10 +313,10 @@ test.describe('premoves', () => {
 		const release = await holdBot(page);
 		await startAgainst(page, 'Pip');
 		await drag(page, 'e2e4');
-		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+		await expect(moves(page)).toHaveCount(1);
 		await premove(page, 'd2d4', 2);
 		await premove(page, 'b1c3', 4);
-		const at = await point(page, 'h4');
+		const at = await squareAt(page, 'h4');
 		await page.mouse.click(at.x, at.y, { button: 'right' });
 		await expect(page.locator('square.premove:visible')).toHaveCount(0);
 		await expect(page.locator('square.highlight:visible')).toHaveCount(0);
@@ -366,7 +325,7 @@ test.describe('premoves', () => {
 		expect(shown.b1).toMatch(/white knight/);
 		release();
 		await botReplies(page, 1);
-		await expect(page.locator('.move-list button.move')).toHaveCount(2);
+		await expect(moves(page)).toHaveCount(2);
 	});
 
 	test('taps chain three premoves with one piece, and they play one per turn', async ({
@@ -376,7 +335,7 @@ test.describe('premoves', () => {
 		const release = await holdBot(page);
 		await startAgainst(page, 'Pip');
 		await drag(page, 'e2e4');
-		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+		await expect(moves(page)).toHaveCount(1);
 		await tapPremove(page, isMobile, 'g1f3', 2);
 		await tapPremove(page, isMobile, 'f3g5', 3);
 		await tapPremove(page, isMobile, 'g5h3', 4);
@@ -384,10 +343,9 @@ test.describe('premoves', () => {
 		expect(shown.h3).toMatch(/white knight/);
 		expect(shown.g1).toBeUndefined();
 		release();
-		const moves = page.locator('.move-list button.move');
-		await expect(moves.nth(2)).toHaveText(/Nf3/, { timeout: 15_000 });
-		await expect(moves.nth(4)).toHaveText(/Nx?g5/, { timeout: 15_000 });
-		await expect(moves.nth(6)).toHaveText(/Nx?h3/, { timeout: 15_000 });
+		await expect(moves(page).nth(2)).toHaveText(/Nf3/, { timeout: 15_000 });
+		await expect(moves(page).nth(4)).toHaveText(/Nx?g5/, { timeout: 15_000 });
+		await expect(moves(page).nth(6)).toHaveText(/Nx?h3/, { timeout: 15_000 });
 		await expect(page.locator('square.premove:visible')).toHaveCount(0);
 	});
 
@@ -395,7 +353,7 @@ test.describe('premoves', () => {
 		const release = await holdBot(page);
 		await startAgainst(page, 'Pip');
 		await drag(page, 'e2e4');
-		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+		await expect(moves(page)).toHaveCount(1);
 		await tapPremove(page, isMobile, 'd2d4', 2);
 		await tapPremove(page, isMobile, 'g1f3', 4);
 		await tapPremove(page, isMobile, 'd4d5', 5);
@@ -412,7 +370,7 @@ test.describe('premoves', () => {
 		const release = await holdBot(page);
 		await startAgainst(page, 'Pip');
 		await drag(page, 'e2e4');
-		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+		await expect(moves(page)).toHaveCount(1);
 		await tapPremove(page, isMobile, 'd2d4', 2);
 		await tapPremove(page, isMobile, 'g1f3', 4);
 		await tap(page, isMobile, 'h5');
@@ -429,15 +387,14 @@ test.describe('premoves', () => {
 		expect(shown.g5).toBeUndefined();
 		await expect(page.getByRole('button', { name: 'Cancel premoves' })).toBeVisible();
 		release();
-		const moves = page.locator('.move-list button.move');
-		await expect(moves.nth(2)).toHaveText(/d4/, { timeout: 15_000 });
+		await expect(moves(page).nth(2)).toHaveText(/d4/, { timeout: 15_000 });
 	});
 
 	test('a tap premoves onto a square another premove uses', async ({ page, isMobile }) => {
 		const release = await holdBot(page);
 		await startAgainst(page, 'Pip');
 		await drag(page, 'e2e4');
-		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+		await expect(moves(page)).toHaveCount(1);
 		// The square a premove left.
 		await tapPremove(page, isMobile, 'd2d4', 2);
 		await tapPremove(page, isMobile, 'd1d2', 3);
@@ -456,23 +413,22 @@ test.describe('premoves', () => {
 		const release = await holdBot(page);
 		await startAgainst(page, 'Pip');
 		await drag(page, 'e2e4');
-		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+		await expect(moves(page)).toHaveCount(1);
 		await tapPremove(page, isMobile, 'g1f3', 2);
 		await tap(page, isMobile, 'b1');
 		await expect(page.locator('square.selected')).toHaveCount(1);
-		const moves = page.locator('.move-list button.move');
 		release();
-		await expect(moves.nth(2)).toHaveText(/Nf3/, { timeout: 15_000 });
+		await expect(moves(page).nth(2)).toHaveText(/Nf3/, { timeout: 15_000 });
 		await expect(page.locator('square.selected')).toHaveCount(1);
 		await tap(page, isMobile, 'c3');
-		await expect(moves.nth(4)).toHaveText(/Nc3/, { timeout: 15_000 });
+		await expect(moves(page).nth(4)).toHaveText(/Nc3/, { timeout: 15_000 });
 	});
 
 	test('a drag premoves the piece a premove moved, as a tap does', async ({ page }) => {
 		const release = await holdBot(page);
 		await startAgainst(page, 'Pip');
 		await drag(page, 'e2e4');
-		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+		await expect(moves(page)).toHaveCount(1);
 		await premove(page, 'g1f3', 2);
 		await premove(page, 'f3g5', 3);
 		expect((await shownPieces(page)).g5).toMatch(/white knight/);
@@ -483,7 +439,7 @@ test.describe('premoves', () => {
 		const release = await holdBot(page);
 		await startAgainst(page, 'Pip');
 		await drag(page, 'e2e4');
-		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+		await expect(moves(page)).toHaveCount(1);
 		const cancel = page.getByRole('button', { name: 'Cancel premoves' });
 		await expect(cancel).toHaveCount(0);
 		await premove(page, 'd2d4', 2);
@@ -503,7 +459,7 @@ test.describe('premoves', () => {
 		const release = await holdBot(page);
 		await startAgainst(page, 'Pip');
 		await drag(page, 'e2e4');
-		await expect(page.locator('.move-list button.move')).toHaveCount(1);
+		await expect(moves(page)).toHaveCount(1);
 		await tap(page, isMobile, 'd1');
 		await tap(page, isMobile, 'd2');
 		await expect(page.locator('square.premove:visible')).toHaveCount(2);
@@ -513,7 +469,7 @@ test.describe('premoves', () => {
 });
 
 test('the undefended overlay turns on from the aids sheet', async ({ page }) => {
-	await settle(page);
+	await installed(page);
 	await startAgainst(page, 'Pip');
 	await expect(page.locator('.aid-undefended')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Aids' }).click();
@@ -541,30 +497,13 @@ test.describe('drawing with the left button', () => {
 
 	test('draws nothing once the setting is off', async ({ page, isMobile }) => {
 		test.skip(isMobile, 'the drawing key is set with a keyboard and a mouse');
-		await page.goto('/more/gameplay');
+		await open(page, 'gameplay');
 		await page
 			.getByRole('radiogroup', { name: 'Draw with left click while holding' })
 			.getByRole('radio', { name: 'Off' })
 			.click();
 		// The setting is written to IndexedDB before the page that reads it loads.
-		await expect
-			.poll(() =>
-				page.evaluate(
-					() =>
-						new Promise<unknown>((done) => {
-							const open = indexedDB.open('caissa');
-							open.onsuccess = () => {
-								const store = open.result.transaction('settings').objectStore('settings');
-								const get = store.get('settings');
-								get.onsuccess = () => {
-									done(get.result?.drawKey);
-									open.result.close();
-								};
-							};
-						})
-				)
-			)
-			.toBe('off');
+		await expect.poll(() => storedSetting(page, 'drawKey')).toBe('off');
 		await startAgainst(page, 'Pip');
 		await altDrag(page, 'd4', 'd6');
 		await altDrag(page, 'h4', 'h4');
