@@ -213,9 +213,16 @@ test.describe('puzzles', () => {
 		);
 	});
 
-	test('takes a hint, which counts the puzzle as failed', async ({ page }) => {
+	test('warns that a hint counts as a miss, then takes it and fails the puzzle', async ({
+		page
+	}) => {
 		await page.goto(SOLVE);
 		const puzzle = await dealt(page);
+		// The first ask only says what a hint costs, and leaves the rating as it is.
+		await page.getByRole('button', { name: 'Hint' }).click();
+		await expect(page.getByText('A hint counts as a miss.')).toBeVisible();
+		await page.waitForTimeout(500);
+		await expect(rating(page)).toHaveText('1500');
 		await page.getByRole('button', { name: 'Hint' }).click();
 		await expect(
 			page.getByText(/^Move your (pawn|knight|bishop|rook|queen|king)\.$/)

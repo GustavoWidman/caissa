@@ -93,6 +93,25 @@
 			: null;
 	});
 
+	/**
+	 * A hint counts the puzzle as missed, so while the puzzle still counts the first ask only
+	 * says so, and a second takes the hint. Where the ask stands: the puzzle and its progress.
+	 */
+	let hintAsked = $state<{ id: string; progress: number } | null>(null);
+	const warned = $derived(
+		!!record &&
+			!record.result &&
+			hintAsked?.id === record.puzzle.id &&
+			hintAsked.progress === record.progress
+	);
+
+	function hint() {
+		if (!record || !trainer.canMove) return;
+		if (!record.result && !warned)
+			return void (hintAsked = { id: record.puzzle.id, progress: record.progress });
+		trainer.showHint();
+	}
+
 	/** The move the hint is about: the solution's next one. */
 	const hinted = $derived(
 		record && trainer.hint > 0 && trainer.canMove ? record.puzzle.moves[record.progress]! : null
@@ -136,6 +155,12 @@
 					body: 'Pick another theme to go on.'
 				};
 		}
+		if (warned)
+			return {
+				tone: 'warning',
+				headline: 'A hint counts as a miss.',
+				body: 'Ask again to see it.'
+			};
 		if (hinted) {
 			if (trainer.hint === 1) {
 				const role = positionOf(fen).board.getRole(parseSquare(hinted.slice(0, 2))!);
@@ -182,8 +207,9 @@
 		{
 			icon: 'hint',
 			label: 'Hint',
-			onclick: () => trainer.showHint(),
-			disabled: !trainer.canMove || trainer.hint >= 2
+			onclick: hint,
+			disabled: !trainer.canMove || trainer.hint >= 2,
+			on: warned
 		},
 		{
 			icon: 'eye',
@@ -219,7 +245,7 @@
 		typing,
 		actions: {
 			flip: { run: flip },
-			hint: { run: () => trainer.showHint(), when: () => trainer.canMove && trainer.hint < 2 },
+			hint: { run: hint, when: () => trainer.canMove && trainer.hint < 2 },
 			nextPuzzle: { run: () => void trainer.next(), when: () => done }
 		}
 	});
