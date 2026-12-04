@@ -176,3 +176,15 @@ test("a friend's rematch offer is accepted from the one rematch button", async (
 	for (const page of [ana, bo]) await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(ana.getByText('Bo wants a rematch.')).toHaveCount(0);
 });
+
+test('Back from the lobby returns to Play', async ({ page }) => {
+	await open(page, 'play');
+	await page
+		.getByText(/friend online/i)
+		.first()
+		.click();
+	await expect(page).toHaveURL(/\/p\/[\w-]+$/);
+	await expect(page.getByText('Send your friend the link below.')).toBeVisible();
+	await page.getByRole('button', { name: 'Back' }).filter({ visible: true }).first().click();
+	await expect(page).toHaveURL(/\/play$/);
+});

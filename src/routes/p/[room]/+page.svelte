@@ -193,7 +193,7 @@
 </script>
 
 {#if match?.session && !holding}
-	<NavBar title="vs {friendName(match.lobby.peer?.name)}" parent={resolve('/')}>
+	<NavBar title="vs {friendName(match.lobby.peer?.name)}" parent={resolve('/play')}>
 		{#snippet subtitle()}
 			{#if match?.session}
 				<OpeningName fens={match.session.fens.slice(0, match.session.ply + 1)} subtitle />
@@ -207,17 +207,17 @@
 		<Game session={match.session} {match} />
 	{/key}
 {:else if match}
-	<PushedPage title={lobbyTitle} parent={resolve('/')}>
+	<PushedPage title={lobbyTitle} parent={resolve('/play')}>
 		<Lobby {match} {link} {you} friendFace={friendSpec} onopening={(t) => keepTerms(t)} />
 	</PushedPage>
 {:else if elsewhere}
-	<PushedPage title="Play a friend" parent={resolve('/')}>
+	<PushedPage title="Play a friend" parent={resolve('/play')}>
 		<p class="elsewhere">
 			This game is open in another tab or window. Close it there to play here.
 		</p>
 	</PushedPage>
 {:else if missing}
-	<PushedPage title="Play a friend" parent={resolve('/')}>
+	<PushedPage title="Play a friend" parent={resolve('/play')}>
 		<EmptyState size="page" text="This link is missing its key. Ask your friend to send it again.">
 			{#snippet action()}
 				<Button variant="primary" href={resolve('/friend')} icon="link">Make a new link</Button>
