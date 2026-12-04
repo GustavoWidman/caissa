@@ -12,6 +12,7 @@
  */
 import { fromBase64Url, randomBytes, toBase64Url, utf8 } from '#lib/online/bytes.ts';
 import type { CredentialJSON, SyncClient } from './client.ts';
+import { deriveKeys } from './keys.ts';
 
 /** `navigator.credentials`, or a stand-in for it in tests. */
 export type Credentials = Pick<CredentialsContainer, 'create' | 'get'>;
@@ -209,7 +210,9 @@ export async function addPasskey(options: {
 /**
  * Lets the player pick any of their passkeys for this site, and gets the sync key it carries:
  * unwrapped with its `prf` output when the server keeps a wrapped key for it, or else from the
- * server, which verifies the assertion.
+ * server, which verifies the assertion. Either way, the key counts only when it derives the
+ * account the passkey was made for, which the authenticator gives as the user handle: a server
+ * cannot hand a device the key of an account of its own choosing.
  */
 export async function signInWithPasskey(options: {
 	readonly credentials: Credentials;
@@ -227,15 +230,18 @@ export async function signInWithPasskey(options: {
 		})
 	);
 	if (asserted === 'cancelled') return { kind: 'cancelled' };
+	const account = encoded((asserted.response as AuthenticatorAssertionResponse).userHandle);
+	if (!account) return { kind: 'unknown' };
+	const owns = async (key: string) => (await deriveKeys(key)).id === account;
 	const prf = prfOf(asserted);
 	if (prf) {
 		const wrapped = await options.client.getPasskey(await hashOf(asserted));
 		const key = wrapped && (await unwrap(prf, wrapped));
-		if (key) return { kind: 'key', key };
+		if (key && (await owns(key))) return { kind: 'key', key };
 	}
 	const key =
 		challenge && (await options.client.signInWithHeldPasskey(challenge, assertion(asserted)));
-	return key ? { kind: 'key', key } : { kind: 'unknown' };
+	return key && (await owns(key)) ? { kind: 'key', key } : { kind: 'unknown' };
 }
 
 type Signal = (credential: { rpId: string; credentialId: string }) => Promise<void>;
