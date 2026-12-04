@@ -385,3 +385,48 @@ test.describe('analysing a puzzle', () => {
 		await expect(page.getByText('Puzzle complete')).toBeVisible();
 	});
 });
+
+test.describe('the next puzzle', () => {
+	test.use({ serviceWorkers: 'block' });
+
+	test('cross-fades in over the last, with no piece moving across the board', async ({ page }) => {
+		await openSolver(page);
+		await dealt(page);
+		await page.getByRole('button', { name: 'Solution' }).click();
+		await expect(page.getByText('Solution shown')).toBeVisible();
+		await page.waitForTimeout(800);
+		await page.evaluate(() => {
+			const frames: { fading: boolean; moving: number }[] = [];
+			(window as unknown as { frames: typeof frames }).frames = frames;
+			const look = () => {
+				frames.push({
+					fading: document
+						.getAnimations()
+						.some(
+							(a) =>
+								a.playState === 'running' &&
+								a.effect instanceof KeyframeEffect &&
+								!!a.effect.pseudoElement?.includes('view-transition')
+						),
+					moving: Math.max(
+						0,
+						...[...document.querySelectorAll('cg-board')].map(
+							(board) => board.querySelectorAll('piece.anim').length
+						)
+					)
+				});
+				requestAnimationFrame(look);
+			};
+			requestAnimationFrame(look);
+		});
+		await page.getByRole('button', { name: 'Next puzzle' }).click();
+		await dealt(page);
+		await page.waitForTimeout(500);
+		const frames = await page.evaluate(
+			() => (window as unknown as { frames: { fading: boolean; moving: number }[] }).frames
+		);
+		// The change spreads over several frames, and at most the set-up move slides.
+		expect(frames.filter((f) => f.fading).length).toBeGreaterThan(1);
+		expect(Math.max(...frames.map((f) => f.moving))).toBeLessThanOrEqual(2);
+	});
+});

@@ -6,7 +6,8 @@
 </script>
 
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { MediaQuery } from 'svelte/reactivity';
 	import type { DrawShape } from '@lichess-org/chessground/draw';
 	import { parseSquare } from 'chessops/util';
@@ -25,6 +26,7 @@
 	import { countOf } from '#lib/puzzles/catalog.ts';
 	import { ratingChange, streakOf } from '#lib/puzzles/rating.ts';
 	import { solverOf } from '#lib/puzzles/solve.ts';
+	import { SCREEN_MOTION } from '#lib/shell/screens.ts';
 	import { themeLabel } from '#lib/puzzles/themes.ts';
 	import { PuzzleTrainer } from '#lib/puzzles/trainer.svelte.ts';
 	import type { MoveClass } from '#lib/review/index.ts';
@@ -246,9 +248,31 @@
 	});
 
 	/** Trains the mix from the next puzzle on, and says so in the address for a reload. */
+	/**
+	 * Deals another puzzle as the screen cross-fades from the last, as one screen swaps for
+	 * another of its kind: the board, its orientation included, never changes in one frame, and
+	 * no piece moves across it.
+	 */
+	function swap(change: () => Promise<void>) {
+		const root = document.documentElement;
+		if (!document.startViewTransition || prefersReducedMotion.current || root.dataset.navigation)
+			return void change();
+		const motion = SCREEN_MOTION[desktop.current ? 'desktop' : 'phone'].swap;
+		root.dataset.navigation = motion;
+		const transition = document.startViewTransition(async () => {
+			await change();
+			await tick();
+		});
+		void transition.finished.finally(() => {
+			if (root.dataset.navigation === motion) delete root.dataset.navigation;
+		});
+	}
+
+	const next = () => swap(() => trainer.next());
+
 	function mix() {
 		replaceState(resolve('/puzzles/solve'), page.state);
-		void trainer.train(null);
+		swap(() => trainer.train(null));
 	}
 
 	const typing = new MoveTyping(
@@ -261,7 +285,7 @@
 		actions: {
 			flip: { run: flip },
 			hint: { run: hint, when: () => trainer.canMove && trainer.hint < 2 },
-			nextPuzzle: { run: () => void trainer.next(), when: () => done }
+			nextPuzzle: { run: next, when: () => done }
 		}
 	});
 </script>
@@ -313,9 +337,7 @@
 		<Button variant="primary" {size} icon="undo" onclick={() => trainer.retry()}>Retry</Button>
 	{:else if choice === 'done'}
 		<Button {size} icon="analysis" href={analyse}>Analyse</Button>
-		<Button variant="primary" {size} icon="next" onclick={() => void trainer.next()}>
-			Next puzzle
-		</Button>
+		<Button variant="primary" {size} icon="next" onclick={next}>Next puzzle</Button>
 	{/if}
 {/snippet}
 
