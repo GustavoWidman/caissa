@@ -158,10 +158,10 @@
 		text-align: left;
 	}
 
+	/* A long name takes a second line rather than losing its end. */
 	.name {
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
+		min-width: 0;
+		line-height: var(--leading-snug);
 	}
 
 	.count {
