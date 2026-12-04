@@ -37,6 +37,8 @@
 	--current: color-mix(in srgb, var(--text) 14%, transparent);
 	/* What is picked among choices: a primary border, this inner ring and a --primary-soft fill. */
 	--ring-selected: inset 0 0 0 1px var(--primary);
+	/* What is picked among pictures, which a fill would not show on: a ring off its edge. */
+	--ring-selected-image: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary);
 
 	--track: light-dark(#d3d0c9, #4a4844);
 	--selected: light-dark(#ffffff, #4f4d49);

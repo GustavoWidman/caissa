@@ -7,7 +7,7 @@
 	import Sheet from '#lib/ui/Sheet.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
 	import Toggle from '#lib/ui/Toggle.svelte';
-	import Choices from '../../play/Choices.svelte';
+	import Choices from '#lib/ui/Choices.svelte';
 	import { colorOf } from '../lobby.ts';
 
 	interface Props {

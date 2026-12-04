@@ -21,7 +21,7 @@
 	import Icon from '#lib/ui/Icon.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import Toggle from '#lib/ui/Toggle.svelte';
-	import Choices from './Choices.svelte';
+	import Choices from '#lib/ui/Choices.svelte';
 	import { lastChoice, launch, rememberChoice, type SetupChoice } from './handoff.ts';
 
 	const FRIEND = 'friend';
