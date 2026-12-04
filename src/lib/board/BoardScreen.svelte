@@ -162,9 +162,15 @@
 					{#if open}<div class="room"></div>{/if}
 				</div>
 				{#if long}
-					<button type="button" class="more" aria-expanded={open} onclick={() => (open = !open)}>
-						<span class="turn" class:up={open}><Icon name="chevron" size={14} /></span>
-						{open ? 'Show less' : 'Read more'}
+					<button
+						type="button"
+						class="more hit-area"
+						aria-expanded={open}
+						aria-label={open ? 'Show less' : 'Read more'}
+						title={open ? 'Show less' : 'Read more'}
+						onclick={() => (open = !open)}
+					>
+						<span class="turn" class:up={open}><Icon name="chevron" size={16} /></span>
 					</button>
 				{/if}
 			</div>
@@ -327,7 +333,10 @@
 		height: calc(1.75rem + 2 * var(--space-1));
 	}
 
-	/* At the foot's far end, where the last line fades out, clear of the first lines. */
+	/*
+	 * Under the speaker's face, in the column the face keeps clear of the words, so it covers
+	 * neither. Drawn small, it takes a finger's size on a touch screen.
+	 */
 	.more {
 		position: absolute;
 		right: var(--space-3);
@@ -335,16 +344,14 @@
 		z-index: var(--z-speech);
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-1);
-		min-height: 1.75rem;
-		padding: 0 var(--space-3);
+		justify-content: center;
+		width: 2.5rem;
+		height: 1.75rem;
+		padding: 0;
 		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-full);
 		background: var(--surface-2);
 		color: var(--text);
-		font: inherit;
-		font-size: var(--text-xs);
-		font-weight: var(--weight-medium);
 		cursor: pointer;
 	}
 
