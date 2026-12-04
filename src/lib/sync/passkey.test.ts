@@ -30,10 +30,12 @@ const clientData = (type: string, challenge: BufferSource) =>
 /**
  * A password manager that syncs its passkeys between the player's devices. Each passkey's `prf`
  * is HMAC-SHA-256 of the salt under a secret of its own; `prf: false` makes the manager run
- * without it, as Bitwarden on iPhone does.
+ * without it, as Bitwarden on iPhone does. An assertion carries the user handle the passkey was
+ * made with, unless `userHandle: false`.
  */
-function passwordManager(options: { prf?: boolean } = {}) {
+function passwordManager(options: { prf?: boolean; userHandle?: boolean } = {}) {
 	const secrets = new Map<string, Buffer>();
+	const users = new Map<string, ArrayBuffer>();
 	const seen: Seen[] = [];
 	let picked: string | undefined;
 	let prf = options.prf !== false;
@@ -56,6 +58,7 @@ function passwordManager(options: { prf?: boolean } = {}) {
 			seen.push(request!);
 			const id = randomBytes(16).toString('base64url');
 			secrets.set(id, randomBytes(32));
+			users.set(id, buffer(request!.publicKey!.user.id as Uint8Array));
 			picked = id;
 			return credential(
 				id,
@@ -76,7 +79,7 @@ function passwordManager(options: { prf?: boolean } = {}) {
 				clientDataJSON: clientData('webauthn.get', request!.publicKey!.challenge),
 				authenticatorData: buffer(randomBytes(37)),
 				signature: buffer(randomBytes(64)),
-				userHandle: null
+				userHandle: options.userHandle === false ? null : users.get(id)!
 			};
 			const first = request?.publicKey?.extensions?.prf?.eval?.first as Uint8Array | undefined;
 			if (!prf || !first) return credential(id, {}, response);
@@ -154,6 +157,23 @@ async function added(
 const signIn = (server: FakeServer, manager: ReturnType<typeof passwordManager>) =>
 	signInWithPasskey({ credentials: manager.credentials, client: stranger(server) });
 
+/**
+ * A server that keeps no wrapped key for any passkey and answers every assertion with `key`,
+ * as one that wants a new device to sync into an account of its choosing would.
+ */
+function handingOut(server: FakeServer, key: string) {
+	return syncClient({
+		origin: ORIGIN,
+		fetch: async (input, init) => {
+			const { pathname } = new URL(input instanceof Request ? input.url : input);
+			if (pathname === '/sync/v1/passkeys/assertions') return Response.json({ key });
+			if (/^\/sync\/v1\/passkeys\/[^/]+$/.test(pathname) && (init?.method ?? 'GET') === 'GET')
+				return Response.json({ error: 'not_found' }, { status: 404 });
+			return server.fetch(input, init);
+		}
+	});
+}
+
 describe('a wrapped sync key', () => {
 	const prf = new Uint8Array(32).fill(7);
 
@@ -229,6 +249,43 @@ describe('a passkey with prf', () => {
 		expect((await added(server, manager)).result).toBe('cancelled');
 		expect(dropped).toHaveLength(1);
 		expect(await signIn(server, manager)).toEqual({ kind: 'cancelled' });
+	});
+});
+
+describe('a sync key the server hands out for a passkey', () => {
+	it("is refused when it is not the key of the passkey's own account", async () => {
+		for (const prf of [true, false]) {
+			const server = new FakeServer();
+			const manager = passwordManager({ prf });
+			await added(server, manager);
+			const client = handingOut(server, newSyncKey());
+
+			expect(await signInWithPasskey({ credentials: manager.credentials, client })).toEqual({
+				kind: 'unknown'
+			});
+		}
+	});
+
+	it("is taken when it is the passkey's own account's key", async () => {
+		const server = new FakeServer();
+		const manager = passwordManager({ prf: false });
+		const { key } = await added(server, manager);
+		const client = handingOut(server, key);
+
+		expect(await signInWithPasskey({ credentials: manager.credentials, client })).toEqual({
+			kind: 'key',
+			key
+		});
+	});
+
+	it('is refused when the password manager gives no user handle to check it against', async () => {
+		for (const prf of [true, false]) {
+			const server = new FakeServer();
+			const manager = passwordManager({ prf, userHandle: false });
+			await added(server, manager);
+
+			expect(await signIn(server, manager)).toEqual({ kind: 'unknown' });
+		}
 	});
 });
 
