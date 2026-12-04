@@ -11,7 +11,6 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import type { Color } from '#lib/chess/types.ts';
 	import ClassBadge from './ClassBadge.svelte';
-	import EmptyState from './EmptyState.svelte';
 
 	interface Props {
 		moves: readonly MoveListItem[];
@@ -103,9 +102,6 @@
 {/snippet}
 
 <div class="move-list" bind:this={scroller}>
-	{#if moves.length === 0}
-		<div class="placeholder"><EmptyState text="No moves yet" /></div>
-	{/if}
 	<ol bind:this={list}>
 		{#each rows as row (row.number)}
 			<li class:odd={row.number % 2 === 1}>
@@ -180,10 +176,6 @@
 		color: var(--text-faint);
 	}
 
-	.placeholder {
-		padding: var(--space-4);
-	}
-
 	@media (max-width: 759px) {
 		/* The strip fades at its edges, so a move passing out of sight never shows sliced. */
 		.move-list {
@@ -235,10 +227,6 @@
 
 		.move.empty:empty {
 			display: none;
-		}
-
-		.placeholder {
-			padding: var(--space-2) var(--space-4);
 		}
 	}
 </style>

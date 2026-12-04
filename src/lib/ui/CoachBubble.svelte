@@ -111,7 +111,9 @@
 		gap: var(--space-1);
 	}
 
+	/* The bubble spans the row to the face, so its edge holds still as the note changes. */
 	.spoken :global(.bubble) {
+		flex: 1;
 		min-width: 0;
 	}
 
