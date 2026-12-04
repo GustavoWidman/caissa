@@ -200,7 +200,7 @@
 	.sub {
 		margin-top: var(--space-2);
 		font-size: var(--text-sm);
-		font-weight: 650;
+		font-weight: var(--weight-medium);
 	}
 
 	.clocks {

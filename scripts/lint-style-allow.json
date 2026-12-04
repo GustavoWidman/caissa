@@ -1,13 +1,6 @@
 {
-	"src/lib/analysis/EvalGraph.svelte": {
-		"weight": 1
-	},
-	"src/lib/analysis/ReviewSummary.svelte": {
-		"weight": 1
-	},
 	"src/lib/analysis/TreeMoves.svelte": {
-		"leading": 2,
-		"weight": 2
+		"leading": 2
 	},
 	"src/lib/board/Board.svelte": {
 		"z-index": 1
@@ -19,24 +12,14 @@
 	"src/lib/board/flourishes/Flourishes.svelte": {
 		"z-index": 1
 	},
-	"src/lib/keys/ShortcutsSheet.svelte": {
-		"weight": 1
-	},
 	"src/lib/shell/Sidebar.svelte": {
-		"leading": 1,
-		"weight": 2
+		"leading": 1
 	},
 	"src/lib/ui/Clock.svelte": {
 		"transition-list": 1
 	},
-	"src/lib/ui/CoachBubble.svelte": {
-		"weight": 2
-	},
 	"src/lib/ui/EvalBar.svelte": {
 		"motion": 1
-	},
-	"src/lib/ui/NavBar.svelte": {
-		"weight": 1
 	},
 	"src/lib/ui/OpeningName.svelte": {
 		"leading": 1
@@ -52,12 +35,6 @@
 		"transition-list": 2,
 		"weight": 8
 	},
-	"src/routes/p/[room]/Lobby.svelte": {
-		"weight": 2
-	},
-	"src/routes/p/[room]/TermsSheet.svelte": {
-		"weight": 1
-	},
 	"src/routes/play/+page.svelte": {
 		"z-index": 1
 	},
@@ -65,14 +42,9 @@
 		"motion": 1
 	},
 	"src/routes/play/[id]/Game.svelte": {
-		"weight": 1,
 		"z-index": 1
 	},
 	"src/routes/play/[id]/ResultCard.svelte": {
-		"leading": 1,
-		"weight": 2
-	},
-	"src/routes/puzzles/+page.svelte": {
-		"weight": 4
+		"leading": 1
 	}
 }

@@ -126,7 +126,7 @@
 
 	.name {
 		max-width: 100%;
-		font-weight: 650;
+		font-weight: var(--weight-medium);
 		font-size: var(--text-sm);
 		overflow: hidden;
 		text-overflow: ellipsis;

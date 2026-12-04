@@ -278,7 +278,7 @@
 
 	h2 {
 		font-size: var(--text-2xl);
-		font-weight: 750;
+		font-weight: var(--weight-bold);
 		line-height: 1.15;
 	}
 
@@ -321,7 +321,7 @@
 	.name {
 		display: block;
 		margin-top: var(--space-2);
-		font-weight: 650;
+		font-weight: var(--weight-medium);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;

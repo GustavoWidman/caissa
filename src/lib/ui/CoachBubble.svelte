@@ -131,7 +131,7 @@
 	.name {
 		flex: 1;
 		min-width: 0;
-		font-weight: 650;
+		font-weight: var(--weight-medium);
 	}
 
 	.class {
@@ -140,7 +140,7 @@
 		gap: var(--space-1);
 		color: color-mix(in srgb, var(--accent) 70%, var(--text));
 		font-size: var(--text-sm);
-		font-weight: 650;
+		font-weight: var(--weight-medium);
 	}
 
 	.headline {

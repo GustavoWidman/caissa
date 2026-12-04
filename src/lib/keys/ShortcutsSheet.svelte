@@ -95,7 +95,7 @@
 		background: var(--surface-2);
 		font-family: var(--font-mono);
 		font-size: var(--text-xs);
-		font-weight: 650;
+		font-weight: var(--weight-medium);
 		text-align: center;
 	}
 </style>

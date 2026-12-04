@@ -474,7 +474,7 @@
 		background: var(--surface-2);
 		color: var(--text);
 		font-size: var(--text-sm);
-		font-weight: 650;
+		font-weight: var(--weight-medium);
 		cursor: pointer;
 	}
 
@@ -502,7 +502,7 @@
 	}
 
 	.rating {
-		font-weight: 750;
+		font-weight: var(--weight-bold);
 		line-height: var(--leading-none);
 	}
 
@@ -531,7 +531,7 @@
 		flex: none;
 		color: var(--text-muted);
 		font-size: var(--text-sm);
-		font-weight: 650;
+		font-weight: var(--weight-medium);
 	}
 
 	.recent {
@@ -572,7 +572,7 @@
 
 	.about a {
 		color: var(--text-muted);
-		font-weight: 650;
+		font-weight: var(--weight-medium);
 	}
 
 	.decision {

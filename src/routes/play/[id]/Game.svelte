@@ -1029,7 +1029,7 @@
 
 	.locked dd {
 		margin: 0;
-		font-weight: 650;
+		font-weight: var(--weight-medium);
 		text-align: right;
 	}
 
