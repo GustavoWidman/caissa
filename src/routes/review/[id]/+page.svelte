@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { prefersReducedMotion } from 'svelte/motion';
 	import { MediaQuery } from 'svelte/reactivity';
 	import type { DrawShape } from '@lichess-org/chessground/draw';
 	import type { Key } from '@lichess-org/chessground/types';
@@ -14,6 +13,7 @@
 	import { REVIEW_DEPTH } from '#lib/analysis/runner.ts';
 	import { ReviewSession, studentOf } from '#lib/analysis/session.svelte.ts';
 	import Board from '#lib/board/Board.svelte';
+	import BoardScreen from '#lib/board/BoardScreen.svelte';
 	import { coachShapes } from '#lib/board/overlays.ts';
 	import { loadOpeningBook } from '#lib/chess/openings.ts';
 	import { toPgn } from '#lib/chess/pgn.ts';
@@ -34,6 +34,8 @@
 	import NavBar from '#lib/ui/NavBar.svelte';
 	import OpeningName from '#lib/ui/OpeningName.svelte';
 	import PlayerBar from '#lib/ui/PlayerBar.svelte';
+	import Sheet from '#lib/ui/Sheet.svelte';
+	import Toolbar, { type Tool } from '#lib/ui/Toolbar.svelte';
 	import { MOVE_CLASSES, annotationShape } from '#lib/ui/classes.ts';
 	import { getStore } from '../../store.ts';
 
@@ -58,13 +60,19 @@
 		'forced'
 	]);
 
-	const phone = new MediaQuery('(max-width: 759px)');
+	const desktop = new MediaQuery('(min-width: 760px)');
+	/**
+	 * Whether a phone has the height for the graph under the board as well, with the board
+	 * still as wide as the screen under a nav bar, a status bar and a home indicator.
+	 */
+	const tall = new MediaQuery('(min-height: 820px)');
 	const session = new ReviewSession();
 	let mode = $state<'summary' | 'moves'>('summary');
 	let ply = $state(0);
 	let orientation = $state<Color>('white');
 	let retry = $state.raw<Retry>({ kind: 'off' });
 	let copied = $state(false);
+	let moreOpen = $state(false);
 	let analyser: Promise<Analyser> | undefined;
 
 	const game = $derived(session.game);
@@ -222,6 +230,11 @@
 			: []
 	);
 	const nextMoment = $derived(moments.find((m) => m > ply));
+	const momentCount = $derived(
+		moments.length === 1
+			? '1 key moment'
+			: `${moments.length === 0 ? 'No' : moments.length} key moments`
+	);
 
 	const canRetry = $derived(
 		retry.kind === 'off' &&
@@ -252,12 +265,10 @@
 	function start() {
 		mode = 'moves';
 		go(1);
-		window.scrollTo({ top: 0 });
 	}
 
 	function setRetry(kind: 'trying' | 'shown') {
 		retry = { kind, ply: retry.kind === 'off' ? ply : retry.ply };
-		window.scrollTo({ top: 0, behavior: prefersReducedMotion.current ? 'instant' : 'smooth' });
 	}
 
 	function nextMistake() {
@@ -292,6 +303,8 @@
 		setTimeout(() => (copied = false), 1600);
 	}
 
+	const flip = () => (orientation = other(orientation));
+
 	const stepping = () => mode === 'moves';
 	useShortcuts({
 		screen: () => 'review',
@@ -300,12 +313,39 @@
 			forward: { run: () => go(ply + 1), when: stepping },
 			start: { run: () => go(0), when: stepping },
 			end: { run: () => go(fens.length - 1), when: stepping },
-			flip: { run: () => (orientation = other(orientation)) },
+			flip: { run: flip },
 			nextMoment: { run: nextMistake, when: () => stepping() && nextMoment !== undefined }
 		}
 	});
 
 	const top = $derived(other(orientation));
+	const last = $derived(fens.length - 1);
+
+	const steps = $derived<Tool[]>([
+		{ icon: 'first', label: 'Start', onclick: () => go(0), disabled: ply === 0 },
+		{
+			icon: 'prev',
+			label: 'Previous move',
+			caption: 'Previous',
+			onclick: () => go(ply - 1),
+			disabled: ply === 0
+		},
+		{
+			icon: 'next',
+			label: 'Next move',
+			caption: 'Next',
+			onclick: () => go(ply + 1),
+			disabled: ply === last
+		},
+		{ icon: 'last', label: 'End', onclick: () => go(last), disabled: ply === last },
+		{
+			icon: 'alert',
+			label: 'Next mistake',
+			caption: 'Mistake',
+			onclick: nextMistake,
+			disabled: nextMoment === undefined
+		}
+	]);
 </script>
 
 <svelte:head><title>Game review · caissa</title></svelte:head>
@@ -315,145 +355,175 @@
 		{#if mode === 'moves'}
 			<Button size="sm" variant="ghost" onclick={() => (mode = 'summary')}>Summary</Button>
 		{/if}
+		<IconButton icon="more" label="More" size="lg" onclick={() => (moreOpen = true)} />
 	{/snippet}
 </NavBar>
 
+{#snippet graph()}
+	<EvalGraph
+		{points}
+		total={fens.length}
+		marks={graphMarks}
+		current={mode === 'summary' ? last : ply}
+		{describe}
+		onjump={(index) => {
+			mode = 'moves';
+			go(index);
+		}}
+	/>
+{/snippet}
+
+{#snippet graphStrip()}
+	<div class="strip-graph">{@render graph()}</div>
+{/snippet}
+
+{#snippet summary()}
+	<div class="summary-scroll">
+		<ReviewSummary {review} settled={phase.kind === 'ready'} players={players!} {graph} />
+	</div>
+{/snippet}
+
+<!-- How far the analysis is, in a box that keeps its height once it is done. -->
+{#snippet analysisState(opening: boolean)}
+	<div class="analysis">
+		{#if phase.kind === 'analysing'}
+			<p class="status tabular" role="status">Analysing {progress}%</p>
+		{:else if phase.kind === 'failed'}
+			<p class="status failed" role="status">Analysis failed</p>
+		{:else}
+			<p class="status settled">{momentCount}</p>
+		{/if}
+		<div class="progress" class:done={phase.kind !== 'analysing'} aria-hidden="true">
+			<span style:scale="{progress / 100} 1"></span>
+		</div>
+		{#if opening && phase.kind === 'ready' && review?.opening}
+			<p class="opening-line">
+				<span class="eco">{review.opening.eco}</span>
+				{review.opening.name}
+			</p>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet retryActions()}
+	{#if canRetry}
+		<Button size="sm" variant="primary" onclick={() => setRetry('trying')}>Retry</Button>
+	{:else if retry.kind === 'judged' || retry.kind === 'shown'}
+		{#if retry.kind === 'shown' || retry.verdict === 'miss'}
+			<Button size="sm" onclick={() => setRetry('trying')}>Try again</Button>
+		{/if}
+		{#if retry.kind === 'judged' && retry.verdict !== 'best'}
+			<Button size="sm" onclick={() => setRetry('shown')}>Show</Button>
+		{/if}
+		<Button size="sm" variant="primary" onclick={nextMistake}>Next</Button>
+	{:else if retry.kind === 'trying'}
+		<Button size="sm" onclick={() => go(ply)}>Cancel</Button>
+	{/if}
+{/snippet}
+
+{#snippet startChoice()}
+	<Button variant="primary" size="lg" block onclick={start} disabled={!review}>Start review</Button>
+{/snippet}
+
 {#if phase.kind === 'missing'}
-	<p class="message">
+	<p class="missing">
 		This game is not on this device.
 		<Button size="sm" variant="ghost" href={resolve('/games')}>Your games</Button>
 	</p>
 {:else if game && players}
-	<div class="review" class:summary-mode={mode === 'summary'}>
-		{#if !(phone.current && mode === 'summary')}
-			<section class="stage" aria-label="Board">
-				<PlayerBar
-					name={players[top].name}
-					face={players[top].face}
-					rating={ratingOf(game[top])}
-					color={top}
-					fen={view.fen}
-				/>
-				<div class="board-row">
-					<div class="eval">
-						<EvalBar {score} {orientation} direction={phone.current ? 'horizontal' : 'vertical'} />
-					</div>
-					<Board
-						fen={view.fen}
-						{line}
-						{orientation}
-						movable={retry.kind === 'trying' ? student : null}
-						lastMove={view.lastMove}
-						lastMoveClass={view.moveClass}
-						shapes={view.shapes}
-						onmove={tryMove}
-					/>
-				</div>
-				<PlayerBar
-					name={players[orientation].name}
-					face={players[orientation].face}
-					rating={ratingOf(game[orientation])}
-					color={orientation}
-					fen={view.fen}
-				/>
-			</section>
-		{/if}
+	<BoardScreen
+		screen="review"
+		phoneBoard={desktop.current || mode === 'moves'}
+		strip={tall.current ? graphStrip : undefined}
+		--desk-message="13rem"
+	>
+		{#snippet opponent()}
+			<PlayerBar
+				name={players[top].name}
+				face={players[top].face}
+				rating={ratingOf(game[top])}
+				color={top}
+				fen={view.fen}
+			/>
+		{/snippet}
+		{#snippet own()}
+			<PlayerBar
+				name={players[orientation].name}
+				face={players[orientation].face}
+				rating={ratingOf(game[orientation])}
+				color={orientation}
+				fen={view.fen}
+			/>
+		{/snippet}
 
-		<aside class="panel">
-			<header>
-				<h1>Game review</h1>
-				{#if phase.kind === 'analysing'}
-					<span class="status tabular" role="status">Analysing {progress}%</span>
-				{:else if phase.kind === 'failed'}
-					<span class="status failed" role="status">Analysis failed</span>
-				{:else if mode === 'moves'}
-					<Button size="sm" variant="ghost" onclick={() => (mode = 'summary')}>Summary</Button>
-				{/if}
-			</header>
-			{#if phase.kind === 'analysing'}
-				<div class="progress" aria-hidden="true">
-					<span style:scale="{progress / 100} 1"></span>
-				</div>
-			{/if}
+		{#snippet evaluation()}
+			<EvalBar {score} {orientation} direction={desktop.current ? 'vertical' : 'horizontal'} />
+		{/snippet}
 
-			{#snippet graph()}
-				<EvalGraph
-					{points}
-					total={fens.length}
-					marks={graphMarks}
-					current={mode === 'summary' ? fens.length - 1 : ply}
-					{describe}
-					onjump={(index) => {
-						mode = 'moves';
-						go(index);
-					}}
+		{#snippet board()}
+			<Board
+				fen={view.fen}
+				{line}
+				{orientation}
+				movable={retry.kind === 'trying' ? student : null}
+				lastMove={view.lastMove}
+				lastMoveClass={view.moveClass}
+				shapes={view.shapes}
+				onmove={tryMove}
+			/>
+		{/snippet}
+
+		{#snippet message()}
+			{#if mode === 'moves'}
+				<CoachBubble
+					tone={note.note.tone}
+					headline={note.note.headline}
+					body={note.note.body}
+					moveClass={note.moveClass}
+					actions={retryActions}
+					variant={desktop.current ? 'card' : 'speech'}
 				/>
-			{/snippet}
-
-			{#if mode === 'summary'}
-				<div class="summary-body">
-					<ReviewSummary {review} settled={phase.kind === 'ready'} {players} {graph} />
-				</div>
-				<div class="footer">
-					<Button variant="primary" size="lg" block onclick={start} disabled={!review}>
-						Start review
-					</Button>
-				</div>
+			{:else if desktop.current}
+				{@render analysisState(true)}
 			{:else}
-				<div class="coach">
-					<CoachBubble
-						tone={note.note.tone}
-						headline={note.note.headline}
-						body={note.note.body}
-						moveClass={note.moveClass}
-					>
-						{#snippet actions()}
-							{#if canRetry}
-								<Button size="sm" variant="primary" onclick={() => setRetry('trying')}>
-									Retry
-								</Button>
-							{:else if retry.kind === 'judged' || retry.kind === 'shown'}
-								{#if retry.kind === 'shown' || retry.verdict === 'miss'}
-									<Button size="sm" onclick={() => setRetry('trying')}>Try again</Button>
-								{/if}
-								{#if retry.kind === 'judged' && retry.verdict !== 'best'}
-									<Button size="sm" onclick={() => setRetry('shown')}>Show</Button>
-								{/if}
-								<Button size="sm" variant="primary" onclick={nextMistake}>Next</Button>
-							{:else if retry.kind === 'trying'}
-								<Button size="sm" variant="ghost" onclick={() => go(ply)}>Cancel</Button>
-							{/if}
-						{/snippet}
-					</CoachBubble>
-				</div>
+				{@render analysisState(false)}
+				{@render summary()}
+			{/if}
+		{/snippet}
 
-				<div class="controls">
-					<IconButton icon="first" label="First move" onclick={() => go(0)} disabled={ply === 0} />
-					<IconButton
-						icon="prev"
-						label="Previous move"
-						onclick={() => go(ply - 1)}
-						disabled={ply === 0}
-					/>
-					<IconButton
-						icon="next"
-						label="Next move"
-						onclick={() => go(ply + 1)}
-						disabled={ply === fens.length - 1}
-					/>
-					<IconButton
-						icon="last"
-						label="Last move"
-						onclick={() => go(fens.length - 1)}
-						disabled={ply === fens.length - 1}
-					/>
-					<Button size="sm" onclick={nextMistake} disabled={nextMoment === undefined}>
-						Next mistake
-					</Button>
-				</div>
+		{#snippet controls()}
+			<Toolbar
+				label="Review controls"
+				tools={steps}
+				variant={desktop.current ? 'tile' : 'bar'}
+				decision={mode === 'summary' ? startChoice : undefined}
+				decisionKey="summary"
+			/>
+		{/snippet}
 
-				<div class="graph-slot">{@render graph()}</div>
+		{#snippet head()}
+			<h1 class="title">Game review</h1>
+			<div class="head-tools">
+				<IconButton icon="flip" label="Flip board" onclick={flip} />
+				<IconButton
+					icon="analysis"
+					label="Analyse"
+					href={`${resolve('/analysis')}?game=${game.id}&ply=${ply}`}
+				/>
+				<IconButton
+					icon={copied ? 'check' : 'copy'}
+					label={copied ? 'Copied' : 'Copy PGN'}
+					onclick={copyPgn}
+				/>
+				<IconButton icon="download" label="Download PGN" onclick={() => downloadPgn(game)} />
+			</div>
+		{/snippet}
 
+		{#snippet panel()}
+			{#if mode === 'summary'}
+				{@render summary()}
+			{:else}
+				<div class="panel-graph">{@render graph()}</div>
 				<OpeningName fens={fens.slice(0, ply + 1)} />
 				<MoveList
 					moves={moveItems}
@@ -462,33 +532,35 @@
 					firstColor={turnOf(game.startFen)}
 					firstMoveNumber={Number(game.startFen.split(' ')[5])}
 				/>
-
-				<div class="tools">
-					<IconButton
-						icon="flip"
-						label="Flip board"
-						onclick={() => (orientation = other(orientation))}
-					/>
-					<Button
-						size="sm"
-						variant="ghost"
-						icon="analysis"
-						href={`${resolve('/analysis')}?game=${game.id}&ply=${ply}`}
-					>
-						Analyse
-					</Button>
-					<Button size="sm" variant="ghost" icon="share" onclick={copyPgn}>
-						{copied ? 'Copied' : 'Copy PGN'}
-					</Button>
-					<IconButton icon="download" label="Download PGN" onclick={() => downloadPgn(game!)} />
-				</div>
 			{/if}
-		</aside>
-	</div>
+		{/snippet}
+	</BoardScreen>
+
+	<Sheet bind:open={moreOpen} title="Game">
+		<div class="menu">
+			<Button
+				size="lg"
+				icon="flip"
+				onclick={() => {
+					flip();
+					moreOpen = false;
+				}}
+			>
+				Flip board
+			</Button>
+			<Button size="lg" icon="analysis" href={`${resolve('/analysis')}?game=${game.id}&ply=${ply}`}>
+				Analyse
+			</Button>
+			<Button size="lg" icon={copied ? 'check' : 'copy'} onclick={copyPgn}>
+				{copied ? 'Copied' : 'Copy PGN'}
+			</Button>
+			<Button size="lg" icon="download" onclick={() => downloadPgn(game)}>Download PGN</Button>
+		</div>
+	</Sheet>
 {/if}
 
 <style>
-	.message {
+	.missing {
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
@@ -496,39 +568,32 @@
 		color: var(--text-faint);
 	}
 
-	.review {
+	@media (max-width: 759px) {
+		.missing {
+			padding-top: calc(var(--space-2) + var(--status-bar) + var(--navbar-height));
+		}
+	}
+
+	.strip-graph {
+		--graph-height: 100%;
+		flex: 1;
+		align-self: stretch;
+		min-width: 0;
+		padding: var(--space-1) var(--space-2);
+	}
+
+	.summary-scroll {
+		flex: 1 1 0;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: thin;
+	}
+
+	.analysis {
+		flex: none;
 		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--space-3);
-		padding: calc(var(--space-2) + var(--status-bar)) var(--space-2) var(--space-4);
-	}
-
-	.stage {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-		min-width: 0;
-	}
-
-	.board-row {
-		position: relative;
-	}
-
-	.panel {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-		min-width: 0;
-		padding: var(--space-3);
-		background: var(--surface);
-		border-radius: var(--radius-lg);
-	}
-
-	header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		min-height: 2.125rem;
+		align-content: start;
 		gap: var(--space-2);
 	}
 
@@ -536,6 +601,10 @@
 		color: var(--text-muted);
 		font-size: var(--text-sm);
 		font-weight: var(--weight-medium);
+	}
+
+	.settled {
+		color: var(--text);
 	}
 
 	.failed {
@@ -547,6 +616,11 @@
 		border-radius: var(--radius-full);
 		background: var(--surface-3);
 		overflow: hidden;
+		transition: opacity var(--dur-slow) var(--ease-out);
+	}
+
+	.progress.done {
+		opacity: 0;
 	}
 
 	.progress span {
@@ -557,117 +631,41 @@
 		transition: scale var(--dur-data) var(--ease-out);
 	}
 
-	.controls {
+	.opening-line {
+		color: var(--text-muted);
+		font-size: var(--text-sm);
+	}
+
+	.eco {
+		margin-right: var(--space-1);
+		color: var(--text-faint);
+		font-weight: var(--weight-bold);
+	}
+
+	.title {
+		font-size: var(--text-xl);
+		white-space: nowrap;
+	}
+
+	.head-tools {
 		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: var(--space-1);
+		gap: var(--space-half);
 	}
 
-	.controls :global(.button) {
-		margin-left: var(--space-2);
+	.panel-graph {
+		padding: var(--space-3) var(--space-3) 0;
 	}
 
-	.tools {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-1);
-	}
-
-	@media (max-width: 759px) {
-		.message,
-		.review {
-			padding-top: calc(var(--space-2) + var(--status-bar) + var(--navbar-height));
-		}
-
-		header h1 {
-			display: none;
-		}
-
-		.summary-mode header:not(:has(.status)) {
-			display: none;
-		}
-
-		.footer {
-			position: sticky;
-			bottom: 0;
-			padding: var(--space-2) 0 calc(var(--space-2) + var(--safe-bottom));
-			background: var(--surface);
-		}
-
-		.review:not(.summary-mode) .panel {
-			padding: 0;
-			background: none;
-		}
-
-		.review:not(.summary-mode) header {
-			display: none;
-		}
-
-		/* The board spans the screen, out past the page's padding, square at the screen's edges. */
-		.board-row {
-			--board-radius: 0;
-			margin-inline: calc(-1 * var(--space-2));
-		}
-
-		.eval {
-			padding: 0 var(--space-2) var(--space-2);
-		}
-
-		.coach {
-			order: -2;
-		}
-
-		.controls {
-			order: -1;
-		}
+	.menu {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: var(--space-2);
+		padding-bottom: var(--space-3);
 	}
 
 	@media (min-width: 760px) {
-		.review {
-			grid-template-columns: minmax(0, min(100%, calc(var(--app-height) - 8.5rem))) min(
-					24rem,
-					max(20rem, 30vw)
-				);
-			justify-content: center;
-			align-items: start;
-			gap: var(--space-5);
-			padding: var(--space-5) calc(var(--space-5) + var(--eval-gutter));
-		}
-
-		.eval {
-			position: absolute;
-			inset: 0 calc(100% + var(--space-2)) 0 auto;
-		}
-
-		.panel {
-			position: sticky;
-			top: var(--space-5);
-			max-height: calc(var(--app-height) - 2 * var(--space-5));
-			padding: var(--space-4);
-			overflow: hidden;
-		}
-
-		.summary-body {
-			min-height: 0;
-			overflow-y: auto;
-		}
-
-		.panel :global(.move-list) {
-			flex: 1;
-			min-height: 6rem;
-		}
-	}
-
-	@media (min-width: 760px) and (max-aspect-ratio: 5/6) {
-		.review {
-			grid-template-columns: minmax(0, min(100%, calc(var(--app-height) - 26rem)));
-		}
-
-		.panel {
-			position: static;
-			max-height: none;
+		.summary-scroll {
+			padding: var(--space-3) var(--space-4);
 		}
 	}
 </style>
