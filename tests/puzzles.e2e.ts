@@ -180,7 +180,7 @@ test.describe('puzzles', () => {
 		}
 		await expect(page.getByText('Solved!')).toBeVisible();
 		await expect(page.locator('.score .change').filter({ visible: true })).toHaveText(/^\+\d+$/);
-		expect(Number(await rating(page).textContent())).toBeGreaterThan(1500);
+		await expect.poll(async () => Number(await rating(page).textContent())).toBeGreaterThan(1500);
 		await expect(page.getByRole('list', { name: 'Latest puzzles' })).toContainText('Solved');
 		await expect(page.getByRole('link', { name: `Puzzle ${puzzle.id}` })).toBeVisible();
 
@@ -194,7 +194,7 @@ test.describe('puzzles', () => {
 		const puzzle = await dealt(page);
 		await drag(page, wrongMove(puzzle.fen, puzzle.moves));
 		await expect(page.getByText('That’s not the move.')).toBeVisible();
-		expect(Number(await rating(page).textContent())).toBeLessThan(1500);
+		await expect.poll(async () => Number(await rating(page).textContent())).toBeLessThan(1500);
 
 		await page.getByRole('button', { name: 'Retry' }).click();
 		await expect(page.getByText('Try again')).toBeVisible();
@@ -223,7 +223,7 @@ test.describe('puzzles', () => {
 		await page.getByRole('button', { name: 'Hint' }).click();
 		await expect(page.getByText(/^Play \S+\.$/)).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Hint' })).toBeDisabled();
-		expect(Number(await rating(page).textContent())).toBeLessThan(1500);
+		await expect.poll(async () => Number(await rating(page).textContent())).toBeLessThan(1500);
 		await drag(page, puzzle.moves[1]!);
 		await expect(stage(page)).not.toHaveAttribute('data-ready', 'true');
 	});
