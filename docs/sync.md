@@ -525,6 +525,13 @@ database alone, such as a backup, hands out no sync key.
 The file is `--passkey-keys`, or `passkey-keys` beside the database. It holds one server key per
 line, 32 bytes in unpadded base64url. The first line seals, and every line opens. When the file
 does not exist, `caissa serve` creates it, readable by its own user only, with one new key.
+`caissa serve` refuses to start when the file is open to group or others.
+
+The key file must never be backed up with the database: whoever holds both holds the sync key of
+every server-held passkey. The default puts the file beside the database, where a backup of the
+whole directory takes both, so a server that runs long or is backed up whole should point
+`--passkey-keys` at a secret outside the database's directory, such as one its secrets manager
+writes.
 
 To rotate the key, put a new one on the first line, keep the old ones below it, and restart the
 server:
@@ -559,8 +566,9 @@ every other device then merges its whole copy into it and nothing is skipped.
 A database restored from a backup goes back in time. Restore one only with `caissa restore`,
 which gives every account a new epoch so that each device merges its whole copy into the
 restored account. The database holds only blobs that devices encrypted and sync keys sealed
-under the server key, so a backup of it can be stored anywhere the passkey keys file is not. Take one with SQLite, as `sqlite3 caissa.db ".backup backup.db"` does; a
-plain copy of the file misses what still sits in its WAL.
+under the server key, so a backup of it can be stored anywhere the passkey keys file is not.
+Take one with SQLite, as `sqlite3 caissa.db ".backup backup.db"` does; a plain copy of the file
+misses what still sits in its WAL.
 
 `caissa serve` holds an exclusive lock on `caissa.db.lock`, beside the database, for as long as
 it runs, and `caissa restore` takes the same lock or refuses. SQLite's own locks cannot tell

@@ -2,6 +2,25 @@
 {
   name = "caissa-server";
 
+  # The server keys of `secret` come from a file outside its state directory, which systemd
+  # hands the service as a credential.
+  nodes.secret = {
+    imports = [ self.nixosModules.default ];
+    services.caissa.server = {
+      enable = true;
+      port = 8790;
+      allowedOrigins = [ "https://caissa.test" ];
+      sync = {
+        signup = "invite";
+        passkeyKeysFile = "/etc/caissa-passkey-keys";
+      };
+    };
+    environment.etc."caissa-passkey-keys" = {
+      text = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n";
+      mode = "0400";
+    };
+  };
+
   nodes.machine =
     { pkgs, ... }:
     {
@@ -73,5 +92,22 @@
     machine.systemctl("start caissa-server.service")
     machine.wait_for_open_port(8790)
     machine.succeed("bun ${./sync-check.ts} http://127.0.0.1:8790 verify")
+
+    # a passkey keys file open to group or others keeps the service from starting
+    machine.systemctl("stop caissa-server.service")
+    machine.succeed("chmod 640 /var/lib/caissa/passkey-keys")
+    machine.systemctl("start caissa-server.service")
+    machine.wait_until_succeeds("journalctl -u caissa-server.service | grep -q 'chmod 600'", timeout=60)
+    machine.fail("curl -sf http://127.0.0.1:8790/relay/health")
+    machine.succeed("chmod 600 /var/lib/caissa/passkey-keys")
+    machine.systemctl("restart caissa-server.service")
+    machine.wait_for_open_port(8790, timeout=60)
+    machine.succeed("bun ${./sync-check.ts} http://127.0.0.1:8790 verify")
+
+    # a key file from outside the state directory serves, and nothing lands beside the database
+    secret.wait_for_unit("caissa-server.service")
+    secret.wait_for_open_port(8790, timeout=60)
+    secret.succeed("curl -sf http://127.0.0.1:8790/sync/v1")
+    secret.fail("test -e /var/lib/caissa/passkey-keys")
   '';
 }
