@@ -594,7 +594,7 @@
 		cursor: pointer;
 		transition:
 			var(--transition-control),
-			scale var(--dur-fast);
+			scale var(--dur-fast) var(--ease-out);
 	}
 
 	@media (hover: hover) {

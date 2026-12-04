@@ -59,7 +59,7 @@
 		translate: calc(100% * var(--index)) 0;
 		border-radius: var(--radius-sm);
 		background: var(--selected);
-		transition: translate var(--dur) var(--ease);
+		transition: translate var(--dur) var(--ease-in-out);
 	}
 
 	button {

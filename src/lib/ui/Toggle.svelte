@@ -85,7 +85,7 @@
 		height: 1.5rem;
 		border-radius: var(--radius-full);
 		background: var(--track);
-		transition: background-color var(--dur) var(--ease);
+		transition: background-color var(--dur) var(--ease-in-out);
 	}
 
 	.thumb {
@@ -96,7 +96,7 @@
 		height: 1.125rem;
 		border-radius: 50%;
 		background: var(--thumb);
-		transition: translate var(--dur) var(--ease);
+		transition: translate var(--dur) var(--ease-in-out);
 	}
 
 	input:checked + .track {
