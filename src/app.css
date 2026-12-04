@@ -373,7 +373,7 @@ a {
 }
 
 :root[data-navigation='back']::view-transition-old(root) {
-	z-index: 1;
+	z-index: var(--z-raised);
 	animation-name: screen-in;
 	animation-direction: reverse;
 }
@@ -405,14 +405,14 @@ p {
 
 h1 {
 	font-size: var(--text-2xl);
-	font-weight: 700;
-	line-height: 1.2;
+	font-weight: var(--weight-bold);
+	line-height: var(--leading-tight);
 	letter-spacing: -0.01em;
 }
 
 h2 {
 	font-size: var(--text-lg);
-	font-weight: 600;
+	font-weight: var(--weight-medium);
 	line-height: 1.3;
 }
 
@@ -480,7 +480,7 @@ input[type='range']::-webkit-slider-runnable-track {
 	--say: var(--space-6);
 	--side: clamp(16rem, 30cqw, 23rem);
 	--gap: var(--space-3);
-	--gutter: calc(var(--pad) + 20px + var(--space-2));
+	--gutter: calc(var(--pad) + var(--eval-gutter));
 	--size: min(
 		100cqw - var(--side) - var(--gap) - 2 * var(--gutter),
 		var(--app-height) - 2 * var(--pad) - var(--say) - 2 * var(--bar) - 2 * var(--space-2)

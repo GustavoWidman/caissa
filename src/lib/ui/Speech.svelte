@@ -44,7 +44,7 @@
 	.speech {
 		position: absolute;
 		left: 0;
-		z-index: 40;
+		z-index: var(--z-speech);
 		max-width: min(24rem, 100%);
 		pointer-events: none;
 	}
@@ -78,8 +78,8 @@
 		box-shadow: var(--shadow-2);
 		color: var(--text);
 		font-size: var(--text-sm);
-		font-weight: 600;
-		line-height: 1.35;
+		font-weight: var(--weight-medium);
+		line-height: var(--leading-snug);
 		transform-origin: 1.125rem 100%;
 	}
 

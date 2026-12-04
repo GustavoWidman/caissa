@@ -3,24 +3,20 @@
 		"weight": 1
 	},
 	"src/lib/analysis/ReviewSummary.svelte": {
-		"leading": 1,
-		"weight": 6
+		"weight": 1
 	},
 	"src/lib/analysis/TreeMoves.svelte": {
 		"leading": 2,
-		"weight": 3
+		"weight": 2
 	},
 	"src/lib/board/Board.svelte": {
 		"z-index": 1
 	},
 	"src/lib/board/Promotion.svelte": {
-		"transition-list": 1,
-		"z-index": 1
+		"transition-list": 1
 	},
 	"src/lib/board/board.css": {
-		"leading": 2,
 		"motion": 1,
-		"weight": 1,
 		"z-index": 1
 	},
 	"src/lib/board/flourishes/Flourishes.svelte": {
@@ -29,133 +25,87 @@
 	"src/lib/keys/ShortcutsSheet.svelte": {
 		"weight": 1
 	},
-	"src/lib/keys/TypedMove.svelte": {
-		"weight": 1,
-		"z-index": 1
-	},
 	"src/lib/shell/Sidebar.svelte": {
 		"leading": 1,
 		"transition-list": 4,
-		"weight": 8
+		"weight": 2
 	},
 	"src/lib/shell/UpdateBar.svelte": {
-		"motion": 1,
-		"z-index": 1
-	},
-	"src/lib/ui/Avatar.svelte": {
-		"leading": 1,
-		"weight": 1
+		"motion": 1
 	},
 	"src/lib/ui/Button.svelte": {
-		"leading": 1,
-		"transition-list": 1,
-		"weight": 1
+		"transition-list": 1
 	},
 	"src/lib/ui/Clock.svelte": {
-		"transition-list": 1,
-		"weight": 1
+		"transition-list": 1
 	},
 	"src/lib/ui/CoachBubble.svelte": {
-		"leading": 2,
-		"weight": 3
+		"weight": 2
 	},
 	"src/lib/ui/ConnectionChip.svelte": {
 		"weight": 1
 	},
-	"src/lib/ui/Dialog.svelte": {
-		"leading": 1
-	},
 	"src/lib/ui/EvalBar.svelte": {
-		"leading": 1,
-		"motion": 1,
-		"weight": 1
+		"motion": 1
 	},
 	"src/lib/ui/GameRow.svelte": {
-		"transition-list": 1,
-		"weight": 4,
-		"z-index": 1
+		"transition-list": 1
 	},
 	"src/lib/ui/IconButton.svelte": {
 		"transition-list": 1
 	},
-	"src/lib/ui/Logo.svelte": {
-		"leading": 1,
-		"weight": 1
-	},
 	"src/lib/ui/MoveList.svelte": {
-		"transition-list": 1,
-		"weight": 1
+		"transition-list": 1
 	},
 	"src/lib/ui/NavBar.svelte": {
-		"leading": 1,
-		"weight": 1,
-		"z-index": 1
-	},
-	"src/lib/ui/OpeningName.svelte": {
-		"leading": 2,
-		"weight": 3
-	},
-	"src/lib/ui/PlayerBar.svelte": {
-		"motion": 1,
-		"weight": 2
-	},
-	"src/lib/ui/Segmented.svelte": {
-		"leading": 1,
-		"transition-list": 1,
 		"weight": 1
 	},
+	"src/lib/ui/OpeningName.svelte": {
+		"leading": 1
+	},
+	"src/lib/ui/PlayerBar.svelte": {
+		"motion": 1
+	},
+	"src/lib/ui/Segmented.svelte": {
+		"transition-list": 1
+	},
 	"src/lib/ui/Speech.svelte": {
-		"leading": 1,
-		"motion": 2,
-		"weight": 1,
-		"z-index": 1
+		"motion": 2
 	},
 	"src/lib/ui/Toggle.svelte": {
 		"leading": 2,
 		"transition-list": 1
 	},
 	"src/routes/+layout.svelte": {
-		"transition-list": 1,
-		"weight": 1,
-		"z-index": 2
+		"transition-list": 1
 	},
 	"src/routes/+page.svelte": {
 		"leading": 2,
 		"transition-list": 2,
 		"weight": 8
 	},
-	"src/routes/account/code/+page.svelte": {
-		"leading": 1
-	},
 	"src/routes/account/conflicts/+page.svelte": {
-		"leading": 1,
-		"motion": 1,
-		"weight": 1
-	},
-	"src/routes/account/link/+page.svelte": {
-		"leading": 2
+		"motion": 1
 	},
 	"src/routes/analysis/+page.svelte": {
-		"motion": 1,
-		"weight": 2
+		"motion": 1
 	},
 	"src/routes/games/+page.svelte": {
-		"transition-list": 1,
-		"weight": 3
+		"transition-list": 1
 	},
 	"src/routes/p/[room]/Lobby.svelte": {
-		"weight": 5
+		"weight": 3
 	},
 	"src/routes/p/[room]/TermsSheet.svelte": {
-		"weight": 2
+		"weight": 1
 	},
 	"src/routes/play/+page.svelte": {
-		"weight": 6,
+		"weight": 1,
 		"z-index": 1
 	},
 	"src/routes/play/Choices.svelte": {
 		"transition-list": 1,
-		"weight": 2
+		"weight": 1
 	},
 	"src/routes/play/[id]/Count.svelte": {
 		"motion": 1
@@ -163,24 +113,19 @@
 	"src/routes/play/[id]/Game.svelte": {
 		"motion": 1,
 		"transition-list": 2,
-		"weight": 6,
-		"z-index": 2
+		"weight": 2,
+		"z-index": 1
 	},
 	"src/routes/play/[id]/ResultCard.svelte": {
 		"leading": 1,
-		"weight": 10,
-		"z-index": 3
+		"weight": 2,
+		"z-index": 1
 	},
 	"src/routes/puzzles/+page.svelte": {
-		"leading": 1,
 		"transition-list": 1,
-		"weight": 9
-	},
-	"src/routes/review/[id]/+page.svelte": {
-		"weight": 1
+		"weight": 4
 	},
 	"src/routes/settings/+page.svelte": {
-		"transition-list": 1,
-		"weight": 3
+		"transition-list": 1
 	}
 }

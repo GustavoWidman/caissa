@@ -102,7 +102,7 @@
 <style>
 	.lead {
 		color: var(--text-muted);
-		line-height: 1.5;
+		line-height: var(--leading-body);
 	}
 
 	.conflict {
@@ -147,7 +147,7 @@
 	.result {
 		color: var(--text-muted);
 		font-size: var(--text-sm);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 	}
 
 	.versions {

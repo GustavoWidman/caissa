@@ -728,7 +728,7 @@
 		flex: none;
 		color: var(--primary);
 		font-size: var(--text-sm);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 	}
 
 	.buttons {
@@ -775,7 +775,7 @@
 		border-radius: var(--radius-md);
 		background: var(--surface-2);
 		font-size: var(--text-xs);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		color: var(--text-muted);
 		transition:
 			background-color var(--dur-fast) var(--ease),
@@ -959,7 +959,7 @@
 
 	.choice .label {
 		color: var(--text);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 	}
 
 	.note {

@@ -192,7 +192,7 @@
 <style>
 	.lead {
 		color: var(--text-muted);
-		line-height: 1.5;
+		line-height: var(--leading-body);
 	}
 
 	.ways {
@@ -260,7 +260,7 @@
 
 	.ask p {
 		color: var(--text-muted);
-		line-height: 1.5;
+		line-height: var(--leading-body);
 	}
 
 	.actions {

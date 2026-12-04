@@ -287,7 +287,7 @@
 		align-items: center;
 		gap: var(--space-2);
 		font-size: var(--text-sm);
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 		color: var(--text-muted);
 	}
 
@@ -347,12 +347,12 @@
 
 	.tile-name,
 	.name {
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 	}
 
 	.rating {
 		color: var(--text-muted);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		font-size: var(--text-sm);
 	}
 
@@ -367,7 +367,7 @@
 	.blurb {
 		color: var(--text-muted);
 		font-size: var(--text-sm);
-		font-weight: 400;
+		font-weight: var(--weight-regular);
 	}
 
 	.speech {
@@ -451,7 +451,7 @@
 		border-radius: var(--radius-md);
 		background: none;
 		color: var(--text-muted);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 	}
 
 	@media (hover: hover) {

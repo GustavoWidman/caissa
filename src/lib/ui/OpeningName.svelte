@@ -46,20 +46,20 @@
 	.eco {
 		flex: none;
 		color: var(--text-faint);
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 	}
 
 	.name {
 		overflow: hidden;
 		color: var(--text-muted);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		white-space: nowrap;
 		text-overflow: ellipsis;
 	}
 
 	.start {
 		color: var(--text-faint);
-		font-weight: 400;
+		font-weight: var(--weight-regular);
 	}
 
 	@media (max-width: 759px) {
@@ -73,6 +73,6 @@
 		gap: var(--space-1);
 		padding: 0;
 		font-size: var(--text-xs);
-		line-height: 1.2;
+		line-height: var(--leading-tight);
 	}
 </style>

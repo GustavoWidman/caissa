@@ -503,12 +503,12 @@
 
 	.rating {
 		font-weight: 750;
-		line-height: 1;
+		line-height: var(--leading-none);
 	}
 
 	.change {
 		font-size: var(--text-sm);
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 		color: var(--text-muted);
 	}
 
@@ -589,7 +589,7 @@
 		background: none;
 		color: var(--text-muted);
 		font-size: var(--text-sm);
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 		text-decoration: none;
 		cursor: pointer;
 		transition:
@@ -781,7 +781,7 @@
 		margin: var(--space-4) 0 var(--space-2);
 		color: var(--text-faint);
 		font-size: var(--text-xs);
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
 	}
@@ -805,7 +805,7 @@
 		background: var(--surface-2);
 		color: var(--text);
 		font-size: var(--text-md);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		text-align: left;
 		cursor: pointer;
 	}
@@ -823,6 +823,6 @@
 	.count {
 		color: var(--text-faint);
 		font-size: var(--text-xs);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 	}
 </style>

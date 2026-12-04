@@ -24,7 +24,7 @@
 		position: absolute;
 		top: var(--space-3);
 		left: 50%;
-		z-index: 30;
+		z-index: var(--z-board-overlay);
 		translate: -50% 0;
 		display: inline-flex;
 		align-items: baseline;
@@ -40,7 +40,7 @@
 
 	.text {
 		font-family: var(--font-mono);
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 	}
 
 	.note {

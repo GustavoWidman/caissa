@@ -69,9 +69,9 @@
 		border: 0;
 		background: none;
 		color: var(--text-muted);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		font-size: var(--text-sm);
-		line-height: 1;
+		line-height: var(--leading-none);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;

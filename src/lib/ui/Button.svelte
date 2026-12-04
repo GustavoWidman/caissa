@@ -52,9 +52,9 @@
 		padding: 0 var(--space-4);
 		border: 0;
 		border-radius: var(--radius-md);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		font-size: var(--text-md);
-		line-height: 1;
+		line-height: var(--leading-none);
 		text-decoration: none;
 		white-space: nowrap;
 		transition:

@@ -322,7 +322,7 @@
 	.status-band {
 		position: fixed;
 		inset: 0 0 auto 0;
-		z-index: 50;
+		z-index: var(--z-chrome);
 		height: var(--status-bar);
 		background-color: var(--bg);
 		view-transition-name: status-band;
@@ -363,7 +363,7 @@
 	.tabbar {
 		position: fixed;
 		inset: auto 0 0 0;
-		z-index: 50;
+		z-index: var(--z-chrome);
 		display: grid;
 		grid-template-columns: repeat(6, minmax(0, 1fr));
 		height: calc(var(--tabbar-height) + var(--safe-bottom));
@@ -383,7 +383,7 @@
 		color: var(--text-faint);
 		text-decoration: none;
 		font-size: var(--text-xs);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		transition:
 			color var(--dur-fast) var(--ease),
 			opacity var(--dur) var(--ease);

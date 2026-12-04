@@ -99,9 +99,9 @@
 	.label {
 		position: absolute;
 		font-family: var(--font);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		font-variant-numeric: tabular-nums;
-		line-height: 1;
+		line-height: var(--leading-none);
 		white-space: nowrap;
 		color: var(--on-eval-black);
 		-webkit-font-smoothing: antialiased;

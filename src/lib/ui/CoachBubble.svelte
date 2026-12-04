@@ -163,8 +163,8 @@
 	}
 
 	.headline {
-		font-weight: 600;
-		line-height: 1.35;
+		font-weight: var(--weight-medium);
+		line-height: var(--leading-snug);
 		color: color-mix(in srgb, var(--accent) 55%, var(--text));
 	}
 
@@ -182,7 +182,7 @@
 	.body {
 		color: var(--text-muted);
 		font-size: var(--text-sm);
-		line-height: 1.5;
+		line-height: var(--leading-body);
 	}
 
 	.actions {

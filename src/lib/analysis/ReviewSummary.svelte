@@ -138,9 +138,9 @@
 		padding: var(--space-1) var(--space-3);
 		border-radius: var(--radius-sm);
 		font-size: var(--text-2xl);
-		font-weight: 800;
+		font-weight: var(--weight-heavy);
 		text-align: center;
-		line-height: 1.2;
+		line-height: var(--leading-tight);
 	}
 
 	.white .accuracy {
@@ -158,7 +158,7 @@
 	.caption {
 		color: var(--text-faint);
 		font-size: var(--text-xs);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 	}
 
 	.counts {
@@ -167,7 +167,7 @@
 	}
 
 	.counts th {
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		color: var(--text-muted);
 		font-size: var(--text-sm);
 	}
@@ -187,7 +187,7 @@
 	.rating {
 		width: 3.5rem;
 		text-align: center;
-		font-weight: 800;
+		font-weight: var(--weight-heavy);
 	}
 
 	tfoot th,
@@ -225,6 +225,6 @@
 	.eco {
 		margin-right: var(--space-1);
 		color: var(--text-faint);
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 	}
 </style>

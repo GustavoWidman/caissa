@@ -95,7 +95,7 @@
 	}
 
 	.name {
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -136,7 +136,7 @@
 		margin-left: var(--space-1);
 		color: var(--text-muted);
 		font-size: var(--text-xs);
-		font-weight: 600;
+		font-weight: var(--weight-medium);
 	}
 
 	.clock-slot {

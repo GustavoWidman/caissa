@@ -125,7 +125,7 @@
 		grid-column: 1 / -1;
 		margin-top: var(--space-2);
 		font-size: var(--text-sm);
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 		color: var(--text-muted);
 	}
 </style>

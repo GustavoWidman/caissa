@@ -42,7 +42,7 @@
 	.navbar {
 		position: fixed;
 		inset: 0 0 auto 0;
-		z-index: 50;
+		z-index: var(--z-chrome);
 		display: grid;
 		grid-template-columns: 1fr auto 1fr;
 		align-items: center;
@@ -80,7 +80,7 @@
 		overflow: hidden;
 		font-size: var(--text-lg);
 		font-weight: 650;
-		line-height: 1.2;
+		line-height: var(--leading-tight);
 		white-space: nowrap;
 		text-overflow: ellipsis;
 	}
