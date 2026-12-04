@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
+	import type { ListedPasskey } from '#lib/sync/client.ts';
 	import { session } from '#lib/sync/session.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
@@ -9,7 +10,7 @@
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
 	import Screen from '../more/Screen.svelte';
-	import { accountView, errorText } from './account.ts';
+	import { accountView, addedText, errorText, passkeyText } from './account.ts';
 
 	let now = $state(Date.now());
 	onMount(() => {
@@ -37,6 +38,26 @@
 	let note = $state('');
 	let confirmSignOut = $state(false);
 	let confirmDelete = $state(false);
+	/** The account's passkeys, once the server has listed them. */
+	let listed = $state.raw<readonly ListedPasskey[]>([]);
+	/** Open while the player decides whether the server may keep the key for a new passkey. */
+	let askHeld = $state(false);
+	let answerHeld: (agrees: boolean) => void = () => undefined;
+	let deleting = $state.raw<ListedPasskey | null>(null);
+	let confirmDeletePasskey = $state(false);
+
+	const linked = $derived(session.account.kind === 'linked');
+	$effect(() => {
+		if (linked && passkeys) untrack(() => void list());
+	});
+
+	async function list() {
+		try {
+			listed = await session.passkeys();
+		} catch {
+			// Offline, or the server no longer knows the account: the rows above say which.
+		}
+	}
 
 	async function act(task: () => Promise<unknown>) {
 		busy = true;
@@ -71,10 +92,26 @@
 
 	function addPasskey() {
 		void act(async () => {
-			const added = await session.addPasskey();
-			if (added === 'added') note = 'Passkey added.';
-			if (added === 'unsupported')
-				error = 'Passkeys do not work with this browser or password manager.';
+			const said = addedText(
+				await session.addPasskey(
+					() =>
+						new Promise<boolean>((resolve) => {
+							answerHeld = resolve;
+							askHeld = true;
+						})
+				)
+			);
+			if (said && 'note' in said) note = said.note;
+			if (said && 'error' in said) error = said.error;
+			await list();
+		});
+	}
+
+	function deletePasskey(passkey: ListedPasskey) {
+		void act(async () => {
+			await session.deletePasskey(passkey.hash);
+			note = 'Passkey deleted. Remove it from your password manager as well.';
+			await list();
 		});
 	}
 
@@ -204,6 +241,23 @@
 							<Button size="sm" onclick={addPasskey} disabled={busy}>Add</Button>
 						{/snippet}
 					</ListRow>
+					{#each listed as passkey (passkey.hash)}
+						{@const text = passkeyText(passkey)}
+						<ListRow title={text.title} subtitle={text.subtitle}>
+							{#snippet trailing()}
+								<Button
+									size="sm"
+									onclick={() => {
+										deleting = passkey;
+										confirmDeletePasskey = true;
+									}}
+									disabled={busy}
+								>
+									Delete
+								</Button>
+							{/snippet}
+						</ListRow>
+					{/each}
 				{/if}
 				<ListRow title="Sign out" onclick={askSignOut} disabled={busy} />
 				<ListRow
@@ -227,6 +281,28 @@
 >
 	This device stops syncing and keeps its games, puzzles and settings.
 	{#if view.kind === 'linked' && view.unsynced}{view.unsynced}{/if}
+</Dialog>
+
+<Dialog
+	bind:open={askHeld}
+	title="Let the server keep your key?"
+	confirmLabel="Let the server keep it"
+	onconfirm={() => answerHeld(true)}
+	oncancel={() => answerHeld(false)}
+>
+	Your password manager cannot keep your sync key end to end. caissa's server can keep it for this
+	passkey instead, and the server could then read your synced games, puzzles and settings. Scanning
+	the code under Link a device links a new device without that.
+</Dialog>
+
+<Dialog
+	bind:open={confirmDeletePasskey}
+	title="Delete this passkey?"
+	confirmLabel="Delete"
+	danger
+	onconfirm={() => deleting && deletePasskey(deleting)}
+>
+	It no longer links a new device, and the server forgets what it keeps for it.
 </Dialog>
 
 <Dialog

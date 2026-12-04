@@ -3,7 +3,7 @@ import { game } from '#lib/store/fixtures.ts';
 import type { GameId } from '#lib/store/index.ts';
 import { SyncError } from '#lib/sync/client.ts';
 import type { AccountState } from '#lib/sync/session.svelte.ts';
-import { accountView, errorText, type AccountInput } from './account.ts';
+import { accountView, addedText, errorText, passkeyText, type AccountInput } from './account.ts';
 
 const NOW = 1_800_000_000_000;
 const MINUTE = 60_000;
@@ -152,5 +152,36 @@ describe('an error turning sync on or linking', () => {
 			'No account on this server has that key.'
 		);
 		expect(errorText(new Error('boom'))).toBe('Something went wrong. Try again.');
+	});
+});
+
+describe('a passkey', () => {
+	it('says how adding it went, and what to do when it stored nothing', () => {
+		expect(addedText('added')).toEqual({ note: 'Passkey added.' });
+		expect(addedText('held')).toEqual({
+			note: 'Passkey added. The server keeps your key for it.'
+		});
+		expect(addedText('declined')).toEqual({
+			note: 'No passkey added. To link a new device, scan the code under Link a device.'
+		});
+		const unsupported = addedText('unsupported');
+		expect(unsupported).toHaveProperty('error');
+		expect(JSON.stringify(unsupported)).not.toMatch(/do not work/);
+		expect(addedText('cancelled')).toBeNull();
+		expect(errorText(new SyncError('passkey_refused'))).toBe(
+			'The server could not verify that passkey. Add it again.'
+		);
+	});
+
+	it('is listed as end to end or as held by the server, with when it was added', () => {
+		const created = Date.UTC(2026, 11, 4, 12);
+		expect(passkeyText({ hash: 'h', held: false, created })).toEqual({
+			title: 'End-to-end passkey',
+			subtitle: 'Added Dec 4, 2026. Only your devices can read your games.'
+		});
+		expect(passkeyText({ hash: 'h', held: true, created })).toEqual({
+			title: 'Server-held passkey',
+			subtitle: 'Added Dec 4, 2026. The server keeps your key, so it could read your games.'
+		});
 	});
 });

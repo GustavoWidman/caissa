@@ -1,4 +1,5 @@
-import { SyncError, type SignupMode } from '#lib/sync/client.ts';
+import { SyncError, type ListedPasskey, type SignupMode } from '#lib/sync/client.ts';
+import type { Added } from '#lib/sync/passkey.ts';
 import type { AccountState, Problem } from '#lib/sync/session.svelte.ts';
 
 /** What More › Account shows. */
@@ -97,6 +98,8 @@ export function errorText(error: unknown): string {
 			return 'No account on this server has that key.';
 		case 'too_many_passkeys':
 			return 'This account has as many passkeys as it can hold.';
+		case 'passkey_refused':
+			return 'The server could not verify that passkey. Add it again.';
 		case 'network':
 			return 'Could not reach the server.';
 		case 'off':
@@ -104,6 +107,44 @@ export function errorText(error: unknown): string {
 		default:
 			return 'Something went wrong. Try again.';
 	}
+}
+
+const LINK_INSTEAD = 'To link a new device, scan the code under Link a device.';
+
+/** What adding a passkey came to: a note, a problem, or nothing when the player cancelled. */
+export function addedText(
+	added: Added
+): { readonly note: string } | { readonly error: string } | null {
+	switch (added) {
+		case 'added':
+			return { note: 'Passkey added.' };
+		case 'held':
+			return { note: 'Passkey added. The server keeps your key for it.' };
+		case 'declined':
+			return { note: `No passkey added. ${LINK_INSTEAD}` };
+		case 'unsupported':
+			return {
+				error: `Your password manager cannot keep your key end to end, and this server does not keep keys for passkeys. ${LINK_INSTEAD}`
+			};
+		case 'cancelled':
+			return null;
+	}
+}
+
+const DAY = new Intl.DateTimeFormat('en', { dateStyle: 'medium' });
+
+/** A passkey as Settings › Account lists it, saying who can unwrap the key it carries. */
+export function passkeyText(passkey: ListedPasskey): {
+	readonly title: string;
+	readonly subtitle: string;
+} {
+	const added = `Added ${DAY.format(passkey.created)}.`;
+	return passkey.held
+		? {
+				title: 'Server-held passkey',
+				subtitle: `${added} The server keeps your key, so it could read your games.`
+			}
+		: { title: 'End-to-end passkey', subtitle: `${added} Only your devices can read your games.` };
 }
 
 const counted = (n: number, noun: string) => (n === 1 ? `1 ${noun}` : `${n} ${noun}s`);
