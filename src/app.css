@@ -476,7 +476,8 @@ a {
 
 /*
  * A wider screen's push: the new screen fades in from a little to the right over the old one
- * fading out, and back the other way. A board on only one of the two screens moves with it.
+ * fading out, and back the other way. A board on only one of the two screens moves with it,
+ * fading as fast as the screen that comes in, which it stands over.
  */
 :root[data-navigation^='shift']::view-transition-group(*),
 :root[data-navigation^='shift']::view-transition-old(*),
@@ -484,10 +485,13 @@ a {
 	animation-duration: var(--dur);
 }
 
-:root[data-navigation='shift']::view-transition-old(root),
-:root[data-navigation='shift']::view-transition-old(board):only-child {
+:root[data-navigation='shift']::view-transition-old(root) {
 	animation-name: screen-fade;
 	animation-direction: reverse;
+}
+
+:root[data-navigation='shift']::view-transition-old(board):only-child {
+	animation-name: screen-fade-out;
 }
 
 :root[data-navigation='shift-back']::view-transition-new(root),
@@ -500,10 +504,13 @@ a {
 	animation-name: screen-fade, screen-shift;
 }
 
-:root[data-navigation='shift-back']::view-transition-old(root),
-:root[data-navigation='shift-back']::view-transition-old(board):only-child {
+:root[data-navigation='shift-back']::view-transition-old(root) {
 	animation-name: screen-fade, screen-shift;
 	animation-direction: reverse;
+}
+
+:root[data-navigation='shift-back']::view-transition-old(board):only-child {
+	animation-name: screen-fade-out, screen-shift-out;
 }
 
 @keyframes screen-in {
@@ -538,6 +545,19 @@ a {
 
 @keyframes screen-shift {
 	from {
+		translate: var(--space-4) 0;
+	}
+}
+
+/* Forward rather than reversed, so the easing's quick start goes into the fade out. */
+@keyframes screen-fade-out {
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes screen-shift-out {
+	to {
 		translate: var(--space-4) 0;
 	}
 }
