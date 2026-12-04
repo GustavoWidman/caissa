@@ -20,6 +20,7 @@ const SERVER_CODES = [
 	'account_exists',
 	'passkey_taken',
 	'too_many_passkeys',
+	'passkey_refused',
 	'account_full',
 	'blob_too_large',
 	'request_too_large',
@@ -104,6 +105,24 @@ export interface Absent {
 	readonly blob: null;
 }
 
+/** A passkey of the account, as the server lists it. */
+export interface ListedPasskey {
+	/** `SHA-256(credential id)`, which names it on the server. */
+	readonly hash: string;
+	/** Whether the server keeps the sync key for it, rather than the passkey's `prf`. */
+	readonly held: boolean;
+	/** When the server stored it, in milliseconds since the Unix epoch. */
+	readonly created: number;
+}
+
+/** A WebAuthn credential as the server reads it, every binary field in base64url. */
+export interface CredentialJSON {
+	readonly id: string;
+	readonly rawId: string;
+	readonly type: string;
+	readonly response: Readonly<Record<string, string | null>>;
+}
+
 export interface SyncClient {
 	mode(): Promise<SignupMode | 'off'>;
 	/** Creates the account, or finds it already there with the same auth token. */
@@ -120,6 +139,22 @@ export interface SyncClient {
 	/** The wrapped key under the hash, or undefined when there is none. */
 	getPasskey(hash: string): Promise<Uint8Array | undefined>;
 	deletePasskey(hash: string): Promise<void>;
+	/** The account's passkeys, newest first. */
+	passkeys(): Promise<readonly ListedPasskey[]>;
+	/**
+	 * A challenge for adding a server-held passkey, or undefined when the server keeps no keys
+	 * for passkeys of this page's origin.
+	 */
+	startRegistration(): Promise<Uint8Array<ArrayBuffer> | undefined>;
+	/** Has the server verify a new passkey and keep the sync key for it. Returns its hash. */
+	addHeldPasskey(challenge: Uint8Array, key: string, credential: CredentialJSON): Promise<string>;
+	/** A challenge for signing in with a passkey, or undefined as for `startRegistration`. */
+	startSignIn(): Promise<Uint8Array<ArrayBuffer> | undefined>;
+	/** The sync key the server keeps for the asserted passkey, or undefined when it refuses. */
+	signInWithHeldPasskey(
+		challenge: Uint8Array,
+		credential: CredentialJSON
+	): Promise<string | undefined>;
 }
 
 export function syncClient(options: {
@@ -169,6 +204,16 @@ export function syncClient(options: {
 			maxBytes: count(body.maxBytes),
 			records: array(body.records).map((r) => stored(object(r)))
 		};
+	}
+
+	/** A challenge from `path`, or undefined when the server holds no passkeys for this origin. */
+	async function newChallenge(path: string): Promise<Uint8Array<ArrayBuffer> | undefined> {
+		try {
+			return bytes((await json(await call('POST', path, {}))).challenge);
+		} catch (error) {
+			if (error instanceof SyncError && error.code === 'not_found') return undefined;
+			throw error;
+		}
 	}
 
 	return {
@@ -237,6 +282,33 @@ export function syncClient(options: {
 
 		async deletePasskey(hash) {
 			await call('DELETE', `/passkeys/${hash}`);
+		},
+
+		async passkeys() {
+			return array((await json(await call('GET', '/passkeys'))).passkeys).map((p) => {
+				const v = object(p);
+				if (typeof v.held !== 'boolean') throw new SyncError('malformed');
+				return { hash: sized(v.hash, 32), held: v.held, created: count(v.created) * 1000 };
+			});
+		},
+
+		startRegistration: () => newChallenge('/passkeys/registrations'),
+
+		async addHeldPasskey(challenge, key, credential) {
+			const body = { challenge: toBase64Url(challenge), key, credential };
+			return sized((await json(await call('POST', '/passkeys', body))).hash, 32);
+		},
+
+		startSignIn: () => newChallenge('/passkeys/sign-ins'),
+
+		async signInWithHeldPasskey(challenge, credential) {
+			const body = { challenge: toBase64Url(challenge), credential };
+			try {
+				return sized((await json(await call('POST', '/passkeys/assertions', body))).key, 32);
+			} catch (error) {
+				if (error instanceof SyncError && error.code === 'passkey_refused') return undefined;
+				throw error;
+			}
 		}
 	};
 }

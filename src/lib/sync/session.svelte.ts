@@ -4,7 +4,13 @@
  * store, it stays `loading` and the screens show no account.
  */
 import type { ConflictSide, GameConflict, GameId, LastSync, Store } from '#lib/store/index.ts';
-import { SyncError, syncClient, type SignupMode, type SyncErrorCode } from './client.ts';
+import {
+	SyncError,
+	syncClient,
+	type ListedPasskey,
+	type SignupMode,
+	type SyncErrorCode
+} from './client.ts';
 import { join, keep, link } from './engine.ts';
 import { deriveKeys, newSyncKey } from './keys.ts';
 import { addPasskey, signInWithPasskey, type Added, type SignedIn } from './passkey.ts';
@@ -146,15 +152,31 @@ class Session {
 		return this.#change(() => this.#store!.clear());
 	}
 
-	async addPasskey(): Promise<Added> {
+	/** Adds a passkey, asking `consent` before the server may keep the sync key for it. */
+	async addPasskey(consent: () => Promise<boolean>): Promise<Added> {
 		const key = this.#key();
 		const keys = await deriveKeys(key);
 		return addPasskey({
 			credentials: navigator.credentials,
 			client: syncClient({ origin: this.#origin, credentials: keys }),
 			key,
-			account: keys.id
+			account: keys.id,
+			consent
 		});
+	}
+
+	/** The account's passkeys, newest first. Throws a `SyncError`. */
+	async passkeys(): Promise<readonly ListedPasskey[]> {
+		return (await this.#client()).passkeys();
+	}
+
+	/** Deletes a passkey, and whatever the server keeps for it. Throws a `SyncError`. */
+	async deletePasskey(hash: string): Promise<void> {
+		await (await this.#client()).deletePasskey(hash);
+	}
+
+	async #client() {
+		return syncClient({ origin: this.#origin, credentials: await deriveKeys(this.#key()) });
 	}
 
 	/** The sync key a passkey carries, which `join` then links. */
