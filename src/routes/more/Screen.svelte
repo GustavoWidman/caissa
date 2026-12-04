@@ -15,8 +15,15 @@
 	let { title, parent = resolve('/more'), preview, children }: Props = $props();
 </script>
 
-<!-- A screen of settings pushed over More: its groups, and the preview beside them on a desktop. -->
-<PushedPage {title} {parent} wide={!!preview}>
+<!--
+	A screen of settings pushed over More: its groups, and the preview beside them on a desktop,
+	where the page widens by the preview's room.
+-->
+<PushedPage
+	{title}
+	{parent}
+	--page-max={preview ? 'calc(var(--column) + var(--space-8) + 18rem)' : undefined}
+>
 	<div class="screen" class:previewed={!!preview}>
 		{#if preview}<div class="preview">{@render preview()}</div>{/if}
 		<div class="groups">{@render children()}</div>
@@ -36,7 +43,6 @@
 		flex-direction: column;
 		gap: var(--space-5);
 		min-width: 0;
-		max-width: 40rem;
 	}
 
 	.preview {
@@ -53,7 +59,7 @@
 		}
 
 		.previewed .groups {
-			flex: 0 1 40rem;
+			flex: 0 1 var(--column);
 		}
 
 		.preview {

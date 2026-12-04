@@ -11,6 +11,36 @@ test('the offline link on the puzzles hub opens the Data screen, where Download 
 	await expect(page.getByRole('button', { name: /^Download/ })).toBeVisible();
 });
 
+test.describe('on a wider screen', () => {
+	test.skip(({ isMobile }) => isMobile, 'the column is for screens beside a sidebar');
+
+	const LISTS = ['/', '/games', '/puzzles', '/more', '/more/data', '/account', '/account/link'];
+
+	for (const [width, height] of [
+		[1440, 900],
+		[1280, 800],
+		[1024, 768]
+	] as const)
+		test(`list screens share one column, centred beside the sidebar, at ${width}`, async ({
+			page
+		}) => {
+			await page.setViewportSize({ width, height });
+			const columns = new Set<string>();
+			for (const screen of LISTS) {
+				await page.goto(screen);
+				const heading = page.getByRole('heading', { level: 1 }).filter({ visible: true });
+				await expect(heading).toBeVisible();
+				const main = (await page.getByRole('main').boundingBox())!;
+				const column = page.locator('main .page', { has: page.locator('h1') });
+				const content = (await column.boundingBox())!;
+				const gaps = [content.x - main.x, main.x + main.width - content.x - content.width];
+				expect(Math.abs(gaps[0]! - gaps[1]!), `${screen} is centred`).toBeLessThanOrEqual(1);
+				columns.add(`${Math.round(content.x)}-${Math.round(content.width)}`);
+			}
+			expect([...columns]).toHaveLength(1);
+		});
+});
+
 test('the two link screens name each other by the titles they carry', async ({ page }) => {
 	await page.goto('/account/link');
 	await expect(page.getByText('open More › Account › Link another device.')).toBeVisible();
