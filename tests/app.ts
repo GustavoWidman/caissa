@@ -49,14 +49,18 @@ export const openGame = (page: Page, id: string) => page.goto(`/play/${id}`);
 export const settled = (page: Page) =>
 	expect(page.locator('html')).not.toHaveAttribute('data-navigation');
 
-/** Loads the app and waits for its service worker to take control, as a second visit finds it. */
-export async function installed(page: Page) {
-	await open(page, 'home');
-	await expect
+/** Waits for the app's service worker to take control of the page. */
+export const controlled = (page: Page) =>
+	expect
 		.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), {
 			timeout: 30_000
 		})
 		.toBe(true);
+
+/** Loads the app and waits for its service worker to take control, as a second visit finds it. */
+export async function installed(page: Page) {
+	await open(page, 'home');
+	await controlled(page);
 }
 
 /** Another device of the player's: a fresh browser context with this project's device. */
@@ -185,7 +189,11 @@ export async function seatFriends(
 	await expect(bo.getByRole('heading', { name: 'Game with Ana' })).toBeVisible();
 	await ana.getByRole('button', { name: 'Ready' }).click();
 	await bo.getByRole('button', { name: 'Ready' }).click();
-	for (const page of [ana, bo]) await expect(page.locator('cg-board')).toBeVisible();
+	for (const page of [ana, bo]) {
+		await expect(page.locator('cg-board')).toBeVisible();
+		// The lobby has stepped into the game, which takes moves from here.
+		await settled(page);
+	}
 	return [ana, bo];
 }
 

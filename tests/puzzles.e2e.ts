@@ -1,95 +1,18 @@
-import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { Chess } from 'chessops/chess';
-import { makeFen, parseFen } from 'chessops/fen';
-import { makeSquare, makeUci, parseUci } from 'chessops/util';
-
-/** Every shipped puzzle by id, read from the shards the build serves. */
-const SOLUTIONS = new Map<string, { fen: string; moves: string[]; themes: string[] }>();
-const THEMES: string[] = JSON.parse(readFileSync('src/lib/puzzles/catalog.json', 'utf8')).themes;
-for (const file of readdirSync('static/lichess-puzzles').filter((f) => f.endsWith('.json'))) {
-	const { puzzles } = JSON.parse(readFileSync(`static/lichess-puzzles/${file}`, 'utf8')) as {
-		puzzles: [string, string, string, number, number, number[]][];
-	};
-	for (const [id, fen, moves, , , themes] of puzzles)
-		SOLUTIONS.set(id, { fen, moves: moves.split(' '), themes: themes.map((i) => THEMES[i]!) });
-}
-
-/** Where the puzzles are solved. */
-const SOLVE = '/puzzles/solve';
-
-const stage = (page: Page) => page.locator('[data-puzzle][data-ready]');
-
-/** The puzzle on the board, once it waits for the player's move. */
-async function dealt(page: Page) {
-	await expect(stage(page)).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
-	const id = (await stage(page).getAttribute('data-puzzle'))!;
-	const puzzle = SOLUTIONS.get(id);
-	expect(puzzle, `puzzle ${id} is shipped`).toBeDefined();
-	return { id, ...puzzle! };
-}
-
-async function point(page: Page, square: string) {
-	const box = (await page.locator('cg-board').boundingBox())!;
-	const black = await page.locator('.cg-wrap.orientation-black').count();
-	const size = box.width / 8;
-	const file = square.charCodeAt(0) - 97;
-	const rank = Number(square[1]) - 1;
-	const [x, y] = black ? [7 - file, rank] : [file, 7 - rank];
-	return { x: box.x + (x + 0.5) * size, y: box.y + (y + 0.5) * size };
-}
-
-async function drag(page: Page, uci: string) {
-	const a = await point(page, uci.slice(0, 2));
-	const b = await point(page, uci.slice(2, 4));
-	await page.mouse.move(a.x, a.y);
-	await page.mouse.down();
-	for (let i = 1; i <= 8; i++) {
-		await page.mouse.move(a.x + ((b.x - a.x) * i) / 8, a.y + ((b.y - a.y) * i) / 8);
-		await page.waitForTimeout(16);
-	}
-	await page.mouse.up();
-	const piece = { q: 'queen', r: 'rook', b: 'bishop', n: 'knight' }[uci[4] ?? ''];
-	if (piece) await page.getByRole('dialog', { name: 'Promote to' }).getByLabel(piece).click();
-}
-
-/**
- * A legal move off the solution that does not mate, from the position the player faces. A
- * promotion is passed over, and so is castling, which chessops writes as the king taking its rook.
- */
-function wrongMove(fen: string, moves: readonly string[]): string {
-	const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
-	pos.play(parseUci(moves[0]!)!);
-	for (const [from, dests] of pos.allDests())
-		for (const to of dests) {
-			const uci = makeUci({ from, to });
-			const promotes = pos.board.pawn.has(from) && (to >> 3 === 0 || to >> 3 === 7);
-			const castles = pos.board.king.has(from) && pos.board.rook.has(to);
-			if (uci === moves[1] || promotes || castles) continue;
-			const after = pos.clone();
-			after.play({ from, to });
-			if (!after.isCheckmate()) return uci;
-		}
-	throw new Error(`no wrong move in ${makeFen(pos.toSetup())}`);
-}
-
-/** Whether the store holds the puzzle as over. */
-function storedDone(page: Page, id: string): Promise<boolean> {
-	return page.evaluate(
-		(id) =>
-			new Promise<boolean>((done) => {
-				const open = indexedDB.open('caissa');
-				open.onsuccess = () => {
-					const get = open.result.transaction('puzzles').objectStore('puzzles').get(id);
-					get.onsuccess = () => {
-						done(get.result?.done === true);
-						open.result.close();
-					};
-				};
-			}),
-		id
-	);
-}
+import { parseFen } from 'chessops/fen';
+import { makeSquare, parseUci } from 'chessops/util';
+import {
+	dealt,
+	drag,
+	installed,
+	open,
+	openSolver,
+	puzzleStage,
+	startBotGame,
+	stored,
+	wrongMove
+} from './app.ts';
 
 const rating = (page: Page) => page.locator('.score .rating').filter({ visible: true });
 
@@ -180,15 +103,15 @@ test.describe('puzzles', () => {
 	test.use({ serviceWorkers: 'block' });
 
 	test('solves a puzzle, which raises the rating, then deals the next', async ({ page }) => {
-		await page.goto(SOLVE);
+		await openSolver(page);
 		await expect(rating(page)).toHaveText('1500');
 		const puzzle = await dealt(page);
 		for (let i = 1; i < puzzle.moves.length; i += 2) {
 			await drag(page, puzzle.moves[i]!);
 			if (i + 2 >= puzzle.moves.length) break;
 			// The board takes the next move once the opponent's reply is in.
-			await expect(stage(page)).toHaveAttribute('data-ready', 'false');
-			await expect(stage(page)).toHaveAttribute('data-ready', 'true');
+			await expect(puzzleStage(page)).toHaveAttribute('data-ready', 'false');
+			await expect(puzzleStage(page)).toHaveAttribute('data-ready', 'true');
 		}
 		await expect(page.getByText('Solved!')).toBeVisible();
 		await expect(page.locator('.score .change').filter({ visible: true })).toHaveText(/^\+\d+$/);
@@ -202,7 +125,7 @@ test.describe('puzzles', () => {
 	});
 
 	test('fails a puzzle on a wrong move, then retries or shows the solution', async ({ page }) => {
-		await page.goto(SOLVE);
+		await openSolver(page);
 		const puzzle = await dealt(page);
 		await drag(page, wrongMove(puzzle.fen, puzzle.moves));
 		await expect(page.getByText('That’s not the move.')).toBeVisible();
@@ -210,7 +133,7 @@ test.describe('puzzles', () => {
 
 		await page.getByRole('button', { name: 'Retry' }).click();
 		await expect(page.getByText('Try again')).toBeVisible();
-		await expect(stage(page)).toHaveAttribute('data-ready', 'true');
+		await expect(puzzleStage(page)).toHaveAttribute('data-ready', 'true');
 
 		// The tools come back in place of the choice.
 		const tools = page.getByRole('navigation', { name: 'Puzzle controls' });
@@ -228,7 +151,7 @@ test.describe('puzzles', () => {
 	test('warns that a hint counts as a miss, then takes it and fails the puzzle', async ({
 		page
 	}) => {
-		await page.goto(SOLVE);
+		await openSolver(page);
 		const puzzle = await dealt(page);
 		// The first ask only says what a hint costs, and leaves the rating as it is.
 		await page.getByRole('button', { name: 'Hint' }).click();
@@ -244,11 +167,11 @@ test.describe('puzzles', () => {
 		await expect(page.getByRole('button', { name: 'Hint' })).toBeDisabled();
 		await expect.poll(async () => Number(await rating(page).textContent())).toBeLessThan(1500);
 		await drag(page, puzzle.moves[1]!);
-		await expect(stage(page)).not.toHaveAttribute('data-ready', 'true');
+		await expect(puzzleStage(page)).not.toHaveAttribute('data-ready', 'true');
 	});
 
 	test('resumes the puzzle on the board after a reload', async ({ page }) => {
-		await page.goto(SOLVE);
+		await openSolver(page);
 		const puzzle = await dealt(page);
 		await page.reload();
 		expect((await dealt(page)).id).toBe(puzzle.id);
@@ -256,7 +179,7 @@ test.describe('puzzles', () => {
 
 	test('shows each puzzle in place, then plays only the set-up move', async ({ page }) => {
 		await filmBoard(page);
-		await page.goto(SOLVE);
+		await openSolver(page);
 		const first = await dealt(page);
 		const setUp = piecesOf(first.fen, first.moves.slice(0, 1));
 		expectShownInPlace(await filmUntilStill(page, setUp), first, '');
@@ -285,7 +208,7 @@ test.describe('puzzles', () => {
 	});
 
 	test('trains the theme picked on the hub, and keeps it picked', async ({ page }) => {
-		await page.goto('/puzzles');
+		await open(page, 'puzzles');
 		const themes = page.getByRole('radiogroup', { name: 'Theme' });
 		await expect(themes.getByRole('radio', { name: 'Healthy mix' })).toBeChecked();
 		await themes.getByRole('radio', { name: 'Fork' }).click();
@@ -295,7 +218,7 @@ test.describe('puzzles', () => {
 		const fork = await dealt(page);
 		expect(fork.themes).toContain('fork');
 
-		await page.goto('/puzzles');
+		await open(page, 'puzzles');
 		await expect(themes.getByRole('radio', { name: 'Fork' })).toBeChecked();
 		await expect(page.getByRole('link', { name: 'Continue puzzle' })).toBeVisible();
 
@@ -305,14 +228,14 @@ test.describe('puzzles', () => {
 		const pin = await dealt(page);
 		expect(pin.themes).toContain('pin');
 		expect(pin.id).not.toBe(fork.id);
-		await page.goto('/puzzles');
+		await open(page, 'puzzles');
 		await expect(themes.getByRole('radio', { name: 'Pin' })).toBeChecked();
 	});
 
 	test('leaves the hub to resume the puzzle left unfinished', async ({ page }) => {
-		await page.goto(SOLVE);
+		await openSolver(page);
 		const puzzle = await dealt(page);
-		await page.goto('/puzzles');
+		await open(page, 'puzzles');
 		await page.getByRole('link', { name: 'Continue puzzle' }).click();
 		expect((await dealt(page)).id).toBe(puzzle.id);
 	});
@@ -323,7 +246,7 @@ test.describe('puzzles on a phone', () => {
 	test.use({ serviceWorkers: 'block' });
 
 	test('spans the board across the screen, with nothing to scroll', async ({ page }) => {
-		await page.goto(SOLVE);
+		await openSolver(page);
 		await dealt(page);
 		const box = (await page.locator('cg-board').boundingBox())!;
 		const width = page.viewportSize()!.width;
@@ -346,18 +269,13 @@ test.describe('puzzles on a phone', () => {
 });
 
 test('deals puzzles offline from the shards fetched before', async ({ page, context }) => {
-	await page.goto('/');
-	await expect
-		.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), {
-			timeout: 30_000
-		})
-		.toBe(true);
-	await page.goto(SOLVE);
+	await installed(page);
+	await openSolver(page);
 	const first = await dealt(page);
 	await page.getByRole('button', { name: 'Solution' }).click();
 	await expect(page.getByText('Solution shown')).toBeVisible();
 	// The store writes a moment after the screen shows the solution.
-	await expect.poll(() => storedDone(page, first.id)).toBe(true);
+	await expect.poll(async () => (await stored(page, 'puzzles', first.id))?.done).toBe(true);
 
 	await context.setOffline(true);
 	await page.reload();
@@ -378,15 +296,10 @@ test.describe('on a desktop', () => {
 			page
 		}) => {
 			await page.setViewportSize(viewport);
-			await page.goto('/play');
-			await page.getByRole('radio', { name: /^Pip\b/ }).click();
-			const choose = page.getByRole('button', { name: 'Choose' });
-			if (await choose.isVisible()) await choose.click();
-			await page.getByRole('button', { name: 'Play Pip' }).click();
-			await expect(page.locator('cg-board')).toBeVisible();
+			await startBotGame(page);
 			const game = (await page.locator('cg-board').boundingBox())!;
 
-			await page.goto(SOLVE);
+			await openSolver(page);
 			await dealt(page);
 			const puzzle = (await page.locator('cg-board').boundingBox())!;
 			for (const key of ['x', 'y', 'width', 'height'] as const)
@@ -420,7 +333,7 @@ test.describe('the puzzle rating', () => {
 				return all.splice(0, all.length);
 			});
 
-		await page.goto(SOLVE);
+		await openSolver(page);
 		await dealt(page);
 		await page.getByRole('button', { name: 'Solution' }).click();
 		await expect(page.locator('.score .change').filter({ visible: true })).toHaveText(/^−\d+$/);
@@ -429,7 +342,7 @@ test.describe('the puzzle rating', () => {
 		// The loss counts down from the rating before it.
 		expect((await seen()).length).toBeGreaterThan(2);
 
-		await page.goto('/puzzles');
+		await open(page, 'puzzles');
 		await expect(rating(page)).toHaveText(after);
 		await page.waitForTimeout(800);
 		expect(await seen()).toEqual([after]);
@@ -453,7 +366,7 @@ test.describe('analysing a puzzle', () => {
 		page,
 		isMobile
 	}) => {
-		await page.goto(SOLVE);
+		await openSolver(page);
 		const puzzle = await dealt(page);
 		await page.getByRole('button', { name: 'Solution' }).click();
 		await expect(page.getByText('Solution shown')).toBeVisible();
@@ -467,7 +380,7 @@ test.describe('analysing a puzzle', () => {
 		if (isMobile) await page.locator('.navbar').getByRole('button', { name: 'Back' }).click();
 		else await page.goBack();
 		await expect(page).toHaveURL(new RegExp(`/puzzles/solve\\?puzzle=${puzzle.id}$`));
-		await expect(stage(page)).toHaveAttribute('data-puzzle', puzzle.id);
+		await expect(puzzleStage(page)).toHaveAttribute('data-puzzle', puzzle.id);
 		await expect(page.getByRole('button', { name: 'Next puzzle' })).toBeVisible();
 		await expect(page.getByText('Puzzle complete')).toBeVisible();
 	});
