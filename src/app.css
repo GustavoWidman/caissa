@@ -155,6 +155,12 @@
 	--ease-in: cubic-bezier(0.4, 0, 1, 1);
 	/* What moves in place, and loops. */
 	--ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+	/*
+	 * A surface the size of the screen crossing it: a pushed screen, a sheet. It gathers speed
+	 * over its first frames, so that one the browser draws late moves the surface a few points
+	 * rather than a quarter of the screen, and no frame jumps much further than the next.
+	 */
+	--ease-slide: cubic-bezier(0.25, 0.1, 0.25, 1);
 	/* An overshoot, for a celebration only. */
 	--ease-pop: cubic-bezier(0.3, 1.6, 0.6, 1);
 	--ease: var(--ease-out);
@@ -379,7 +385,17 @@ a {
 	animation-timing-function: var(--ease-in-out);
 }
 
-/* A phone's push: the new screen slides in over the old one, which drifts left behind it. */
+/*
+ * A phone's push: the new screen slides in over the old one, which drifts left behind it. The
+ * way back has keyframes of its own rather than the push's in reverse, which would reverse the
+ * curve too: the screen would creep off and leave in a few long jumps.
+ */
+:root[data-navigation^='slide']::view-transition-group(*),
+:root[data-navigation^='slide']::view-transition-old(*),
+:root[data-navigation^='slide']::view-transition-new(*) {
+	animation-timing-function: var(--ease-slide);
+}
+
 :root[data-navigation='slide']::view-transition-old(root) {
 	animation-name: screen-behind;
 }
@@ -390,13 +406,11 @@ a {
 
 :root[data-navigation='slide-back']::view-transition-old(root) {
 	z-index: var(--z-raised);
-	animation-name: screen-in;
-	animation-direction: reverse;
+	animation-name: screen-out;
 }
 
 :root[data-navigation='slide-back']::view-transition-new(root) {
-	animation-name: screen-behind;
-	animation-direction: reverse;
+	animation-name: screen-from-behind;
 }
 
 /*
@@ -439,6 +453,18 @@ a {
 
 @keyframes screen-behind {
 	to {
+		translate: -30% 0;
+	}
+}
+
+@keyframes screen-out {
+	to {
+		translate: 100% 0;
+	}
+}
+
+@keyframes screen-from-behind {
+	from {
 		translate: -30% 0;
 	}
 }
