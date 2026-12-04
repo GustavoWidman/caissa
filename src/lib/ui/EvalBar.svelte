@@ -20,13 +20,19 @@
 	let { score, orientation, direction = 'vertical' }: Props = $props();
 
 	const share = $derived(score ? expectedPoints(score) : 0.5);
-	const whiteAhead = $derived(score ? share >= 0.5 : true);
+	/** White's lead as a number, signed only when Black leads, since the label stays put. */
 	const label = $derived.by(() => {
 		if (!score) return '';
 		const text = formatScore(score);
-		return score.kind === 'mate' && score.winner === 'black' && score.moves > 0 ? `-${text}` : text;
+		if (score.kind === 'mate')
+			return score.moves === 0 ? text : `${score.winner === 'black' ? '−' : ''}${text}`;
+		return score.cp < 0 ? `−${text}` : text;
 	});
-	const labelAtStart = $derived(whiteAhead === (orientation === 'white'));
+	/**
+	 * The label keeps to the end of the board's own side, whoever leads, and takes the colour
+	 * that reads on the fill under it there.
+	 */
+	const onWhite = $derived(orientation === 'white' ? share > 0.04 : share > 0.96);
 </script>
 
 <div
@@ -43,7 +49,7 @@
 >
 	<div class="white" style:--share={share}></div>
 	{#if label}
-		<span class="label" class:start={labelAtStart} class:on-white={whiteAhead}>
+		<span class="label" class:on-white={onWhite}>
 			{label}
 		</span>
 	{/if}
@@ -110,24 +116,16 @@
 	}
 
 	.vertical .label {
-		inset: 5px 0 auto 0;
+		inset: auto 0 5px 0;
 		text-align: center;
 		font-size: 11px;
-		letter-spacing: -0.03em;
-	}
-
-	.vertical .label.start {
-		inset: auto 0 5px 0;
+		letter-spacing: -0.05em;
 	}
 
 	.horizontal .label {
-		inset: 0 6px 0 auto;
+		inset: 0 auto 0 6px;
 		display: flex;
 		align-items: center;
 		font-size: 12px;
-	}
-
-	.horizontal .label.start {
-		inset: 0 auto 0 6px;
 	}
 </style>
