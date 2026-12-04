@@ -163,6 +163,12 @@ test('on a position nobody touches, the lines keep their order and the label its
 	expect(seen.length).toBeGreaterThan(10);
 	expect(changes('first')).toBeLessThanOrEqual(1);
 	expect(changes('label')).toBe(0);
+	// The bar and the line on top read one value.
+	const [top, bar] = await page.evaluate(() => [
+		document.querySelector('[aria-label="Engine lines"] li .score')?.textContent?.trim(),
+		document.querySelector('[role="meter"]')?.getAttribute('aria-valuetext')
+	]);
+	expect(bar).toBe(top!.replace(/^\+/, ''));
 });
 
 /** WCAG contrast between two `rgb()` colours. */
