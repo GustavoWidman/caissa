@@ -377,6 +377,8 @@ test.describe('on a desktop', () => {
 			for (const key of ['x', 'y', 'width', 'height'] as const)
 				expect(puzzle[key], key).toBeCloseTo(game[key], 0);
 			await expect(page.getByText('Puzzle', { exact: true })).toBeVisible();
+			// A puzzle starts mid-game: what was taken before it says nothing about it.
+			await expect(page.getByLabel('Captured pieces')).toHaveCount(0);
 		});
 });
 

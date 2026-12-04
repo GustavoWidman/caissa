@@ -17,6 +17,11 @@
 		color: Color;
 		/** The position shown, for the captured pieces and the material difference. */
 		fen: Fen;
+		/**
+		 * Whether to show the captured pieces and the material difference: not for a position set
+		 * up mid-game, as a puzzle, whose captures happened before it.
+		 */
+		captures?: boolean;
 		/** This player is to move. */
 		active?: boolean;
 		/** A short status beside the name, such as "Thinking". */
@@ -34,6 +39,7 @@
 		mood = 'neutral',
 		color,
 		fen,
+		captures = true,
 		active = false,
 		status,
 		badge,
@@ -55,17 +61,19 @@
 			{#if status}<span class="status">{status}</span>{/if}
 			{@render badge?.()}
 		</div>
-		<div class="captured" aria-label="Captured pieces">
-			{#each captured as role, i (i)}
-				<img
-					class="taken"
-					class:new-group={i > 0 && captured[i - 1] !== role}
-					src={pieceUrl(settings.current.pieces, other, role)}
-					alt={role}
-				/>
-			{/each}
-			{#if lead > 0}<span class="lead tabular">+{lead}</span>{/if}
-		</div>
+		{#if captures}
+			<div class="captured" aria-label="Captured pieces">
+				{#each captured as role, i (i)}
+					<img
+						class="taken"
+						class:new-group={i > 0 && captured[i - 1] !== role}
+						src={pieceUrl(settings.current.pieces, other, role)}
+						alt={role}
+					/>
+				{/each}
+				{#if lead > 0}<span class="lead tabular">+{lead}</span>{/if}
+			</div>
+		{/if}
 	</div>
 	{#if clock}<div class="clock-slot">{@render clock()}</div>{/if}
 </div>
