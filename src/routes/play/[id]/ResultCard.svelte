@@ -279,7 +279,7 @@
 	h2 {
 		font-size: var(--text-2xl);
 		font-weight: var(--weight-bold);
-		line-height: 1.15;
+		line-height: var(--leading-tight);
 	}
 
 	.how {
