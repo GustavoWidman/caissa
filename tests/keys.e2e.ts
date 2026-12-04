@@ -11,6 +11,7 @@ async function start(page: Page, preset: 'Friendly' | 'Challenge') {
 	await page.getByRole('button', { name: 'Play Pip' }).click();
 	await expect(page).toHaveURL(/\/play\/[^/]+$/);
 	await expect(page.locator('cg-board')).toBeVisible();
+	await expect(page.locator('html')).not.toHaveAttribute('data-navigation');
 }
 
 async function point(page: Page, square: string) {
