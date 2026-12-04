@@ -329,15 +329,17 @@ test.describe('premoves', () => {
 		await startAgainst(page, 'Pip');
 		await drag(page, 'e2e4');
 		await expect(moves(page)).toHaveCount(1);
+		// The knight never stands where Pip could take it before its next premove plays: no black
+		// piece reaches f3 in one move, nor g1 in two.
 		await tapPremove(page, isMobile, 'g1f3', 2);
-		await tapPremove(page, isMobile, 'f3g5', 3);
-		await tapPremove(page, isMobile, 'g5h3', 4);
+		await tapPremove(page, isMobile, 'f3g1', 2);
+		await tapPremove(page, isMobile, 'g1h3', 3);
 		const shown = await shownPieces(page);
 		expect(shown.h3).toMatch(/white knight/);
 		expect(shown.g1).toBeUndefined();
 		release();
 		await expect(moves(page).nth(2)).toHaveText(/Nf3/, { timeout: 15_000 });
-		await expect(moves(page).nth(4)).toHaveText(/Nx?g5/, { timeout: 15_000 });
+		await expect(moves(page).nth(4)).toHaveText(/Ng1/, { timeout: 15_000 });
 		await expect(moves(page).nth(6)).toHaveText(/Nx?h3/, { timeout: 15_000 });
 		await expect(page.locator('square.premove:visible')).toHaveCount(0);
 	});
