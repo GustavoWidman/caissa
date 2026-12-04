@@ -18,7 +18,6 @@
 </script>
 
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { MOVE_CLASSES } from '#lib/ui/classes.ts';
 
 	interface Props {
@@ -35,9 +34,6 @@
 	}
 
 	let { points, total, marks, current, describe, onjump }: Props = $props();
-
-	/** Whether the graph first showed with nothing known, so its curve fades in as it arrives. */
-	const arrives = untrack(() => points.length === 0);
 
 	let width = $state(0);
 	let height = $state(0);
@@ -103,7 +99,8 @@
 >
 	{#if width > 0 && height > 0}
 		<svg {width} {height} aria-hidden="true">
-			{#if points.length}<path class="white" class:arrives d={area} />{/if}
+			<!-- The curve fades in where it first draws, rather than filling the box in one frame. -->
+			{#if points.length}<path class="white" d={area} />{/if}
 			{#if points.length < total}
 				<rect class="pending" x={known} width={Math.max(0, width - known)} {height} />
 			{/if}
@@ -156,9 +153,6 @@
 
 	.white {
 		fill: var(--white-side);
-	}
-
-	.arrives {
 		animation: arrive var(--dur-slow) var(--ease-out);
 	}
 
