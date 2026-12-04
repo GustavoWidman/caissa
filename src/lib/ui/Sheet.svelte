@@ -19,12 +19,14 @@
 
 	$effect(() => {
 		if (open) {
+			if (dialog.open && !closing) return;
+			// Opened anew, or again while on its way out, which took its focus.
 			closing = false;
-			if (!dialog.open) {
-				dialog.showModal();
-				// The sheet takes focus itself, so its close button shows no focus ring on open.
-				dialog.focus();
-			}
+			pull = null;
+			dialog.inert = false;
+			if (!dialog.open) dialog.showModal();
+			// The sheet takes focus itself, so its close button shows no focus ring on open.
+			dialog.focus();
 		} else if (dialog.open && !closing) {
 			closing = true;
 			closeAfterExit(dialog, () => !open);

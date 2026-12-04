@@ -4,6 +4,9 @@
  * at the end, so a dialog reopened during its exit stays open.
  */
 export function closeAfterExit(dialog: HTMLDialogElement, stillClosing: () => boolean): void {
+	// Keys go to the page during the exit, so a shortcut can already reopen it.
+	const focused = document.activeElement;
+	if (focused instanceof HTMLElement && dialog.contains(focused)) focused.blur();
 	// The closing styles apply on the next frame; their animations exist from then.
 	requestAnimationFrame(() => {
 		// A loop inside, such as a loading pulse, never finishes, so only finite ones count.
@@ -12,7 +15,12 @@ export function closeAfterExit(dialog: HTMLDialogElement, stillClosing: () => bo
 			.filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
 			.map((a) => a.finished);
 		void Promise.allSettled(exits).then(() => {
-			if (stillClosing() && dialog.open) dialog.close();
+			if (!stillClosing() || !dialog.open) return;
+			// Closing hands the focus back to the control that opened the dialog, which scrolls
+			// the page to it; the page may have moved on during the exit, so it stays where it is.
+			const { scrollX, scrollY } = window;
+			dialog.close();
+			window.scrollTo(scrollX, scrollY);
 		});
 	});
 }
