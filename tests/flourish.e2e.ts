@@ -146,11 +146,21 @@ test.describe('the brilliant flourish in a review', () => {
 	/** Goes back to the start, then jumps three moves at once onto White's sacrifice. */
 	async function jumpOntoSacrifice(page: Page) {
 		await beforeSacrifice(page);
-		await page.getByRole('button', { name: 'First move' }).click();
+		await page.getByRole('button', { name: 'Start', exact: true }).click();
 		await expect(page.locator('.board-frame')).not.toHaveClass(/replaying/);
 		await expect(page.locator('.move-badge')).toHaveCount(0);
 		await watch(page);
-		await page.locator('.move-list button.move[data-ply="3"]').click();
+		await jumpTo(page, 3);
+	}
+
+	/** Jumps to a position by the move list, or on a phone, which has none, by the graph. */
+	async function jumpTo(page: Page, ply: number) {
+		const move = page.locator(`.move-list button.move[data-ply="${ply}"]`);
+		if (await move.isVisible()) return move.click();
+		const graph = page.getByRole('slider', { name: 'Evaluation graph' });
+		const last = Number(await graph.getAttribute('aria-valuemax'));
+		const box = (await graph.boundingBox())!;
+		await graph.click({ position: { x: (box.width * ply) / last, y: box.height / 2 } });
 	}
 
 	test('waits for a jump onto the brilliant move to settle, then plays once', async ({ page }) => {
