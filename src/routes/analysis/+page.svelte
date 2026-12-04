@@ -473,8 +473,7 @@
 		min-width: 0;
 		padding: var(--space-3);
 		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-sm);
+		border-radius: var(--radius-lg);
 	}
 
 	.engine {
