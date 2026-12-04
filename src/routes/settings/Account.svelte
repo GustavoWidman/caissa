@@ -7,6 +7,7 @@
 	import List from '#lib/ui/List.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
 	import Section from '#lib/ui/Section.svelte';
+	import TextField from '#lib/ui/TextField.svelte';
 	import { accountView, errorText } from './account.ts';
 
 	let now = $state(Date.now());
@@ -83,8 +84,7 @@
 </script>
 
 {#snippet inviteField()}
-	<input
-		class="text-input"
+	<TextField
 		type="text"
 		placeholder="Invite code"
 		aria-label="Invite code"
@@ -92,6 +92,7 @@
 		autocapitalize="off"
 		spellcheck="false"
 		bind:value={invite}
+		--field-width="16rem"
 	/>
 {/snippet}
 
@@ -109,7 +110,7 @@
 							<span class="controls">
 								{#if view.invite}{@render inviteField()}{/if}
 								<Button
-									size="sm"
+									size={view.invite ? 'md' : 'sm'}
 									variant="primary"
 									type="submit"
 									disabled={busy || (view.invite && !invite.trim())}
@@ -146,7 +147,7 @@
 								<span class="controls">
 									{#if view.invite}{@render inviteField()}{/if}
 									<Button
-										size="sm"
+										size={view.invite ? 'md' : 'sm'}
 										variant="primary"
 										type="submit"
 										disabled={busy || (view.invite && !invite.trim())}
@@ -238,30 +239,6 @@
 		align-items: center;
 		justify-content: flex-end;
 		gap: var(--space-2);
-	}
-
-	.text-input {
-		flex: 1 1 8rem;
-		max-width: 16rem;
-		min-width: 0;
-		height: 2rem;
-		padding: 0 var(--space-3);
-		border: 0;
-		border-radius: var(--radius-sm);
-		background: var(--surface-3);
-		font-size: var(--text-md);
-	}
-
-	/* iOS zooms into a focused field set under 16px. */
-	@media (max-width: 759px) {
-		.text-input {
-			font-size: var(--text-lg);
-		}
-	}
-
-	.text-input:focus {
-		outline: 2px solid var(--focus);
-		outline-offset: 0;
 	}
 
 	.meter {

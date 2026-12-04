@@ -5,6 +5,7 @@
 	import { ASSIST_KEYS, type AssistKey, type Assists } from '#lib/store/index.ts';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
+	import TextField from '#lib/ui/TextField.svelte';
 	import Toggle from '#lib/ui/Toggle.svelte';
 	import Choices from '../../play/Choices.svelte';
 	import { colorOf } from '../lobby.ts';
@@ -129,12 +130,14 @@
 				{@const clock = terms.clock}
 				<div class="custom">
 					<label>
-						<input
+						<TextField
+							class="tabular"
 							type="number"
 							inputmode="decimal"
 							min="0.5"
 							max="180"
 							step="0.5"
+							--field-width="5rem"
 							value={clock.initialMs / 60_000}
 							onchange={(e) => setCustom(e.currentTarget.valueAsNumber, clock.incrementMs / 1000)}
 						/>
@@ -142,12 +145,14 @@
 					</label>
 					<span aria-hidden="true">+</span>
 					<label>
-						<input
+						<TextField
+							class="tabular"
 							type="number"
 							inputmode="decimal"
 							min="0"
 							max="180"
 							step="1"
+							--field-width="5rem"
 							value={clock.incrementMs / 1000}
 							onchange={(e) => setCustom(clock.initialMs / 60_000, e.currentTarget.valueAsNumber)}
 						/>
@@ -213,17 +218,6 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-2);
-	}
-
-	.custom input {
-		width: 5rem;
-		padding: var(--space-2);
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-sm);
-		background: var(--surface-2);
-		color: var(--text);
-		font: inherit;
-		font-variant-numeric: tabular-nums;
 	}
 
 	.toggles {

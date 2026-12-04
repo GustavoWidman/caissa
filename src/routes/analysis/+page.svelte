@@ -43,6 +43,7 @@
 	import OpeningName from '#lib/ui/OpeningName.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
+	import TextField from '#lib/ui/TextField.svelte';
 	import Toggle from '#lib/ui/Toggle.svelte';
 	import { annotationShape } from '#lib/ui/classes.ts';
 	import { getStore } from '../store.ts';
@@ -413,12 +414,14 @@
 			load(loadText);
 		}}
 	>
-		<textarea
+		<TextField
 			bind:value={loadText}
-			rows="6"
+			rows={6}
+			mono
 			placeholder="Paste a PGN or FEN"
 			aria-label="PGN or FEN"
-			spellcheck="false"></textarea>
+			spellcheck="false"
+		/>
 		{#if loadError}<p class="error" role="alert">{loadError}</p>{/if}
 		<div class="load-actions">
 			<label class="file">
@@ -574,17 +577,6 @@
 		gap: var(--space-3);
 	}
 
-	textarea {
-		width: 100%;
-		padding: var(--space-2);
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-sm);
-		background: var(--surface-2);
-		font-family: var(--font-mono);
-		font-size: var(--text-sm);
-		resize: vertical;
-	}
-
 	@media (max-width: 759px) {
 		/* The board spans the screen, out past the page's padding, square at the screen's edges. */
 		.board-row {
@@ -594,11 +586,6 @@
 
 		.eval {
 			padding-inline: var(--space-2);
-		}
-
-		/* iOS zooms into a focused field set under 16px. */
-		textarea {
-			font-size: var(--text-lg);
 		}
 	}
 
