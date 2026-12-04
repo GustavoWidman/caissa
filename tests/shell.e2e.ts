@@ -62,4 +62,58 @@ test.describe('the phone shell', () => {
 		await page.getByRole('button', { name: 'Back' }).click();
 		await expect(page).toHaveURL(/\/play$/);
 	});
+
+	test('a swipe back the browser animated itself does not slide the screen out again', async ({
+		page
+	}) => {
+		await page.goto('/settings');
+		await page.locator('input[type=file]').setInputFiles('tests/fixtures/review-game.json');
+		await expect(page.getByText('Imported 1 game.')).toBeVisible();
+		await page.goto('/games');
+		await page.evaluate(() => {
+			const start = document.startViewTransition.bind(document);
+			const counted = window as unknown as { slides: number };
+			counted.slides = 0;
+			document.startViewTransition = (update) => {
+				counted.slides++;
+				return start(update);
+			};
+		});
+		const slides = () => page.evaluate(() => (window as unknown as { slides: number }).slides);
+		const settled = () => expect(page.locator('html')).not.toHaveAttribute('data-navigation');
+		const review = page.getByRole('link', { name: 'Review', exact: true });
+
+		await review.click();
+		await expect(page).toHaveURL(/\/review\/e2e-review-game$/);
+		await settled();
+		expect(await slides()).toBe(1);
+
+		// A swipe, which Safari has animated by the time the page hears of it.
+		await page.evaluate(() =>
+			Object.defineProperty(PopStateEvent.prototype, 'hasUAVisualTransition', {
+				configurable: true,
+				get: () => true
+			})
+		);
+		await page.goBack();
+		await expect(page).toHaveURL(/\/games$/);
+		await settled();
+		await expect(tabs(page)).toHaveCount(1);
+		expect(await slides()).toBe(1);
+
+		// The Back button, which only the app animates.
+		await page.evaluate(
+			() =>
+				delete (PopStateEvent.prototype as { hasUAVisualTransition?: boolean })
+					.hasUAVisualTransition
+		);
+		await review.click();
+		await expect(page).toHaveURL(/\/review\/e2e-review-game$/);
+		await settled();
+		await page.getByRole('button', { name: 'Back' }).click();
+		await expect(page).toHaveURL(/\/games$/);
+		await settled();
+		await expect(tabs(page)).toHaveCount(1);
+		expect(await slides()).toBe(3);
+	});
 });
