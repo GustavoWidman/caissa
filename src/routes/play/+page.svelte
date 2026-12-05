@@ -627,6 +627,15 @@
 	}
 
 	@media (max-width: 899px) {
+		/*
+		 * The dock is the page's foot and clears the home indicator itself. The setup takes back
+		 * the page's room under it, so the dock's container ends at the screen's foot and a sticky
+		 * dock stays there to the end of the scroll.
+		 */
+		.setup {
+			margin-bottom: calc(-1 * var(--page-foot));
+		}
+
 		.setup[data-step='opponent'] .options,
 		.setup[data-step='options'] .opponents {
 			display: none;

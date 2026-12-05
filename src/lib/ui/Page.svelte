@@ -31,10 +31,15 @@
 <style>
 	/* Pages centre on one line beside the sidebar, and pages of one width share their edges. */
 	.page {
+		/*
+		 * The room under the last item. A screen that docks a control at its foot takes it back,
+		 * so the dock's container runs to the screen's foot.
+		 */
+		--page-foot: var(--space-8);
 		width: 100%;
 		max-width: calc(var(--page-max, var(--column)) + 2 * var(--gutter));
 		margin-inline: auto;
-		padding: calc(var(--space-4) + var(--status-bar)) var(--space-4) var(--space-8);
+		padding: calc(var(--space-4) + var(--status-bar)) var(--space-4) var(--page-foot);
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);
@@ -58,7 +63,8 @@
 
 	@media (min-width: 760px) {
 		.page {
-			padding: var(--space-6) var(--gutter) var(--space-12);
+			--page-foot: var(--space-12);
+			padding: var(--space-6) var(--gutter) var(--page-foot);
 			gap: var(--space-5);
 		}
 
