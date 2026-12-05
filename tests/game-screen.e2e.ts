@@ -216,7 +216,7 @@ test.describe('the result card on a phone', () => {
 	});
 });
 
-test('the move strip fills the row between its arrows, its moves from the start, and a new move leaves the others in place', async ({
+test('the move strip fills the row between its arrows and keeps the move on the board in its middle', async ({
 	page,
 	isMobile
 }) => {
@@ -225,30 +225,26 @@ test('the move strip fills the row between its arrows, its moves from the start,
 	await startAgainst(page, 'Pip');
 	const row = page.locator('[data-region="strip"]');
 	const strip = row.locator('.move-list');
-	const first = strip.locator('li').first();
-	await playQuietly(page, 1);
-	await page.waitForTimeout(800);
-	const across = (await row.boundingBox())!;
-	const prev = (await row.getByRole('button', { name: 'Previous move' }).boundingBox())!;
-	const next = (await row.getByRole('button', { name: 'Next move' }).boundingBox())!;
-	const box = (await strip.boundingBox())!;
-	expect(prev.x - across.x).toBeLessThan(12);
-	expect(across.x + across.width - (next.x + next.width)).toBeLessThan(12);
-	expect(box.x).toBeCloseTo(prev.x + prev.width, 0);
-	expect(box.x + box.width).toBeCloseTo(next.x, 0);
-	const start = (await first.boundingBox())!.x;
-	expect(start).toBeCloseTo(box.x, 0);
-	// Nothing past either end, so nothing fades.
-	expect(
-		await strip.evaluate((el) => getComputedStyle(el).getPropertyValue('--hidden-start'))
-	).toBe('0px');
-	expect(await strip.evaluate((el) => getComputedStyle(el).getPropertyValue('--hidden-end'))).toBe(
-		'0px'
-	);
-	await playQuietly(page, 1);
-	await page.waitForTimeout(800);
-	expect(await strip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-	expect((await first.boundingBox())!.x).toBe(start);
+	const hidden = (end: 'start' | 'end') =>
+		strip.evaluate((el, end) => getComputedStyle(el).getPropertyValue(`--hidden-${end}`), end);
+	for (let i = 0; i < 8; i++) {
+		await playQuietly(page, 1);
+		await page.waitForTimeout(900);
+		const across = (await row.boundingBox())!;
+		const prev = (await row.getByRole('button', { name: 'Previous move' }).boundingBox())!;
+		const next = (await row.getByRole('button', { name: 'Next move' }).boundingBox())!;
+		const box = (await strip.boundingBox())!;
+		expect(prev.x - across.x).toBeLessThan(12);
+		expect(across.x + across.width - (next.x + next.width)).toBeLessThan(12);
+		expect(box.x).toBeCloseTo(prev.x + prev.width, 0);
+		expect(box.x + box.width).toBeCloseTo(next.x, 0);
+		const move = (await strip.locator('button.move.current').boundingBox())!;
+		expect(Math.abs(move.x + move.width / 2 - (box.x + box.width / 2))).toBeLessThan(2);
+		// The last move is the one on the board, so nothing runs on past the strip's end to fade.
+		expect(await hidden('end')).toBe('0px');
+		if (i === 0) expect(await hidden('start')).toBe('0px');
+	}
+	expect(parseFloat(await hidden('start'))).toBeGreaterThan(0);
 });
 
 test('the move strip shows the move on the board whole, clear of its faded edges', async ({
