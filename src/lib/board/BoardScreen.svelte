@@ -13,7 +13,8 @@
 	- `strip`: one row under the board, such as the moves;
 	- `message`: whatever the height left is, at least `--phone-message`, holding what is said
 	  (the coach, the bot, a prompt). What runs longer shows its first lines fading out, with Read more
-	  under them, which opens it whole over the foot of the board, and Show less, which closes it;
+	  under them, which opens it whole over the foot of the board, and Show less, which closes it.
+	  Content as wide as the area keeps `--more-room` free at its end for that button;
 	- `controls`: the toolbar, or the choice that stands in for it, `--controls` tall;
 	then the home indicator, or the tab bar on a tab's screen. Without `phoneBoard`, only the
 	message area and the controls.
@@ -164,7 +165,9 @@
 					class:fade-foot={long && !open}
 					style:height={open ? `${openHeight}px` : '100%'}
 				>
-					<div class="saying" bind:clientHeight={said}>{@render message?.()}</div>
+					<div class="saying" class:long bind:clientHeight={said}>
+						{@render message?.()}
+					</div>
 					{#if open}<div class="room"></div>{/if}
 				</div>
 				{#if long}
@@ -338,6 +341,14 @@
 		flex-direction: column;
 		gap: var(--space-2);
 		padding: var(--space-1) var(--space-3);
+	}
+
+	/*
+	 * What runs longer has the room the button for the rest takes at its end, which what is said
+	 * keeps clear where it does not leave that column free, as text the width of the area does.
+	 */
+	.saying.long {
+		--more-room: calc(2.5rem + var(--space-2));
 	}
 
 	/* Opened, it ends with room for Show less under the last line. */
