@@ -217,6 +217,10 @@
 			padding-block: 1px;
 		}
 
+		.counts tbody tr:last-child > * {
+			padding-bottom: 1px;
+		}
+
 		.summary > .graph {
 			flex-basis: 3rem;
 			min-height: 3rem;
