@@ -9,6 +9,7 @@
 
 <script lang="ts">
 	import { scale } from 'svelte/transition';
+	import Icon from '#lib/ui/Icon.svelte';
 	import { duration, easeIn, easeOut } from '#lib/ui/motion.ts';
 	import Tally from '#lib/ui/Tally.svelte';
 
@@ -18,12 +19,15 @@
 		/** The change, or null while there is none to show. */
 		change?: number | null;
 		size?: 'md' | 'lg';
+		/** Marks the figure as the puzzle rating with the puzzles' icon, where no caption names it. */
+		icon?: boolean;
 	}
 
-	let { rating, change = null, size = 'md' }: Props = $props();
+	let { rating, change = null, size = 'md', icon = false }: Props = $props();
 </script>
 
 <div class="score {size}">
+	{#if icon}<span class="icon" aria-hidden="true"><Icon name="puzzle" size={18} /></span>{/if}
 	<span class="rating tabular" aria-label={rating === null ? undefined : `Puzzle rating ${rating}`}>
 		<Tally value={rating} />
 	</span>
@@ -45,6 +49,12 @@
 		display: flex;
 		align-items: baseline;
 		gap: var(--space-2);
+	}
+
+	.icon {
+		display: flex;
+		align-self: center;
+		color: var(--text-muted);
 	}
 
 	.rating {

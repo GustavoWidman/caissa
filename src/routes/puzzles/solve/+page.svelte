@@ -375,7 +375,7 @@
 	{#snippet over()}
 		<div class="strip">
 			<Results records={trainer.records} {streak} />
-			<Score {rating} {change} />
+			<Score {rating} {change} icon />
 		</div>
 	{/snippet}
 
