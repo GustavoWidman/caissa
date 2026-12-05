@@ -157,7 +157,7 @@ test('the first rated game sets the rating, and the next one changes it', async 
 	const you = card.getByRole('columnheader', { name: /^You/ });
 	// Before any rated game there is no rating to change, only the starting guess.
 	await expect(you.getByLabel('First rating')).toBeVisible();
-	await expect(you).toHaveText(/^You\s*\d+\s*First rating$/);
+	await expect(you).toHaveText(/^\s*You\s*\d+\s*First rating$/);
 	await expect(card.getByLabel(/^Rating change/)).toHaveCount(0);
 	// The short game still moved the rating, so the card does not say it was too short to rate.
 	await expect(card.getByText(/^Too short/)).not.toContainText(/rating/i);
