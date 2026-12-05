@@ -35,14 +35,14 @@ export const PERSONALITY_NAMES: Readonly<Record<Personality, string>> = {
 
 /** The rating bands the bots come in, weakest first. */
 export const BANDS = [
-	{ id: '250-550', label: '250–550', low: 250, high: 550 },
-	{ id: '600-900', label: '600–900', low: 600, high: 900 },
-	{ id: '1000-1300', label: '1000–1300', low: 1000, high: 1300 },
-	{ id: '1400-1700', label: '1400–1700', low: 1400, high: 1700 },
-	{ id: '1800-2000', label: '1800–2000', low: 1800, high: 2000 },
-	{ id: '2100-2300', label: '2100–2300', low: 2100, high: 2300 },
-	{ id: '2400-2700', label: '2400–2700', low: 2400, high: 2700 },
-	{ id: '2800+', label: '2800+', low: 2800, high: Infinity }
+	{ id: '250-550', name: 'Beginner', label: '250–550', low: 250, high: 550 },
+	{ id: '600-900', name: 'Novice', label: '600–900', low: 600, high: 900 },
+	{ id: '1000-1300', name: 'Intermediate', label: '1000–1300', low: 1000, high: 1300 },
+	{ id: '1400-1700', name: 'Advanced', label: '1400–1700', low: 1400, high: 1700 },
+	{ id: '1800-2000', name: 'Expert', label: '1800–2000', low: 1800, high: 2000 },
+	{ id: '2100-2300', name: 'Master', label: '2100–2300', low: 2100, high: 2300 },
+	{ id: '2400-2700', name: 'Grandmaster', label: '2400–2700', low: 2400, high: 2700 },
+	{ id: '2800+', name: 'Superhuman', label: '2800+', low: 2800, high: Infinity }
 ] as const;
 
 export type BandId = (typeof BANDS)[number]['id'];

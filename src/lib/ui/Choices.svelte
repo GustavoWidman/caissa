@@ -8,6 +8,8 @@
 		readonly wide?: boolean;
 		/** A heading shown above the first option of each run of options that share it. */
 		readonly group?: string;
+		/** Beside the group's heading, quieter, such as the range of ratings it covers. */
+		readonly groupNote?: string;
 	}
 
 	interface Props {
@@ -58,7 +60,10 @@
 	{#each options as choice, index (choice.value)}
 		{@const checked = choice.value === value}
 		{#if choice.group && choice.group !== options[index - 1]?.group}
-			<h3 class="group">{choice.group}</h3>
+			<h3 class="group">
+				{choice.group}
+				{#if choice.groupNote}<span class="note tabular">{choice.groupNote}</span>{/if}
+			</h3>
 		{/if}
 		<button
 			type="button"
@@ -120,9 +125,15 @@
 
 	.group {
 		grid-column: 1 / -1;
-		margin-top: var(--space-2);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-medium);
+		margin-top: var(--space-3);
+		font-size: var(--text-md);
+		font-weight: var(--weight-bold);
 		color: var(--text-muted);
+	}
+
+	.note {
+		margin-left: var(--space-1);
+		color: var(--text-faint);
+		font-weight: var(--weight-medium);
 	}
 </style>

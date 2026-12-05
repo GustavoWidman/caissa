@@ -60,13 +60,17 @@
 	const preset = $derived(custom ? 'custom' : (presetOf(assists) ?? 'custom'));
 	const rated = $derived(bot !== null && isUnaided(assists));
 
-	const BOT_CHOICES: readonly { value: Opponent; label: string; group: string }[] = BOTS.map(
-		(b) => ({
-			value: b.id,
-			label: `${b.name} ${b.rating}`,
-			group: bandOf(b).label
-		})
-	);
+	const BOT_CHOICES: readonly {
+		value: Opponent;
+		label: string;
+		group: string;
+		groupNote: string;
+	}[] = BOTS.map((b) => ({
+		value: b.id,
+		label: `${b.name} ${b.rating}`,
+		group: bandOf(b).name,
+		groupNote: bandOf(b).label
+	}));
 
 	const COLORS = [
 		{ value: 'white', label: 'White' },
