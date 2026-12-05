@@ -36,14 +36,15 @@ async function page({ controlled = true, waiting = false } = {}) {
 	if (!controlled) container.controller = null;
 	const doc = Object.assign(new EventTarget(), { hidden: false });
 	const reload = vi.fn();
+	const assign = vi.fn();
 	vi.stubGlobal('navigator', { serviceWorker: container });
 	vi.stubGlobal('document', doc);
-	vi.stubGlobal('location', { reload });
+	vi.stubGlobal('location', { reload, assign });
 	vi.resetModules();
 	const { update } = await import('./update.svelte.ts');
 	const stop = update.watch();
 	await vi.advanceTimersByTimeAsync(0);
-	return { update, registration, container, doc, reload, stop };
+	return { update, registration, container, doc, reload, assign, stop };
 }
 
 beforeEach(() => {
@@ -116,6 +117,19 @@ describe('reload', () => {
 		const { update, reload, stop } = await page();
 		update.reload();
 		expect(reload).toHaveBeenCalledOnce();
+		stop();
+	});
+
+	it('opens the screen it is given in the new build, once it has taken over', async () => {
+		const { update, registration, container, reload, assign, stop } = await page({
+			waiting: true
+		});
+		update.reload('/puzzles');
+		expect(registration.waiting!.posted).toContain('skip-waiting');
+		expect(assign).not.toHaveBeenCalled();
+		container.dispatchEvent(new Event('controllerchange'));
+		expect(assign).toHaveBeenCalledExactlyOnceWith('/puzzles');
+		expect(reload).not.toHaveBeenCalled();
 		stop();
 	});
 });
