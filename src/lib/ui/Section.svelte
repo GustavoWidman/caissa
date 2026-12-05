@@ -47,9 +47,8 @@
 	}
 
 	h2 {
-		color: var(--text-muted);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-medium);
+		font-size: var(--text-lg);
+		font-weight: var(--weight-bold);
 		line-height: var(--leading-snug);
 	}
 </style>
