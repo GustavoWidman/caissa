@@ -192,11 +192,12 @@ const LEADS = [
 	{ fen: 'r5k1/5ppp/8/8/8/8/5PPP/6K1 w - - 0 1', label: /^−/ },
 	{ fen: 'r5k1/5ppp/8/8/8/8/5PPP/6K1 w - - 0 1', label: /^−/, orientation: 'black' },
 	{ fen: '6k1/5ppp/8/8/8/8/5PPP/3Q2K1 w - - 0 1', label: /^[^−]/ },
+	{ fen: '6k1/5ppp/8/8/8/8/5PPP/3Q2K1 w - - 0 1', label: /^[^−]/, orientation: 'black' },
 	{ fen: 'r5k1/8/8/8/8/8/5PPP/6K1 b - - 0 1', label: /^−M1$/ },
 	{ fen: '6k1/8/8/8/8/8/5PPP/r5K1 w - - 0 1', label: /^0-1$/ }
 ];
 
-test('the eval label reads whole, and against its own backing, at any value', async ({ page }) => {
+test('the eval label reads whole over the leading side’s fill, at any value', async ({ page }) => {
 	test.setTimeout(90_000);
 	for (const { fen, label, orientation } of LEADS) {
 		await page.goto(
@@ -204,26 +205,38 @@ test('the eval label reads whole, and against its own backing, at any value', as
 		);
 		const bar = page.getByRole('meter', { name: 'Evaluation' });
 		await expect(bar).toHaveAttribute('aria-valuetext', label, { timeout: 30_000 });
+		await page.waitForTimeout(700);
 		const seen = await bar.evaluate((el) => {
-			const chip = el.querySelector<HTMLElement>('.label')!;
+			const text = el.querySelector<HTMLElement>('.label')!;
+			const white = el.querySelector<HTMLElement>('.white')!;
 			const range = document.createRange();
-			range.selectNodeContents(chip);
-			const style = getComputedStyle(chip);
+			range.selectNodeContents(text);
 			return {
 				bar: el.getBoundingClientRect().toJSON() as DOMRect,
+				white: white.getBoundingClientRect().toJSON() as DOMRect,
 				glyphs: [...range.getClientRects()].map((r) => r.toJSON() as DOMRect),
-				text: style.color,
-				backing: style.backgroundColor
+				text: getComputedStyle(text).color,
+				whiteFill: getComputedStyle(white).backgroundColor,
+				blackFill: getComputedStyle(el).backgroundColor,
+				whiteLeads: Number(el.getAttribute('aria-valuenow')) >= 50
 			};
 		});
 		expect(seen.glyphs.length).toBeGreaterThan(0);
+		const within = (glyph: DOMRect, box: DOMRect) =>
+			glyph.left >= box.left - 0.5 &&
+			glyph.right <= box.right + 0.5 &&
+			glyph.top >= box.top - 0.5 &&
+			glyph.bottom <= box.bottom + 0.5;
+		const apart = (glyph: DOMRect, box: DOMRect) =>
+			glyph.right <= box.left + 0.5 ||
+			glyph.left >= box.right - 0.5 ||
+			glyph.bottom <= box.top + 0.5 ||
+			glyph.top >= box.bottom - 0.5;
 		for (const glyph of seen.glyphs) {
-			expect(glyph.left).toBeGreaterThanOrEqual(seen.bar.left - 0.5);
-			expect(glyph.right).toBeLessThanOrEqual(seen.bar.right + 0.5);
-			expect(glyph.top).toBeGreaterThanOrEqual(seen.bar.top - 0.5);
-			expect(glyph.bottom).toBeLessThanOrEqual(seen.bar.bottom + 0.5);
+			expect(within(glyph, seen.bar)).toBe(true);
+			expect(seen.whiteLeads ? within(glyph, seen.white) : apart(glyph, seen.white)).toBe(true);
 		}
-		expect(seen.backing).toMatch(/^rgb\(/);
-		expect(contrast(seen.text, seen.backing)).toBeGreaterThanOrEqual(3);
+		const backing = seen.whiteLeads ? seen.whiteFill : seen.blackFill;
+		expect(contrast(seen.text, backing)).toBeGreaterThanOrEqual(3);
 	}
 });

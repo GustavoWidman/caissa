@@ -20,10 +20,14 @@
 	let { score, orientation, direction = 'vertical' }: Props = $props();
 
 	const share = $derived(score ? expectedPoints(score) : 0.5);
-	/** White's lead as a number, signed only when Black leads, since the label stays put. */
+	/** White's lead as a number, signed when Black leads. */
 	const label = $derived(score ? formatLead(score) : '');
-	/** The label is a chip in the leading side's colour, so it reads whatever fill lies under it. */
 	const whiteLeads = $derived(share >= 0.5);
+	/**
+	 * The label stands at the leading side's end, over its fill, which reaches past the middle:
+	 * the top of a vertical bar or the right of a horizontal one when that is where it fills from.
+	 */
+	const far = $derived(whiteLeads === (orientation === 'black'));
 </script>
 
 <div
@@ -40,9 +44,17 @@
 >
 	<div class="white" style:--share={share}></div>
 	{#if label}
-		<span class="label" class:white-leads={whiteLeads}>
-			{label}
-		</span>
+		{#key far}
+			<span
+				class="label"
+				class:far
+				class:white-leads={whiteLeads}
+				in:fade={{ duration: duration('fast'), easing: easeOut }}
+				out:fade={{ duration: duration('fast'), easing: easeIn }}
+			>
+				{label}
+			</span>
+		{/key}
 	{/if}
 </div>
 
@@ -92,17 +104,14 @@
 	}
 
 	/*
-	 * The label keeps to the end of the board's own side, whoever leads, on a chip of the leading
-	 * side's colour. Along a vertical bar it reads upward, so a value of any length fits its width.
+	 * The label stands at the leading side's end, in the colour that reads over that side's fill.
+	 * Along a vertical bar it reads upward, so a value of any length fits its width.
 	 */
 	.label {
 		position: absolute;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		border-radius: var(--radius-sm);
-		box-shadow: 0 0 0 1px var(--border);
-		background: var(--eval-black);
 		color: var(--on-eval-black);
 		font-family: var(--font);
 		font-size: 12px;
@@ -114,19 +123,24 @@
 	}
 
 	.label.white-leads {
-		background: var(--eval-white);
 		color: var(--on-eval-white);
 	}
 
 	.vertical .label {
-		inset: auto 2px 2px 2px;
-		padding: var(--space-1) 0;
+		inset: auto 0 5px;
 		writing-mode: vertical-rl;
 		rotate: 180deg;
 	}
 
+	.vertical .label.far {
+		inset: 5px 0 auto;
+	}
+
 	.horizontal .label {
-		inset: 2px auto 2px 2px;
-		padding: 0 var(--space-1);
+		inset: 0 auto 0 6px;
+	}
+
+	.horizontal .label.far {
+		inset: 0 6px 0 auto;
 	}
 </style>
