@@ -133,7 +133,7 @@ test('a game too short to judge ends on a plain line, and its choices show once'
 	await shuffle(page, 2);
 	await resign(page);
 	const card = page.getByRole('dialog', { name: 'Pip won' });
-	await expect(card.getByText('Too short for an accuracy or a game rating.')).toBeVisible();
+	await expect(card.getByText('Too short to measure its accuracy.')).toBeVisible();
 	await expect(card.getByRole('table')).not.toContainText('Accuracy');
 	await expect(card.getByRole('table')).not.toContainText('Game rating');
 
