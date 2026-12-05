@@ -16,9 +16,10 @@ import {
  * nothing scrolls out of sight unannounced. Measured with and without an iPhone's safe areas.
  */
 
+/** Every board screen draws the board a game does, so the analysis board's floor is the game's. */
 const PHONES = [
-	{ viewport: { width: 375, height: 667 }, insets: false, floors: { game: 322, analysis: 372 } },
-	{ viewport: { width: 375, height: 667 }, insets: true, floors: { game: 239, analysis: 306 } },
+	{ viewport: { width: 375, height: 667 }, insets: false, floors: { game: 322, analysis: 322 } },
+	{ viewport: { width: 375, height: 667 }, insets: true, floors: { game: 239, analysis: 239 } },
 	{ viewport: { width: 390, height: 844 }, insets: false, floors: { game: 388, analysis: 388 } },
 	{ viewport: { width: 390, height: 844 }, insets: true, floors: { game: 388, analysis: 388 } }
 ];
