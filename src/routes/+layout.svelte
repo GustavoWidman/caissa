@@ -18,6 +18,7 @@
 	import { writeLocal } from '#lib/local.ts';
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import Icon from '#lib/ui/Icon.svelte';
+	import { watchKeyboard } from '#lib/ui/keyboard.ts';
 	import type { IconName } from '#lib/ui/icons.ts';
 	import { library } from './library.svelte.ts';
 	import { getStore } from './store.ts';
@@ -217,6 +218,7 @@
 	});
 
 	onMount(unlockAudioOnGesture);
+	onMount(watchKeyboard);
 	// WebKit on iOS applies :active on touch only while a touchstart listener exists.
 	onMount(() => on(document, 'touchstart', () => undefined, { passive: true }));
 </script>

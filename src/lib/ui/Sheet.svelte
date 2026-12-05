@@ -110,18 +110,24 @@
 		outline: none;
 	}
 
+	/*
+	 * The sheet stands on the on-screen keyboard while one is up, and keeps below the status bar
+	 * in what the keyboard leaves.
+	 */
 	.sheet {
+		--sheet-max: min(0.88 * var(--app-height), 100% - var(--keyboard) - var(--status-bar));
 		position: fixed;
-		inset: auto 0 0 0;
+		inset: auto 0 var(--keyboard) 0;
 		width: 100%;
 		max-width: 100%;
-		max-height: min(0.88 * var(--app-height), 100%);
+		max-height: var(--sheet-max);
 		margin: 0;
 		padding: 0;
 		border: 0;
 		background: transparent;
 		color: var(--text);
 		overflow: visible;
+		transition: bottom var(--dur) var(--ease-out);
 	}
 
 	/*
@@ -151,7 +157,8 @@
 		background: var(--surface);
 		border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 		box-shadow: var(--shadow-3);
-		padding-bottom: var(--safe-bottom);
+		/* Clear of the home indicator, which the keyboard covers while it is up. */
+		padding-bottom: max(0px, var(--safe-bottom) - var(--keyboard));
 		animation: rise var(--dur-slow) var(--ease-slide);
 	}
 
@@ -199,8 +206,8 @@
 		.sheet {
 			inset: 0 0 0 auto;
 			width: min(420px, 100vw);
-			height: var(--app-height);
-			max-height: var(--app-height);
+			height: calc(var(--app-height) - var(--keyboard));
+			max-height: calc(var(--app-height) - var(--keyboard));
 		}
 
 		.panel {
