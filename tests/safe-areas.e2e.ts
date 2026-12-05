@@ -7,6 +7,11 @@ import { botTile, importGame, open, settled, type Screen } from './app.ts';
  */
 const IPHONE = ':root:root { --safe-top: 47px !important; --safe-bottom: 34px !important; }';
 const TOP = 47;
+const HOME_INDICATOR = 34;
+
+/** Where the scrolling content stands: at its top, its middle, just short of its end, its end. */
+type Position = 'top' | 'middle' | 'near end' | 'end';
+const POSITIONS: readonly Position[] = ['top', 'middle', 'near end', 'end'];
 
 test.describe('on an iPhone home screen', () => {
 	test.skip(({ isMobile }) => !isMobile, 'safe areas are a phone’s');
@@ -26,10 +31,10 @@ test.describe('on an iPhone home screen', () => {
 
 	/**
 	 * Scrolls what scrolls under the middle of the screen (the nearest scrolling ancestor of the
-	 * element there, or the page) to its middle, or back up a little, and says whether it moved.
+	 * element there, or the page) to a position, or back up a little, and says whether it moved.
 	 */
-	function scroll(page: Page, to: 'middle' | 'up'): Promise<boolean> {
-		return page.evaluate((to) => {
+	async function scroll(page: Page, to: Position | 'up'): Promise<boolean> {
+		const moved = await page.evaluate((to) => {
 			let at = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
 			while (at && at !== document.documentElement) {
 				const { overflowY } = getComputedStyle(at);
@@ -38,27 +43,73 @@ test.describe('on an iPhone home screen', () => {
 			}
 			const scroller = at && at !== document.documentElement ? at : document.scrollingElement!;
 			const before = scroller.scrollTop;
-			const middle = (scroller.scrollHeight - scroller.clientHeight) / 2;
-			scroller.scrollTop = to === 'middle' ? middle : before - 160;
+			const end = scroller.scrollHeight - scroller.clientHeight;
+			scroller.scrollTop = { top: 0, middle: end / 2, 'near end': end - 16, end, up: before - 160 }[
+				to
+			];
 			return scroller.scrollTop !== before;
 		}, to);
+		// Sticky boxes, and anything else that follows the scroll, settle within a frame or two.
+		await page.evaluate(
+			() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+		);
+		return moved;
 	}
 
 	/**
-	 * Where the controls pinned to the foot of the screen end, or null when none is: content may
-	 * scroll to the screen's edge, as on iOS, but never show between a docked control and it.
+	 * The boxes pinned at the foot of the screen, fixed or sticky, as docked controls and the tab
+	 * bar are: where the highest begins and the lowest ends, or null when none is.
 	 */
-	function dockEnd(page: Page): Promise<number | null> {
+	function docked(page: Page): Promise<{ top: number; bottom: number } | null> {
 		return page.evaluate(() => {
-			const ends = [...document.querySelectorAll('body *')].flatMap((element) => {
+			const boxes = [...document.querySelectorAll('body *')].flatMap((element) => {
 				const { position } = getComputedStyle(element);
 				if (position !== 'fixed' && position !== 'sticky') return [];
 				const box = element.getBoundingClientRect();
 				const nearFoot =
 					box.height > 0 && box.top > innerHeight / 2 && box.bottom > innerHeight - 160;
-				return nearFoot ? [box.bottom] : [];
+				return nearFoot ? [box] : [];
 			});
-			return ends.length ? Math.max(...ends) : null;
+			if (!boxes.length) return null;
+			return {
+				top: Math.min(...boxes.map((box) => box.top)),
+				bottom: Math.max(...boxes.map((box) => box.bottom))
+			};
+		});
+	}
+
+	/**
+	 * Where the screen's content ends: the lowest box of the main area that scrolls with the page
+	 * and paints something, as text, a control, an image, a fill or a border.
+	 */
+	function contentEnd(page: Page): Promise<number> {
+		return page.evaluate(() => {
+			const main = document.querySelector('main')!;
+			const pinned = (element: Element) => {
+				for (let at: Element | null = element; at && at !== main; at = at.parentElement) {
+					const { position } = getComputedStyle(at);
+					if (position === 'fixed' || position === 'sticky' || at.tagName === 'DIALOG') return true;
+				}
+				return false;
+			};
+			const paints = (element: Element) => {
+				const style = getComputedStyle(element);
+				if (style.visibility === 'hidden') return false;
+				if (/^(BUTTON|INPUT|TEXTAREA|SELECT|IMG|SVG|CANVAS)$/.test(element.tagName.toUpperCase()))
+					return true;
+				const text = [...element.childNodes].some(
+					(node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim()
+				);
+				const fill = !/^(transparent|rgba\(.*,\s*0\))$/.test(style.backgroundColor);
+				return text || fill || parseFloat(style.borderBottomWidth) > 0;
+			};
+			let end = 0;
+			for (const element of main.querySelectorAll('*')) {
+				const box = element.getBoundingClientRect();
+				if (box.width <= 1 || box.height <= 1 || box.bottom <= end) continue;
+				if (paints(element) && !pinned(element)) end = box.bottom;
+			}
+			return end;
 		});
 	}
 
@@ -72,20 +123,48 @@ test.describe('on an iPhone home screen', () => {
 	}
 
 	/**
-	 * Content scrolling on `screen` never shows under the status bar, nor below a control docked
-	 * at the foot. Returns whether the screen had anything to scroll.
+	 * On `screen`, a docked control stays on the foot wherever scrolling content stands, the content's
+	 * last item ends clear of the home indicator and of what is docked, and scrolling content never
+	 * shows under the status bar nor below a docked control. Returns whether the screen had
+	 * anything to scroll.
 	 */
 	async function holdsItsEdges(page: Page, screen: string): Promise<boolean> {
 		await settled(page);
 		await page.waitForLoadState('networkidle');
 		await page.waitForTimeout(300);
-		if (!(await scroll(page, 'middle'))) return false;
+		const { height } = page.viewportSize()!;
+
+		// Content that fits the screen ends on its controls; content that scrolls leaves them on
+		// the foot, the whole way to its end, where the check below looks at its last item.
+		const scrolls = await scroll(page, 'middle');
+		for (const position of scrolls ? POSITIONS : []) {
+			await scroll(page, position);
+			const dock = await docked(page);
+			expect
+				.soft(
+					dock?.bottom ?? height,
+					`${screen}: the docked controls leave the foot at the ${position}`
+				)
+				.toBeCloseTo(height, 0);
+		}
+
+		const dock = await docked(page);
+		const clear = Math.min(height - HOME_INDICATOR, dock?.top ?? height);
+		expect
+			.soft(
+				await contentEnd(page),
+				`${screen}: the last item ends under the home indicator or the docked controls`
+			)
+			.toBeLessThanOrEqual(clear);
+
+		if (!scrolls) return false;
+		await scroll(page, 'middle');
 		await page.waitForTimeout(400);
-		const dock = await dockEnd(page);
-		const before = await strips(page, dock);
+		const foot = (await docked(page))?.bottom ?? null;
+		const before = await strips(page, foot);
 		await scroll(page, 'up');
 		await page.waitForTimeout(400);
-		const after = await strips(page, dock);
+		const after = await strips(page, foot);
 		expect
 			.soft(after[0].equals(before[0]), `${screen}: content shows under the status bar`)
 			.toBe(true);
@@ -98,39 +177,49 @@ test.describe('on an iPhone home screen', () => {
 		return true;
 	}
 
-	test('no screen scrolls its content under the status bar or below its docked controls', async ({
-		page
-	}) => {
-		test.setTimeout(180_000);
-		await importGame(page);
-		const screens: Screen[] = [
-			'home',
-			'puzzles',
-			'games',
-			'more',
-			'profile',
-			'appearance',
-			'gameplay',
-			'assists',
-			'data',
-			'about',
-			'account',
-			'link'
-		];
-		const scrolled: string[] = [];
-		for (const screen of screens) {
-			await open(page, screen);
-			if (await holdsItsEdges(page, screen)) scrolled.push(screen);
-		}
+	for (const viewport of [
+		{ width: 390, height: 844 },
+		{ width: 375, height: 667 }
+	])
+		test(`at ${viewport.width}x${viewport.height}, every screen keeps its content clear of the status bar, the home indicator and its docked controls`, async ({
+			page
+		}) => {
+			test.setTimeout(240_000);
+			await page.setViewportSize(viewport);
+			await importGame(page);
+			const screens: Screen[] = [
+				'home',
+				'puzzles',
+				'games',
+				'more',
+				'profile',
+				'appearance',
+				'gameplay',
+				'assists',
+				'data',
+				'about',
+				'account',
+				'link'
+			];
+			const scrolled: string[] = [];
+			for (const screen of screens) {
+				await open(page, screen);
+				if (await holdsItsEdges(page, screen)) scrolled.push(screen);
+			}
 
-		// Play, with a bot picked so its card stands over the grid, and that bot's options.
-		await open(page, 'play');
-		await botTile(page, 'Linh').click();
-		if (await holdsItsEdges(page, 'play')) scrolled.push('play');
-		await page.getByRole('button', { name: 'Choose' }).click();
-		await holdsItsEdges(page, 'a bot’s options');
+			// Play, with a bot picked so its card stands over the grid, and that bot's options.
+			await open(page, 'play');
+			await botTile(page, 'Linh').click();
+			if (await holdsItsEdges(page, 'play')) scrolled.push('play');
+			await page.getByRole('button', { name: 'Choose' }).click();
+			await holdsItsEdges(page, 'a bot’s options');
 
-		// The screens taller than a phone were scrolled, so the check looked at moving content.
-		expect(scrolled).toEqual(expect.arrayContaining(['puzzles', 'profile', 'play']));
-	});
+			// A friend on this device, whose options end on Start.
+			await open(page, 'play');
+			await page.getByRole('button', { name: /^A friend on this device/ }).click();
+			await holdsItsEdges(page, 'a friend’s options');
+
+			// The screens taller than a phone were scrolled, so the check looked at moving content.
+			expect(scrolled).toEqual(expect.arrayContaining(['puzzles', 'profile', 'play']));
+		});
 });
