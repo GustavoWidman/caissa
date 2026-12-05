@@ -1,16 +1,20 @@
 <script lang="ts">
 	import Face from '#lib/faces/Face.svelte';
 	import type { FaceSpec, Mood } from '#lib/faces/render.ts';
+	import Icon from './Icon.svelte';
+	import type { IconName } from './icons.ts';
 
 	interface Props {
 		name: string;
 		/** A bot's or the player's face. Without it, a neutral tile with the initial. */
 		face?: FaceSpec | null;
+		/** Without a face, the tile shows this rather than the initial, for what is not a person. */
+		icon?: IconName;
 		mood?: Mood;
 		size?: number;
 	}
 
-	let { name, face, mood = 'neutral', size = 40 }: Props = $props();
+	let { name, face, icon, mood = 'neutral', size = 40 }: Props = $props();
 
 	const initial = $derived(name.trim().charAt(0).toUpperCase() || '?');
 </script>
@@ -19,7 +23,11 @@
 	<Face spec={face} {mood} {size} label={name} />
 {:else}
 	<span class="avatar" style:--size="{size}px" role="img" aria-label={name}>
-		<span aria-hidden="true">{initial}</span>
+		{#if icon}
+			<Icon name={icon} size={Math.round(size * 0.55)} />
+		{:else}
+			<span aria-hidden="true">{initial}</span>
+		{/if}
 	</span>
 {/if}
 

@@ -301,6 +301,7 @@
 		name={you ? settings.current.playerName : 'Puzzle'}
 		rating={you ? rating : done && puzzle ? puzzle.rating : null}
 		face={you ? ownFaceSpec(settings.current.face) : null}
+		icon={you ? undefined : 'puzzle'}
 		{color}
 		{fen}
 		captures={false}
