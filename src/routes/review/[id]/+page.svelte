@@ -61,11 +61,6 @@
 	]);
 
 	const desktop = new MediaQuery('(min-width: 760px)');
-	/**
-	 * Whether a phone has the height for the graph under the board as well, with the board
-	 * still as wide as the screen under a nav bar, a status bar and a home indicator.
-	 */
-	const tall = new MediaQuery('(min-height: 820px)');
 	const session = new ReviewSession();
 	/** The summary, or move by move: `?step=moves`, a step pushed within the screen. */
 	const mode = $derived(page.url.searchParams.get('step') === 'moves' ? 'moves' : 'summary');
@@ -466,10 +461,11 @@
 		screen="review"
 		phoneBoard={desktop.current || mode === 'moves'}
 		phoneBars={false}
-		strip={tall.current ? graphStrip : undefined}
+		strip={graphStrip}
+		stripFill
 		message={desktop.current && mode === 'summary' ? undefined : message}
 		--desk-message="13rem"
-		--phone-message="9.5rem"
+		--phone-message="8rem"
 	>
 		{#snippet opponent()}
 			<PlayerBar
@@ -595,7 +591,7 @@
 		flex: 1;
 		align-self: stretch;
 		min-width: 0;
-		padding: var(--space-1) var(--space-2);
+		padding: var(--space-2) var(--space-2) 0;
 	}
 
 	.summary-pane {
