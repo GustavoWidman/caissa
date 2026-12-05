@@ -626,11 +626,13 @@
 		gap: var(--space-1);
 	}
 
+	/* On a phone the lines and the moves keep clear of the button that opens the rest. */
 	.engine {
 		flex: none;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-1);
+		padding-inline-end: var(--more-room, 0px);
 	}
 
 	.engine .lines {
@@ -732,6 +734,7 @@
 		display: flex;
 		flex-direction: column;
 		min-height: 3rem;
+		padding-inline-end: var(--more-room, 0px);
 	}
 
 	.moves :global(.tree) {
