@@ -206,6 +206,8 @@
 	--app-height: 100dvh;
 	/** The band over the status bar that every screen keeps clear and covers. */
 	--status-bar: var(--safe-top);
+	/** How much of the screen's foot the on-screen keyboard covers, kept by lib/ui/keyboard.ts. */
+	--keyboard: 0px;
 
 	font-family: var(--font);
 	font-size: 16px;
