@@ -200,6 +200,8 @@
 		black calc(100% - var(--edge-fade)),
 		transparent
 	);
+	/** What a control docked at the foot of a scrolling screen lets content fade into. */
+	--fade-into-bg: linear-gradient(transparent, var(--bg));
 	/** The height of the app's screen, for layouts that fill it. */
 	--app-height: 100dvh;
 	/** The band over the status bar that every screen keeps clear and covers. */

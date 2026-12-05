@@ -461,12 +461,25 @@
 		color: var(--primary);
 	}
 
+	/*
+	 * A control docked at the foot of the screen. Its background runs on under the home
+	 * indicator, so nothing scrolls below it, and the content above fades into it.
+	 */
 	.dock {
 		position: sticky;
-		bottom: var(--dock);
+		bottom: 0;
 		z-index: 5;
-		padding-block: var(--space-2);
+		padding-block: var(--space-2) calc(var(--space-2) + var(--dock));
 		background: var(--bg);
+	}
+
+	.dock::before {
+		content: '';
+		position: absolute;
+		inset: auto 0 100% 0;
+		height: var(--edge-fade);
+		background: var(--fade-into-bg);
+		pointer-events: none;
 	}
 
 	.bar {
@@ -692,6 +705,10 @@
 		.toggles {
 			grid-template-columns: 1fr 1fr;
 			column-gap: var(--space-4);
+		}
+
+		.start::before {
+			display: none;
 		}
 
 		.start {
