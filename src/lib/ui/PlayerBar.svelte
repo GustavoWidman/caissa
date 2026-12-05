@@ -5,6 +5,7 @@
 	import type { FaceSpec, Mood } from '#lib/faces/render.ts';
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import Avatar from './Avatar.svelte';
+	import type { IconName } from './icons.ts';
 	import { materialOf } from './material.ts';
 
 	interface Props {
@@ -12,6 +13,8 @@
 		rating?: number | null;
 		/** The player's face. Without it the avatar is a neutral tile with the initial. */
 		face?: FaceSpec | null;
+		/** Without a face, an icon on the tile rather than the initial. */
+		icon?: IconName;
 		mood?: Mood;
 		/** The colour this player has. */
 		color: Color;
@@ -36,6 +39,7 @@
 		name,
 		rating,
 		face,
+		icon,
 		mood = 'neutral',
 		color,
 		fen,
@@ -53,7 +57,7 @@
 </script>
 
 <div class="player" class:active>
-	<Avatar {name} {face} {mood} size={36} />
+	<Avatar {name} {face} {icon} {mood} size={36} />
 	<div class="info">
 		<div class="name-line">
 			<span class="name">{name}</span>
