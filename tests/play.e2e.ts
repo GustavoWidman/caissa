@@ -141,7 +141,8 @@ test('the result card sums up the game and hands its analysis to the review', as
 
 	const card = page.getByRole('dialog', { name: 'Pip won' });
 	await expect(card).toContainText('by resignation');
-	await expect(card.getByLabel(/^Rating change [+−±]\d+$/)).toBeVisible();
+	// The player's first rated game, which sets the rating.
+	await expect(card.getByLabel('First rating')).toBeVisible();
 	await expect(card.getByRole('table')).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 });
 	await expect(card.getByLabel('You accuracy')).toHaveText(/^\d+\.\d$/);
 	await expect(card.getByLabel('Pip accuracy')).toHaveText(/^\d+\.\d$/);

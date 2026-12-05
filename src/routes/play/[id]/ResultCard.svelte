@@ -102,8 +102,13 @@
 		};
 	});
 
-	const change = $derived.by(() => {
+	/**
+	 * What the game did to the player's rating, or `first` for the game that set it. Before any
+	 * rated game the rating is only the starting guess, which the player never saw.
+	 */
+	const change = $derived.by((): number | 'first' | null => {
 		if (!ratings || ratings.after.games === ratings.before.games) return null;
+		if (ratings.before.games === 0) return 'first';
 		return Math.round(ratings.after.rating) - Math.round(ratings.before.rating);
 	});
 
@@ -169,7 +174,9 @@
 								<span class="name">{p.name}</span>
 								<span class="rating tabular">
 									{p.rating ?? ''}
-									{#if color === you && change !== null}
+									{#if color === you && change === 'first'}
+										<span class="change" aria-label="First rating">First rating</span>
+									{:else if color === you && typeof change === 'number'}
 										<span
 											class="change"
 											class:up={change > 0}
@@ -247,7 +254,7 @@
 			{/if}
 		</div>
 		{#if !summarised && !aborted}
-			<p class="short">Too short for an accuracy or a game rating.</p>
+			<p class="short">Too short to measure its accuracy.</p>
 		{/if}
 
 		<div class="actions">
