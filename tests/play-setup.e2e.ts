@@ -121,19 +121,19 @@ test('arrow keys move through the bots and Enter goes on', async ({ page }) => {
 	else await expect(page).toHaveURL(/\/play\/[^/?]+$/);
 });
 
-test('the bots come grouped by rating band', async ({ page }) => {
+test('the bots come grouped by rating band, each named, with its range', async ({ page }) => {
 	await open(page, 'play');
 	const grid = page.getByRole('radiogroup', { name: 'Opponent' });
 	const bands = grid.getByRole('heading');
 	await expect(bands).toHaveText([
-		'250–550',
-		'600–900',
-		'1000–1300',
-		'1400–1700',
-		'1800–2000',
-		'2100–2300',
-		'2400–2700',
-		'2800+'
+		'Beginner 250–550',
+		'Novice 600–900',
+		'Intermediate 1000–1300',
+		'Advanced 1400–1700',
+		'Expert 1800–2000',
+		'Master 2100–2300',
+		'Grandmaster 2400–2700',
+		'Superhuman 2800+'
 	]);
 	await expect(grid.getByRole('radio')).toHaveCount(49);
 });
