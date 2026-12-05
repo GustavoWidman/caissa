@@ -39,8 +39,14 @@
 	let hidden = $state({ start: 0, end: 0 });
 
 	function edges() {
-		const end = scroller.scrollWidth - scroller.clientWidth - scroller.scrollLeft;
-		hidden = { start: Math.max(0, scroller.scrollLeft), end: Math.max(0, end) };
+		const first = list.firstElementChild;
+		const last = list.lastElementChild;
+		if (!first || !last) return void (hidden = { start: 0, end: 0 });
+		const box = scroller.getBoundingClientRect();
+		hidden = {
+			start: Math.max(0, box.left - first.getBoundingClientRect().left),
+			end: Math.max(0, last.getBoundingClientRect().right - box.right)
+		};
 	}
 
 	const current = () => scroller.querySelector<HTMLElement>(`[data-ply="${ply}"]`);
@@ -205,18 +211,29 @@
 			overflow-x: auto;
 			overflow-y: hidden;
 			scrollbar-width: none;
+			container-type: inline-size;
 		}
 
 		.move-list::-webkit-scrollbar {
 			display: none;
 		}
 
-		/* From the start, so a new move leaves the ones before it in place. */
 		ol {
 			display: flex;
 			gap: var(--space-1);
 			width: max-content;
 			padding-block: var(--space-1);
+		}
+
+		/*
+		 * Half the strip's width of room either side of the moves, so any of them, the first and
+		 * the last as well, stands in the middle when it is the one on the board.
+		 */
+		ol::before,
+		ol::after {
+			content: '';
+			flex: none;
+			width: calc(50cqw - var(--space-1));
 		}
 
 		li,
