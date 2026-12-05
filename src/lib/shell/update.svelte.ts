@@ -7,9 +7,10 @@ const RECHECK_AFTER_MS = 60_000;
 
 /**
  * A new build of caissa that the service worker has installed and that waits to take over. It
- * takes over by itself only once no window runs the old build, and a home screen app can stay
- * open for days, so the app offers a reload instead. The app looks for a new build when it
- * starts, whenever it comes back into view, and every quarter of an hour while it stays open.
+ * takes over by itself only once no window runs the old build, and a home screen app or a
+ * browser tab can stay open for days, so the app offers a reload, and the next move between
+ * screens loads in the new build. The app looks for a new build when it starts, whenever it comes
+ * back into view, and every quarter of an hour while it stays open.
  */
 class Update {
 	/** The waiting build's version; null while none waits. */
@@ -64,13 +65,12 @@ class Update {
 		return () => stop.abort();
 	}
 
-	/** Lets the waiting build take over, and reloads into it once it has. */
-	reload(): void {
+	/** Lets the waiting build take over, then loads `href` in it, or this page again. */
+	reload(href?: string): void {
+		const load = () => (href ? location.assign(href) : location.reload());
 		const waiting = this.#registration?.waiting;
-		if (!waiting) return location.reload();
-		navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), {
-			once: true
-		});
+		if (!waiting) return load();
+		navigator.serviceWorker.addEventListener('controllerchange', load, { once: true });
 		waiting.postMessage('skip-waiting');
 	}
 

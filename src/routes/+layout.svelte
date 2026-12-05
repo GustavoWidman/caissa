@@ -60,6 +60,18 @@
 		if (from && screenOf(from.route.id, from.url).depth === 0)
 			scrolled.set(from.url.pathname, window.scrollY);
 	});
+
+	/**
+	 * A build waiting to take over does at the next move to another screen, which loads in full,
+	 * so a window left open for days still runs the new build. A step back through history is
+	 * left alone, so the history stays as it was.
+	 */
+	beforeNavigate(({ to, type, willUnload, cancel }) => {
+		if (!update.ready || willUnload || (type !== 'link' && type !== 'goto')) return;
+		if (!to || to.url.origin !== location.origin) return;
+		cancel();
+		update.reload(to.url.href);
+	});
 	afterNavigate(({ to, type }) => {
 		if (type !== 'link' && type !== 'goto') return;
 		if (!to || screenOf(to.route.id, to.url).depth > 0) return;
