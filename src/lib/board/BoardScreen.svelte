@@ -10,11 +10,8 @@
 	- `board`: a square as wide as the screen, or as the height left allows;
 	- `evaluation`, when the upper player's bar takes the row over the board: its row;
 	- `own`: the lower player's bar;
-	- `strip`: one row under the board, such as the moves; or, with `stripFill`, whatever height
-	  the board leaves over the message area, such as the evaluation graph, which shows only where
-	  that is room enough for it;
-	- `message`: whatever the height left is, at least `--phone-message` (exactly that under a
-	  strip that fills), holding what is said
+	- `strip`: one row under the board, such as the moves;
+	- `message`: whatever the height left is, at least `--phone-message`, holding what is said
 	  (the coach, the bot, a prompt). What runs longer shows its first lines fading out, with Read more
 	  under them, which opens it whole over the foot of the board, and Show less, which closes it;
 	- `controls`: the toolbar, or the choice that stands in for it, `--controls` tall;
@@ -59,11 +56,6 @@
 		board: Snippet;
 		/** A phone's row under the lower bar. */
 		strip?: Snippet;
-		/**
-		 * Whether the strip takes the height the board leaves, rather than a row the board makes
-		 * room for. The board keeps its size and the message area its least height.
-		 */
-		stripFill?: boolean;
 		/** What is said. Every phone layout has the area; a wider one only with this. */
 		message?: Snippet;
 		controls: Snippet;
@@ -86,7 +78,6 @@
 		over,
 		board,
 		strip,
-		stripFill = false,
 		message,
 		controls,
 		head,
@@ -144,7 +135,7 @@
 			</aside>
 		</div>
 	{:else}
-		<div class="column" class:nav class:strip-fill={stripFill && !!strip && phoneBoard}>
+		<div class="column" class:nav>
 			{#if phoneBoard}
 				<div class="over" data-region="top">
 					{#if phoneBars && opponent}
@@ -314,25 +305,6 @@
 		padding-inline: var(--space-1);
 	}
 
-	.column.strip-fill .strip {
-		flex: 1 1 0;
-		height: auto;
-		min-height: 0;
-		container: strip / size;
-	}
-
-	.column.strip-fill .message {
-		flex: none;
-		height: var(--message-min);
-	}
-
-	/* Too short to read, what fills the strip leaves it empty. */
-	@container strip (max-height: 2.75rem) {
-		.strip > :global(*) {
-			visibility: hidden;
-		}
-	}
-
 	/*
 	 * What is said stands in a box of its own over the message area's foot: the area's height,
 	 * or, opened, taller, over the foot of the board.
@@ -365,7 +337,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
-		padding: var(--space-3) var(--space-3) var(--space-1);
+		padding: var(--space-1) var(--space-3);
 	}
 
 	/* Opened, it ends with room for Show less under the last line. */

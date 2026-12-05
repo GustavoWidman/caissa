@@ -61,6 +61,8 @@
 	]);
 
 	const desktop = new MediaQuery('(min-width: 760px)');
+	/** Whether a phone has the height for the moves under the board as well as the coach whole. */
+	const roomy = new MediaQuery('(min-height: 701px)');
 	const session = new ReviewSession();
 	/** The summary, or move by move: `?step=moves`, a step pushed within the screen. */
 	const mode = $derived(page.url.searchParams.get('step') === 'moves' ? 'moves' : 'summary');
@@ -376,8 +378,25 @@
 	/>
 {/snippet}
 
-{#snippet graphStrip()}
-	<div class="strip-graph">{@render graph()}</div>
+<!-- On a phone the graph stands in the row over the board, where it has the same height on any. -->
+{#snippet graphRow()}
+	<div class="row-graph">{@render graph()}</div>
+{/snippet}
+
+<!-- On a phone the moves run under the board, the one on the board in the middle. -->
+{#snippet movesStrip()}
+	<MoveList
+		moves={moveItems}
+		{ply}
+		onjump={go}
+		firstColor={turnOf(game!.startFen)}
+		firstMoveNumber={Number(game!.startFen.split(' ')[5])}
+	/>
+{/snippet}
+
+<!-- A wider screen has the evaluation bar beside the board, and the graph in the card. -->
+{#snippet evalBar()}
+	<EvalBar {score} {orientation} />
 {/snippet}
 
 <!-- The whole summary, analysis state included, shown in full with nothing to scroll. -->
@@ -434,14 +453,16 @@
 <!-- What is said: the coach, move by move, or on a phone the whole summary. -->
 {#snippet message()}
 	{#if mode === 'moves'}
-		<CoachBubble
-			tone={note.note.tone}
-			headline={note.note.headline}
-			body={note.note.body}
-			moveClass={note.moveClass}
-			actions={retryActions}
-			variant={desktop.current ? 'card' : 'speech'}
-		/>
+		<div class="note">
+			<CoachBubble
+				tone={note.note.tone}
+				headline={note.note.headline}
+				body={note.note.body}
+				moveClass={note.moveClass}
+				actions={retryActions}
+				variant={desktop.current ? 'card' : 'speech'}
+			/>
+		</div>
 	{:else}
 		{@render summary()}
 	{/if}
@@ -461,11 +482,12 @@
 		screen="review"
 		phoneBoard={desktop.current || mode === 'moves'}
 		phoneBars={false}
-		strip={graphStrip}
-		stripFill
+		evaluation={desktop.current ? evalBar : undefined}
+		over={graphRow}
+		strip={roomy.current ? movesStrip : undefined}
 		message={desktop.current && mode === 'summary' ? undefined : message}
 		--desk-message="13rem"
-		--phone-message="8rem"
+		--phone-message="9.5rem"
 	>
 		{#snippet opponent()}
 			<PlayerBar
@@ -484,10 +506,6 @@
 				color={orientation}
 				fen={view.fen}
 			/>
-		{/snippet}
-
-		{#snippet evaluation()}
-			<EvalBar {score} {orientation} direction={desktop.current ? 'vertical' : 'horizontal'} />
 		{/snippet}
 
 		{#snippet board()}
@@ -586,12 +604,17 @@
 		}
 	}
 
-	.strip-graph {
+	/* On a phone the coach stands a little way under the board. */
+	@media (max-width: 759px) {
+		.note {
+			padding-top: var(--space-2);
+		}
+	}
+
+	.row-graph {
 		--graph-height: 100%;
-		flex: 1;
-		align-self: stretch;
-		min-width: 0;
-		padding: var(--space-2) var(--space-2) 0;
+		height: 100%;
+		padding: var(--space-1) var(--space-3);
 	}
 
 	.summary-pane {
