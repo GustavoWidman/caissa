@@ -59,13 +59,29 @@ test.describe('the top edge on a phone', () => {
 		).toHaveAttribute('content', 'default');
 	});
 
-	for (const path of [
+	const paths = [
 		...(
 			['home', 'play', 'puzzles', 'solve', 'analysis', 'games', 'more', 'appearance'] as const
 		).map((screen) => SCREENS[screen]),
 		`/play/${REVIEW_GAME_ID}`,
 		`/review/${REVIEW_GAME_ID}`
-	]) {
+	];
+
+	test('tints the status bar one colour on every screen, tab or pushed', async ({ page }) => {
+		for (const colorScheme of ['light', 'dark'] as const) {
+			await page.emulateMedia({ colorScheme });
+			const colours = new Map<string, string>();
+			for (const path of paths) {
+				await page.goto(path);
+				await expect(page.locator('main').first()).not.toBeEmpty();
+				colours.set(path, (await page.evaluate(topEdge)).color!);
+			}
+			const seen = [...new Set(colours.values())];
+			expect(seen, JSON.stringify(Object.fromEntries(colours))).toHaveLength(1);
+		}
+	});
+
+	for (const path of paths) {
 		test(`${path} gives WebKit a solid fixed container`, async ({ page }) => {
 			await page.goto(path);
 			await expect(page.locator('main').first()).not.toBeEmpty();
