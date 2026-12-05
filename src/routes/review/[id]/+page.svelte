@@ -602,10 +602,14 @@
 		min-height: 0;
 	}
 
-	/* On a phone it is as tall as it needs, so the message area knows when it runs longer. */
+	/*
+	 * On a phone it is as tall as it needs, so the message area knows when it runs longer, and
+	 * stands clear of the nav bar over it.
+	 */
 	@media (max-width: 759px) {
 		.summary-pane {
 			flex: 1 0 auto;
+			padding-top: var(--space-3);
 		}
 	}
 
@@ -613,6 +617,7 @@
 	@media (max-width: 759px) and (max-height: 700px) {
 		.summary-pane {
 			gap: var(--space-2);
+			padding-top: 0;
 		}
 	}
 
