@@ -37,7 +37,7 @@
 			<span class="date">{row.date}</span>
 			{#if accuracy !== undefined}
 				<span
-					class="accuracy tabular"
+					class="accuracy tabular {row.you}"
 					title="Your accuracy"
 					in:fade={{ duration: duration('base'), easing: easeOut }}
 				>
@@ -116,10 +116,24 @@
 		text-overflow: ellipsis;
 	}
 
+	/* The player's accuracy, boxed in the colour they played, as the review boxes it. */
 	.accuracy {
 		margin-left: auto;
-		color: var(--text-muted);
-		font-weight: var(--weight-medium);
+		padding: 0 var(--space-1);
+		border: 1px solid var(--border-strong);
+		border-radius: 4px;
+		font-weight: var(--weight-bold);
+		line-height: var(--leading-snug);
+	}
+
+	.accuracy.white {
+		background: var(--white-side);
+		color: var(--black-side);
+	}
+
+	.accuracy.black {
+		background: var(--black-side);
+		color: var(--white-side);
 	}
 
 	/* Over the row's stretched link, so they stay buttons of their own. */
