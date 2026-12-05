@@ -13,6 +13,7 @@
 	import type { GameRecord } from '#lib/store/index.ts';
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import { playerRating, type PlayerRating } from '#lib/store/rating.ts';
+	import Avatar from '#lib/ui/Avatar.svelte';
 	import Bubble from '#lib/ui/Bubble.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ClassBadge from '#lib/ui/ClassBadge.svelte';
@@ -142,20 +143,16 @@
 	title={headline}
 >
 	{#snippet header()}
-		<div class="head" class:reacting={reaction}>
-			{#if reaction}<span class="face">
-					<Face spec={reaction.face} mood={reaction.mood} size={64} />
-				</span>{/if}
-			<div class="title">
-				<h2>{headline}</h2>
-				{#if how}<p class="how">{how}</p>{/if}
-			</div>
+		<div class="head">
+			<h2>{headline}</h2>
+			{#if how}<p class="how">{how}</p>{/if}
 		</div>
 	{/snippet}
 	<div class="result">
 		{#if reaction}
 			<div class="said">
-				<Bubble tail="top" tailAt="1.5rem" fill="surface-2">
+				<span class="face"><Face spec={reaction.face} mood={reaction.mood} size={56} /></span>
+				<Bubble tail="start" fill="surface-2">
 					<span class="visually-hidden">{bot?.name} says:</span>
 					{reaction.line}
 				</Bubble>
@@ -171,7 +168,12 @@
 							{@const p = side(color)}
 							{#if i === 1}<td class="vs" aria-hidden="true">vs</td>{/if}
 							<th scope="col" class="player">
-								<span class="name">{p.name}</span>
+								<span class="who">
+									<span class="avatar" aria-hidden="true">
+										<Avatar name={p.name} face={p.face} size={24} />
+									</span>
+									<span class="name">{p.name}</span>
+								</span>
 								<span class="rating tabular">
 									{p.rating ?? ''}
 									{#if color === you && change === 'first'}
@@ -261,7 +263,7 @@
 			{#if !aborted}
 				<Button
 					variant="primary"
-					size={wide.current ? 'lg' : 'md'}
+					size="lg"
 					block
 					href={resolve('/review/[id]', { id: record.id })}
 					icon={wide.current ? 'analysis' : undefined}
@@ -287,24 +289,23 @@
 <style>
 	/* Centred on the card: the start pads as far as the close button reaches from the end. */
 	.head {
+		flex: 1;
+		min-width: 0;
 		text-align: center;
 		padding-inline-start: calc(var(--space-8) + var(--space-2));
 	}
 
-	.head.reacting {
+	/* The bot's face, and what it says beside it. */
+	.said {
 		display: flex;
 		align-items: center;
-		gap: var(--space-4);
-		padding-inline-start: 0;
-		text-align: left;
+		gap: var(--space-3);
+		margin-top: var(--space-1);
 	}
 
 	.face {
+		flex: none;
 		display: flex;
-	}
-
-	.said {
-		margin-top: var(--space-2);
 	}
 
 	h2 {
@@ -319,7 +320,7 @@
 	}
 
 	.figures {
-		--players: 2.75rem;
+		--players: 3rem;
 		position: relative;
 	}
 
@@ -350,25 +351,44 @@
 		vertical-align: middle;
 	}
 
+	/* The player's face before the name, centred over the column. */
+	.who {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-2);
+		min-width: 0;
+	}
+
+	.avatar {
+		flex: none;
+		display: flex;
+	}
+
 	.name {
-		display: block;
+		min-width: 0;
 		font-weight: var(--weight-medium);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
+	/* The rating, and the change beside it, or under it whole where the column is narrow. */
 	.rating {
-		display: block;
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		column-gap: var(--space-1);
 		min-height: 1.45em;
+		margin-top: 2px;
 		color: var(--text-muted);
 		font-size: var(--text-sm);
 	}
 
 	.change {
-		margin-left: var(--space-1);
 		font-weight: var(--weight-bold);
 		color: var(--text-muted);
+		white-space: nowrap;
 	}
 
 	.change.up {
@@ -505,22 +525,16 @@
 		text-align: center;
 	}
 
-	/* A phone's three choices share one row, as the game's controls show them. */
+	/* The review leads, the width of the card, over the other two choices side by side. */
 	.actions {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-2);
 		margin-top: var(--space-4);
 	}
 
-	@media (min-width: 760px) {
-		.actions {
-			grid-template-columns: 1fr 1fr;
-		}
-
-		.actions > :global(:first-child:nth-last-child(3)) {
-			grid-column: 1 / -1;
-		}
+	.actions > :global(:first-child:nth-last-child(3)) {
+		grid-column: 1 / -1;
 	}
 
 	@media (max-height: 700px) {
