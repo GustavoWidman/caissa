@@ -62,5 +62,10 @@
 		.pushed-page > :global(.page > header) {
 			display: none;
 		}
+
+		/* No tab bar stands under a pushed screen, so the page itself ends clear of the home indicator. */
+		.pushed-page > :global(.page) {
+			--page-foot: calc(var(--space-8) + var(--safe-bottom));
+		}
 	}
 </style>
