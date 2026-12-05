@@ -56,7 +56,11 @@
 		height: calc(var(--status-bar) + var(--navbar-height));
 		padding: var(--status-bar) max(var(--space-1), env(safe-area-inset-right, 0px)) 0
 			max(var(--space-1), env(safe-area-inset-left, 0px));
-		background-color: var(--surface);
+		/*
+		 * The page colour, as the status band over a tab screen: the status bar it tints keeps one
+		 * colour from screen to screen, and so does a bar sliding in under it.
+		 */
+		background-color: var(--bg);
 		border-bottom: 1px solid var(--border);
 	}
 
