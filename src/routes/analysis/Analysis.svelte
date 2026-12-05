@@ -410,13 +410,11 @@
 	{/if}
 {/snippet}
 
-{#if parent}
+{#if parent || !desktop.current}
 	<NavBar title="Analysis" {parent} />
-{:else if !desktop.current}
-	<h1 class="visually-hidden">Analysis</h1>
 {/if}
 
-<BoardScreen screen="analysis" nav={!!parent} phoneBars={false} evaluation={evalRow}>
+<BoardScreen screen="analysis" phoneBars={false} evaluation={evalRow}>
 	{#snippet board()}
 		<Board
 			fen={node.fen}

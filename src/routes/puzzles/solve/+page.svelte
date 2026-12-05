@@ -372,7 +372,7 @@
 		</div>
 	{/snippet}
 
-	{#snippet strip()}
+	{#snippet over()}
 		<div class="strip">
 			<Results records={trainer.records} {streak} />
 			<Score {rating} {change} />
@@ -438,7 +438,7 @@
 		gap: var(--space-3);
 		width: 100%;
 		min-width: 0;
-		padding-inline: var(--space-2);
+		padding-inline: var(--space-3);
 	}
 
 	.about {

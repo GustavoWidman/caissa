@@ -6,8 +6,11 @@
 
 	interface Props {
 		title: string;
-		/** Where Back goes when the app opened on this screen, with no page of its own to return to. */
-		parent: string;
+		/**
+		 * Where Back goes when the app opened on this screen, with no page of its own to return to.
+		 * Without it, as on a tab's own screen, the bar has no Back.
+		 */
+		parent?: string;
 		/** A line under the title, such as the opening on the board. */
 		subtitle?: Snippet;
 		/** At the trailing end, such as a button. */
@@ -24,11 +27,12 @@
 
 	function back() {
 		if (returnable) history.back();
-		else void goto(parent);
+		else if (parent) void goto(parent);
 	}
 
 	// Offered to a wider screen, which hides this bar.
 	$effect(() => {
+		if (!parent) return;
 		screenBack.go = back;
 		return () => {
 			if (screenBack.go === back) screenBack.go = null;
@@ -37,7 +41,9 @@
 </script>
 
 <header class="navbar">
-	<span class="back"><IconButton icon="prev" label="Back" size="lg" onclick={back} /></span>
+	<span class="back">
+		{#if parent}<IconButton icon="prev" label="Back" size="lg" onclick={back} />{/if}
+	</span>
 	<div class="heading">
 		<h1 class="title">{title}</h1>
 		{@render subtitle?.()}

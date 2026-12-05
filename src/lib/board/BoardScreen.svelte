@@ -5,12 +5,16 @@
 	offers moves the board or the controls.
 
 	On a phone, top to bottom, under the nav bar or the status bar:
-	- `opponent`: the upper player's bar, `--bar` tall;
-	- `evaluation`: the evaluation bar's row, while the screen shows one;
+	- the row over the board, `--bar` tall on every screen: the upper player's bar (`opponent`),
+	  or else the evaluation bar, or else `over`;
 	- `board`: a square as wide as the screen, or as the height left allows;
+	- `evaluation`, when the upper player's bar takes the row over the board: its row;
 	- `own`: the lower player's bar;
-	- `strip`: one row under the board, such as the moves;
-	- `message`: whatever the height left is, at least `--phone-message`, holding what is said
+	- `strip`: one row under the board, such as the moves; or, with `stripFill`, whatever height
+	  the board leaves over the message area, such as the evaluation graph, which shows only where
+	  that is room enough for it;
+	- `message`: whatever the height left is, at least `--phone-message` (exactly that under a
+	  strip that fills), holding what is said
 	  (the coach, the bot, a prompt). What runs longer shows its first lines fading out, with Read more
 	  under them, which opens it whole over the foot of the board, and Show less, which closes it;
 	- `controls`: the toolbar, or the choice that stands in for it, `--controls` tall;
@@ -24,8 +28,8 @@
 	`--desk-message` and `--desk-controls`, set by the screen. Without `message` the panel takes
 	its height as well, as a review's summary does.
 
-	The board's size comes from the space left once every other region has its height, so the
-	same screen at the same size always draws the same board in the same place.
+	On a phone the board's size comes from the height left once the tallest set of rows any screen
+	has is set aside, so every board screen at the same size draws the same board in the same place.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -50,9 +54,16 @@
 		own?: Snippet;
 		/** The evaluation bar, when the screen shows one. */
 		evaluation?: Snippet;
+		/** A phone's row over the board, when neither a player's bar nor the evaluation takes it. */
+		over?: Snippet;
 		board: Snippet;
 		/** A phone's row under the lower bar. */
 		strip?: Snippet;
+		/**
+		 * Whether the strip takes the height the board leaves, rather than a row the board makes
+		 * room for. The board keeps its size and the message area its least height.
+		 */
+		stripFill?: boolean;
 		/** What is said. Every phone layout has the area; a wider one only with this. */
 		message?: Snippet;
 		controls: Snippet;
@@ -72,8 +83,10 @@
 		opponent,
 		own,
 		evaluation,
+		over,
 		board,
 		strip,
+		stripFill = false,
 		message,
 		controls,
 		head,
@@ -131,21 +144,23 @@
 			</aside>
 		</div>
 	{:else}
-		<div
-			class="column"
-			class:nav
-			class:bars={phoneBars && (opponent || own)}
-			class:with-eval={!!evaluation}
-			class:with-strip={!!strip}
-		>
+		<div class="column" class:nav class:strip-fill={stripFill && !!strip && phoneBoard}>
 			{#if phoneBoard}
-				{#if phoneBars && opponent}
-					<div class="bar" data-region="opponent">{@render opponent()}</div>
-				{/if}
-				{#if evaluation}<div class="evaluation">{@render evaluation()}</div>{/if}
+				<div class="over" data-region="top">
+					{#if phoneBars && opponent}
+						<div class="bar" data-region="opponent">{@render opponent()}</div>
+					{:else if evaluation}
+						<div class="evaluation">{@render evaluation()}</div>
+					{:else}
+						{@render over?.()}
+					{/if}
+				</div>
 				<div class="board-row" data-region="board" bind:clientHeight={boardHeight}>
 					{@render board()}
 				</div>
+				{#if evaluation && phoneBars && opponent}
+					<div class="evaluation under">{@render evaluation()}</div>
+				{/if}
 				{#if phoneBars && own}
 					<div class="bar" data-region="own">{@render own()}</div>
 				{/if}
@@ -228,14 +243,17 @@
 		--strip: 3rem;
 		--controls: 4.25rem;
 		--message-min: var(--phone-message, 5rem);
+		/* The least height of the message area that the board's size sets aside. */
+		--message-floor: 5rem;
 		--eval-row: calc(18px + var(--space-2));
 		--above: var(--status-bar);
 		--below: calc(var(--tabbar-height) + var(--safe-bottom));
-		--rows: calc(
-			var(--bars, 0px) + var(--eval, 0px) + var(--strip-row, 0px) + var(--controls) +
-				var(--message-min)
-		);
-		--size: min(100cqw, var(--app-height) - var(--above) - var(--below) - var(--rows));
+		--rows: calc(2 * var(--bar) + var(--strip) + var(--controls) + var(--message-floor));
+		/*
+		 * Under a tab's screen the tab bar takes the room of the lower player's bar, which the one
+		 * board screen that is a tab has none of, so every board screen sets aside the same height.
+		 */
+		--size: min(100cqw, var(--app-height) - var(--above) - var(--safe-bottom) - var(--rows));
 		display: flex;
 		flex-direction: column;
 		height: calc(var(--app-height) - var(--below));
@@ -253,18 +271,6 @@
 		padding-bottom: var(--safe-bottom);
 	}
 
-	.column.bars {
-		--bars: calc(2 * var(--bar));
-	}
-
-	.column.with-eval {
-		--eval: var(--eval-row);
-	}
-
-	.column.with-strip {
-		--strip-row: var(--strip);
-	}
-
 	.column > * {
 		flex: none;
 	}
@@ -274,9 +280,25 @@
 		padding: 0 var(--space-3);
 	}
 
+	/* The row over the board, the same height whatever stands in it, so the board never moves. */
+	.column .over {
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		height: var(--bar);
+	}
+
+	.column .over > * {
+		flex: none;
+	}
+
 	.column .evaluation {
+		padding: 0 var(--space-3);
+	}
+
+	.column .evaluation.under {
 		height: var(--eval-row);
-		padding: 0 var(--space-3) var(--space-2);
+		padding-top: var(--space-2);
 	}
 
 	.column .board-row {
@@ -290,6 +312,25 @@
 		align-items: center;
 		height: var(--strip);
 		padding-inline: var(--space-1);
+	}
+
+	.column.strip-fill .strip {
+		flex: 1 1 0;
+		height: auto;
+		min-height: 0;
+		container: strip / size;
+	}
+
+	.column.strip-fill .message {
+		flex: none;
+		height: var(--message-min);
+	}
+
+	/* Too short to read, what fills the strip leaves it empty. */
+	@container strip (max-height: 2.75rem) {
+		.strip > :global(*) {
+			visibility: hidden;
+		}
 	}
 
 	/*
@@ -324,7 +365,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
-		padding: var(--space-1) var(--space-3);
+		padding: var(--space-3) var(--space-3) var(--space-1);
 	}
 
 	/* Opened, it ends with room for Show less under the last line. */
