@@ -1,3 +1,10 @@
+/* A length, so a script reads it in pixels. */
+@property --edge-fade {
+	syntax: '<length>';
+	inherits: true;
+	initial-value: 0px;
+}
+
 :root {
 	color-scheme: dark;
 
@@ -191,15 +198,8 @@
 	--navbar-height: 2.75rem;
 	/** The smallest area a finger hits for sure, which every control reaches on a touch screen. */
 	--touch-target: 2.75rem;
-	/** How far a scrolling row fades out at either edge, and the mask that fades it. */
+	/** How far a scrolling row fades out at an edge with more past it (see `.fade-sides`). */
 	--edge-fade: 1.25rem;
-	--edge-fade-mask: linear-gradient(
-		to right,
-		transparent,
-		black var(--edge-fade),
-		black calc(100% - var(--edge-fade)),
-		transparent
-	);
 	/** What a control docked at the foot of a scrolling screen lets content fade into. */
 	--fade-into-bg: linear-gradient(transparent, var(--bg));
 	/** What content scrolling up fades into under the status band. */
@@ -621,6 +621,20 @@ button {
 /* What is cut short at its foot fades out there, so it reads as going on. */
 .fade-foot {
 	mask-image: linear-gradient(to bottom, #000 calc(100% - var(--space-8)), transparent);
+}
+
+/*
+ * A row that scrolls sideways fades out at an end only while there is more past it, by as much
+ * as is hidden there (--hidden-start and --hidden-end, set as it scrolls), up to --edge-fade.
+ */
+.fade-sides {
+	mask-image: linear-gradient(
+		to right,
+		transparent,
+		#000 min(var(--hidden-start, 0px), var(--edge-fade)),
+		#000 calc(100% - min(var(--hidden-end, 0px), var(--edge-fade))),
+		transparent
+	);
 }
 
 .visually-hidden {
