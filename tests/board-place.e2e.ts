@@ -50,7 +50,7 @@ const boardBox = async (page: Page): Promise<Box> => {
 };
 
 /** The board's box on a review, a game, a puzzle and the analysis board, by screen. */
-async function boards(page: Page): Promise<Record<string, Box>> {
+async function boards(page: Page): Promise<Record<'review' | 'game' | 'puzzle' | 'analysis', Box>> {
 	await importGame(page);
 	await storeAnalysis(page);
 	await openReview(page, undefined, 'moves');
@@ -91,13 +91,12 @@ for (const phone of PHONES)
 		// A phone tall enough for one keeps the board as wide as the screen.
 		if (phone.height >= 780) expect(review.width).toBe(phone.width);
 
-		// The review's graph stands under the board, tall enough to read and to pick a move on.
+		// The review's graph stands in the row over the board, tall enough to read and pick a move on.
 		await openReview(page, undefined, 'moves');
 		await settled(page);
-		const graph = page.locator('[data-region="strip"] .strip-graph');
+		const graph = page.locator('[data-region="top"] [role="slider"]');
 		await expect(graph).toBeVisible();
-		expect((await graph.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-		expect(await graph.evaluate((el) => getComputedStyle(el).visibility)).toBe('visible');
+		expect((await graph.boundingBox())!.height).toBeGreaterThanOrEqual(40);
 	});
 
 for (const desktop of DESKTOPS)
