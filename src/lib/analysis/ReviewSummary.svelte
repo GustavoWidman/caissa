@@ -180,11 +180,12 @@
 		font-weight: var(--weight-medium);
 	}
 
+	/* The graph takes the height the rest leaves, so nothing else stands apart. */
 	.summary > .graph {
 		--graph-height: 100%;
 		flex: 1 1 4.5rem;
 		min-height: 4.5rem;
-		max-height: 8rem;
+		max-height: 14rem;
 	}
 
 	.counts {
@@ -227,6 +228,11 @@
 		width: 2.5rem;
 		text-align: center;
 		font-weight: var(--weight-heavy);
+	}
+
+	/* The rule over the game rating stands as far from the last count as from the rating. */
+	tbody tr:last-child > * {
+		padding-bottom: var(--space-2);
 	}
 
 	tfoot th,
