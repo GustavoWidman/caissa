@@ -149,6 +149,27 @@ test('a game too short to judge ends on a plain line, and its choices show once'
 	await expect(controls.getByRole('link', { name: 'New bot' })).toBeVisible();
 });
 
+test('the first rated game sets the rating, and the next one changes it', async ({ page }) => {
+	await startAgainst(page, 'Pip');
+	await shuffle(page, 2);
+	await resign(page);
+	let card = page.getByRole('dialog', { name: 'Pip won' });
+	const you = card.getByRole('columnheader', { name: /^You/ });
+	// Before any rated game there is no rating to change, only the starting guess.
+	await expect(you.getByLabel('First rating')).toBeVisible();
+	await expect(you).toHaveText(/^You\s*\d+\s*First rating$/);
+	await expect(card.getByLabel(/^Rating change/)).toHaveCount(0);
+	// The short game still moved the rating, so the card does not say it was too short to rate.
+	await expect(card.getByText(/^Too short/)).not.toContainText(/rating/i);
+
+	await startAgainst(page, 'Pip');
+	await shuffle(page, 2);
+	await resign(page);
+	card = page.getByRole('dialog', { name: 'Pip won' });
+	await expect(card.getByLabel(/^Rating change −\d+$/)).toBeVisible();
+	await expect(card.getByLabel('First rating')).toHaveCount(0);
+});
+
 test.describe('the result card on a phone', () => {
 	test.skip(({ isMobile }) => !isMobile, 'a phone shows the card as a sheet');
 	test.setTimeout(180_000);
