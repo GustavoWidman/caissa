@@ -45,6 +45,23 @@
 		gap: var(--space-4);
 	}
 
+	/*
+	 * On a phone, content scrolling up fades out under the status band instead of ending on its
+	 * edge. The fade lies in the page's top padding, so nothing at rest is under it, and a pushed
+	 * screen's nav bar covers it.
+	 */
+	@media (max-width: 759px) {
+		.page::before {
+			content: '';
+			position: fixed;
+			inset: var(--status-bar) 0 auto 0;
+			z-index: calc(var(--z-chrome) - 1);
+			height: var(--space-4);
+			background: var(--fade-from-bg);
+			pointer-events: none;
+		}
+	}
+
 	.wide {
 		--page-max: var(--content-max);
 	}

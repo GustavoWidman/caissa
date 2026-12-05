@@ -202,6 +202,8 @@
 	);
 	/** What a control docked at the foot of a scrolling screen lets content fade into. */
 	--fade-into-bg: linear-gradient(transparent, var(--bg));
+	/** What content scrolling up fades into under the status band. */
+	--fade-from-bg: linear-gradient(var(--bg), transparent);
 	/** The height of the app's screen, for layouts that fill it. */
 	--app-height: 100dvh;
 	/** The band over the status bar that every screen keeps clear and covers. */
