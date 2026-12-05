@@ -35,6 +35,14 @@
 	let scroller: HTMLElement;
 	let list: HTMLOListElement;
 
+	/** How far the moves run on out of sight past each end of the strip, which fades by as much. */
+	let hidden = $state({ start: 0, end: 0 });
+
+	function edges() {
+		const end = scroller.scrollWidth - scroller.clientWidth - scroller.scrollLeft;
+		hidden = { start: Math.max(0, scroller.scrollLeft), end: Math.max(0, end) };
+	}
+
 	const current = () => scroller.querySelector<HTMLElement>(`[data-ply="${ply}"]`);
 
 	/** Whether the move on the board shows whole, clear of the faded edges. */
@@ -43,8 +51,10 @@
 		if (!el) return true;
 		const box = scroller.getBoundingClientRect();
 		const at = el.getBoundingClientRect();
-		const fade = parseFloat(getComputedStyle(scroller).getPropertyValue('--fade')) || 0;
-		return at.left >= box.left + fade - 1 && at.right <= box.right - fade + 1;
+		const fade = parseFloat(getComputedStyle(scroller).getPropertyValue('--edge-fade')) || 0;
+		const start = Math.min(hidden.start, fade);
+		const end = Math.min(hidden.end, fade);
+		return at.left >= box.left + start - 1 && at.right <= box.right - end + 1;
 	}
 
 	let check: ReturnType<typeof setTimeout> | undefined;
@@ -70,10 +80,12 @@
 	$effect(() => {
 		let first = true;
 		const observer = new ResizeObserver(() => {
+			edges();
 			reveal(first ? 'instant' : glide());
 			first = false;
 		});
 		observer.observe(list);
+		observer.observe(scroller);
 		return () => {
 			observer.disconnect();
 			clearTimeout(check);
@@ -101,7 +113,13 @@
 	{/if}
 {/snippet}
 
-<div class="move-list" bind:this={scroller}>
+<div
+	class="move-list fade-sides"
+	bind:this={scroller}
+	onscroll={edges}
+	style:--hidden-start="{hidden.start}px"
+	style:--hidden-end="{hidden.end}px"
+>
 	<ol bind:this={list}>
 		{#each rows as row (row.number)}
 			<li class:odd={row.number % 2 === 1}>
@@ -177,26 +195,28 @@
 	}
 
 	@media (max-width: 759px) {
-		/* The strip fades at its edges, so a move passing out of sight never shows sliced. */
+		/*
+		 * The strip fills the row between its arrows, and fades at an end with moves past it, so a
+		 * move passing out of sight never shows sliced.
+		 */
 		.move-list {
-			--fade: var(--edge-fade);
+			flex: 1;
+			min-width: 0;
 			overflow-x: auto;
 			overflow-y: hidden;
 			scrollbar-width: none;
-			mask-image: var(--edge-fade-mask);
 		}
 
 		.move-list::-webkit-scrollbar {
 			display: none;
 		}
 
-		/* Centred while the moves fit, from the start once they scroll. */
+		/* From the start, so a new move leaves the ones before it in place. */
 		ol {
 			display: flex;
 			gap: var(--space-1);
 			width: max-content;
-			margin-inline: auto;
-			padding: var(--space-1) var(--fade);
+			padding-block: var(--space-1);
 		}
 
 		li,
