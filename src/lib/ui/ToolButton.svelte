@@ -33,7 +33,7 @@
 		...rest
 	}: Props = $props();
 
-	const ICON_SIZE = { bar: 24, tile: 20, rail: 22 } as const;
+	const ICON_SIZE = { bar: 26, tile: 22, rail: 24 } as const;
 </script>
 
 {#snippet content()}
@@ -60,7 +60,6 @@
 
 <style>
 	.tool {
-		--icon-stroke: 2.1;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -72,8 +71,9 @@
 		border-radius: var(--radius-lg);
 		background: none;
 		color: var(--text-muted);
-		font-size: var(--text-xs);
-		font-weight: var(--weight-medium);
+		font-family: var(--font-display);
+		font-size: var(--text-2xs);
+		font-weight: var(--weight-bold);
 		line-height: var(--leading-snug);
 		text-decoration: none;
 		cursor: pointer;
@@ -91,26 +91,45 @@
 		min-height: 3.25rem;
 	}
 
+	/* A press dims the tool and lays a tint behind it in the frame it lands. */
+	.bar:active:not(:disabled),
+	.rail:active:not(:disabled) {
+		opacity: 0.8;
+		background: var(--pressed);
+		transition-duration: var(--dur-instant);
+	}
+
+	/* A raised key on a card, pressed by its shading. */
 	.tile {
 		min-height: 3.5rem;
-		background: var(--surface-2);
+		border-radius: var(--radius-md);
+		background: var(--raised);
+		box-shadow: var(--raised-shadow);
+		color: var(--text);
+	}
+
+	.tile:active:not(:disabled) {
+		opacity: 1;
+		background: var(--raised-pressed);
+		box-shadow: var(--raised-shadow-pressed);
+		color: var(--text-strong);
+		transition-duration: var(--dur-instant);
 	}
 
 	.rail {
 		width: 4rem;
 		padding: var(--space-2) 0;
 		border-radius: var(--radius-md);
-		font-size: var(--text-2xs);
 	}
 
 	@media (hover: hover) {
 		.tool:hover:not(:disabled, [aria-current='page']) {
 			background: var(--hover);
-			color: var(--text);
+			color: var(--text-strong);
 		}
 
 		.tile:hover:not(:disabled) {
-			background: var(--surface-3);
+			background: var(--raised-hover);
 		}
 	}
 
@@ -119,13 +138,17 @@
 		cursor: not-allowed;
 	}
 
+	.tile:disabled {
+		box-shadow: none;
+	}
+
 	.on {
 		color: var(--primary-text);
 	}
 
 	.tool[aria-current='page'] {
-		background: var(--surface-3);
-		color: var(--text);
+		background: var(--current);
+		color: var(--text-strong);
 	}
 
 	.tool[aria-current='page'] :global(.icon) {

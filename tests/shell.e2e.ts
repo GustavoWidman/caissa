@@ -125,7 +125,7 @@ test.describe('the phone shell', () => {
 		const box = (await tab.boundingBox())!;
 		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 		await page.mouse.down();
-		expect(await tab.evaluate((el) => getComputedStyle(el).opacity)).toBe('0.6');
+		expect(await tab.evaluate((el) => getComputedStyle(el).opacity)).toBe('0.8');
 		await page.mouse.move(0, 0);
 		await page.mouse.up();
 	});

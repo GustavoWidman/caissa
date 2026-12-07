@@ -42,25 +42,29 @@
 </div>
 
 <style>
+	/* A sunken well with a raised key in it, which slides to the picked option. */
 	.segmented {
 		position: relative;
 		display: grid;
 		grid-template-columns: repeat(var(--count), minmax(0, 1fr));
-		padding: 2px;
+		padding: 3px;
 		border-radius: var(--radius-md);
-		background: var(--surface-3);
+		background: var(--sunken);
+		box-shadow: var(--sunken-shadow);
 	}
 
 	.indicator {
 		position: absolute;
-		top: 2px;
-		bottom: 2px;
-		left: 2px;
-		width: calc((100% - 4px) / var(--count));
+		top: 3px;
+		bottom: 3px;
+		left: 3px;
+		width: calc((100% - 6px) / var(--count));
 		translate: calc(100% * var(--index)) 0;
 		border-radius: var(--radius-sm);
-		background: var(--selected);
-		transition: translate var(--dur) var(--ease-in-out);
+		background: var(--raised);
+		background-color: var(--surface-3);
+		box-shadow: var(--raised-shadow);
+		transition: translate var(--dur) var(--ease-out);
 	}
 
 	button {
@@ -70,7 +74,8 @@
 		border: 0;
 		background: none;
 		color: var(--text-muted);
-		font-weight: var(--weight-medium);
+		font-family: var(--font-display);
+		font-weight: var(--weight-bold);
 		font-size: var(--text-sm);
 		line-height: var(--leading-none);
 		transition: var(--transition-control);
@@ -85,12 +90,12 @@
 	}
 
 	.selected {
-		color: var(--text);
+		color: var(--text-strong);
 	}
 
 	@media (hover: hover) {
 		button:hover {
-			color: var(--text);
+			color: var(--text-strong);
 		}
 	}
 </style>

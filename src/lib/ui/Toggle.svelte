@@ -88,6 +88,7 @@
 		height: 1.5rem;
 		border-radius: var(--radius-full);
 		background: var(--track);
+		box-shadow: var(--sunken-shadow);
 		transition: background-color var(--dur) var(--ease-in-out);
 	}
 
@@ -99,6 +100,7 @@
 		height: 1.125rem;
 		border-radius: 50%;
 		background: var(--thumb);
+		box-shadow: var(--shadow-1);
 		transition: translate var(--dur) var(--ease-in-out);
 	}
 

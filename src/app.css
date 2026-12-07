@@ -69,7 +69,7 @@
 	--pressed: color-mix(in srgb, var(--text) 10%, transparent);
 	--current: color-mix(in srgb, var(--text) 14%, transparent);
 	/* What is picked among choices: a primary border, this inner ring and a --primary-soft fill. */
-	--ring-selected: inset 0 0 0 1px var(--primary);
+	--ring-selected: inset 0 0 0 2px var(--primary);
 	/* What is picked among pictures, which a fill would not show on: a ring off its edge. */
 	--ring-selected-image: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary);
 
@@ -272,6 +272,8 @@
 	--dur-loop: 1.4s;
 	/* A surface leaving, quicker than it came in. */
 	--dur-exit: 100ms;
+	/* A press, which shows in the frame it lands. */
+	--dur-instant: 0s;
 	/* Enters and state changes. */
 	--ease-out: cubic-bezier(0, 0, 0.2, 1);
 	/* Exits. */
@@ -314,6 +316,8 @@
 	--navbar-height: 2.75rem;
 	/** The smallest area a finger hits for sure, which every control reaches on a touch screen. */
 	--touch-target: 2.75rem;
+	/** How long a row or a tile waits under a finger before it shows the press (see `.pressable`). */
+	--press-delay: 90ms;
 	/** How far a scrolling row fades out at an edge with more past it (see `.fade-sides`). */
 	--edge-fade: 1.25rem;
 	/** What a control docked at the foot of a scrolling screen lets content fade into. */
@@ -477,24 +481,37 @@ a {
 	}
 }
 
-@media (hover: none) {
-	:where(a[href], button, summary, label, [role='button'], [role='radio'], [role='switch']) {
-		transition: opacity var(--dur) var(--ease);
-	}
+/*
+ * Press feedback lands in the frame of the press, by role: a raised control swaps its shading,
+ * a row or a tile lays a tint, and anything else, such as an icon or a tab, dims to .8. This is
+ * the last, which a control with its own pressed state sets back to 1. It fades back on release.
+ */
+:where(a[href], button, summary, [role='button'], [role='radio'], [role='switch'], [role='tab']) {
+	transition: opacity var(--dur) var(--ease);
+}
 
-	/* A label around a slider stays put while the slider is dragged. */
-	:is(
-			a[href],
-			button,
-			summary,
-			label:not(:has(input[type='range'])),
-			[role='button'],
-			[role='radio'],
-			[role='switch']
-		):active:not(:disabled, [aria-disabled='true']) {
-		opacity: 0.6;
-		transition-duration: 0s;
-	}
+:is(
+		a[href],
+		button,
+		summary,
+		[role='button'],
+		[role='radio'],
+		[role='switch'],
+		[role='tab']
+	):active:not(:disabled, [aria-disabled='true']) {
+	opacity: 0.8;
+	transition-duration: var(--dur-instant);
+}
+
+/*
+ * A row or a tile in a list that scrolls tints only once a finger has rested on it a moment, so a
+ * touch that turns into a scroll, which ends the press, never flashes the rows it starts on.
+ */
+:root :is(.pressable, .card.interactive):active:not(:disabled, [aria-disabled='true']) {
+	opacity: 1;
+	background-color: var(--pressed);
+	transition-duration: var(--dur-instant);
+	transition-delay: var(--press-delay);
 }
 
 /*
