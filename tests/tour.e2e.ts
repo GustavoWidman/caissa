@@ -13,6 +13,7 @@ import {
 	openSolver,
 	play,
 	puzzleStage,
+	seatFriends,
 	settled,
 	startBotGame,
 	startLocalGame,
@@ -156,6 +157,15 @@ for (const theme of ['light', 'dark'] as const)
 			await clickTool(page, 'Abort');
 			await expect(page.getByRole('button', { name: 'Rematch' }).first()).toBeVisible();
 			await shot(page, '19-game-aborted');
+		});
+
+		test('a game against a friend', async ({ page, browser }) => {
+			await startLocalGame(page, { time: '5 min' });
+			await play(page, 'e2e4');
+			await play(page, 'e7e5');
+			await shot(page, '18-game-local');
+			const [ana] = await seatFriends(browser, { colorScheme: theme });
+			await shot(ana, '19-game-online');
 		});
 
 		test('a review', async ({ page }) => {
