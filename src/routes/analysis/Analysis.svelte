@@ -582,7 +582,7 @@
 			load(loadText);
 		}}
 	>
-		<!-- A grouped form, as a settings screen sets one out: the field over a row for a file. -->
+		<!-- The field in an inset card that rings as a whole, over its two ways in, side by side. -->
 		<div class="group" class:invalid={!!loadError}>
 			<TextField
 				class="paste"
@@ -596,6 +596,9 @@
 				autocomplete="off"
 				oninput={() => (loadError = '')}
 			/>
+		</div>
+		{#if loadError}<p class="error" role="alert">{loadError}</p>{/if}
+		<div class="load-actions">
 			<label class="file">
 				<input
 					type="file"
@@ -603,14 +606,10 @@
 					onchange={(e) => upload(e.currentTarget.files?.[0])}
 				/>
 				<Icon name="upload" size={20} />
-				<span>Upload a file</span>
-				<span class="chevron"><Icon name="chevron" size={16} /></span>
+				Upload file
 			</label>
+			<Button variant="primary" size="lg" type="submit" disabled={!loadText.trim()}>Load</Button>
 		</div>
-		{#if loadError}<p class="error" role="alert">{loadError}</p>{/if}
-		<Button variant="primary" size="lg" block type="submit" disabled={!loadText.trim()}>
-			Load
-		</Button>
 	</form>
 </Sheet>
 
@@ -889,39 +888,40 @@
 		outline: none;
 	}
 
+	.load-actions {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: var(--space-2);
+	}
+
+	/* The file picker's label, drawn as a raised secondary button beside Load. */
 	.file {
 		display: flex;
 		align-items: center;
-		gap: var(--space-3);
-		min-height: 3rem;
-		padding: 0 var(--space-3);
-		border-top: 1px solid var(--border);
-		color: var(--primary-text);
+		justify-content: center;
+		gap: var(--space-2);
+		height: 3rem;
+		border-radius: var(--radius-lg);
+		background: var(--raised);
+		box-shadow: var(--raised-shadow);
+		color: var(--text);
 		font-family: var(--font-display);
-		font-size: var(--text-md);
+		font-size: var(--text-lg);
 		font-weight: var(--weight-bold);
 		cursor: pointer;
 		transition: var(--transition-control);
 	}
 
 	.file:active {
-		background: var(--pressed);
+		background: var(--raised-pressed);
+		box-shadow: var(--raised-shadow-pressed);
+		transition-duration: var(--dur-instant);
 	}
 
 	@media (hover: hover) {
 		.file:hover {
-			background: var(--hover);
+			background: var(--raised-hover);
 		}
-	}
-
-	.file span {
-		flex: 1;
-	}
-
-	.file .chevron {
-		flex: none;
-		display: flex;
-		color: var(--text-faint);
 	}
 
 	.file input {
@@ -933,7 +933,7 @@
 
 	.file:focus-within {
 		outline: 2px solid var(--focus);
-		outline-offset: -2px;
+		outline-offset: 2px;
 	}
 
 	.error {
