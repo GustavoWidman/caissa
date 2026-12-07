@@ -60,6 +60,21 @@
 		'forced'
 	]);
 
+	/** How the coach names a move's class after the move: "♘f3 is best". */
+	const CLASS_PHRASE: Readonly<Record<MoveClass, string>> = {
+		brilliant: 'brilliant',
+		great: 'a great move',
+		best: 'best',
+		excellent: 'excellent',
+		good: 'good',
+		book: 'a book move',
+		forced: 'forced',
+		inaccuracy: 'an inaccuracy',
+		mistake: 'a mistake',
+		miss: 'a miss',
+		blunder: 'a blunder'
+	};
+
 	const desktop = new MediaQuery('(min-width: 760px)');
 	/** Whether a phone has the height for the moves under the board as well as the coach whole. */
 	const roomy = new MediaQuery('(min-height: 701px)');
@@ -219,6 +234,35 @@
 		}
 	});
 
+	/**
+	 * What the coach says of the move on the board: the move and its class, then why. A move's
+	 * note opens with its class, which the title already names, so the reason follows on.
+	 */
+	const said = $derived.by((): { headline: string; body: string; mover?: Color } => {
+		if (retry.kind === 'off' && current) {
+			const reason = current.note.headline.replace(/^[^.]*\.\s*/, '');
+			return {
+				headline: `${current.san} is ${CLASS_PHRASE[current.judgement.class]}`,
+				body: [reason, current.note.body].filter(Boolean).join(' '),
+				mover: current.color
+			};
+		}
+		return {
+			headline: note.note.headline,
+			body: note.note.body,
+			mover: retry.kind === 'off' ? undefined : student
+		};
+	});
+
+	/** Whether the move on the board missed a better one the engine can show. */
+	const hasBest = $derived(
+		retry.kind === 'off' &&
+			current !== undefined &&
+			!!current.judgement.best?.pv[0] &&
+			current.judgement.best.pv[0] !== current.uci &&
+			!ON_TARGET.has(current.judgement.class)
+	);
+
 	const moveItems = $derived(
 		game?.moves.map((uci, i) => ({
 			san: review?.plies[i]?.san ?? sanOf(fens[i]!, uci),
@@ -375,6 +419,7 @@
 		current={ply}
 		{describe}
 		onjump={enter}
+		live={mode === 'moves'}
 	/>
 {/snippet}
 
@@ -402,7 +447,13 @@
 <!-- The whole summary, analysis state included, shown in full with nothing to scroll. -->
 {#snippet summary()}
 	<div class="summary-pane">
-		<ReviewSummary review={session.evaluated ? review : null} players={players!} {graph} />
+		<ReviewSummary
+			review={session.evaluated ? review : null}
+			players={players!}
+			{student}
+			{graph}
+			variant={desktop.current ? 'card' : 'speech'}
+		/>
 		<div class="analysis">
 			{#if phase.kind === 'analysing'}
 				<p class="status tabular" role="status">Analysing {progress}%</p>
@@ -422,19 +473,54 @@
 {/snippet}
 
 {#snippet retryActions()}
-	{#if canRetry}
-		<Button size="sm" variant="primary" onclick={() => setRetry('trying')}>Retry</Button>
+	{#if retry.kind === 'off'}
+		{#if hasBest}
+			<Button onclick={() => setRetry('shown')}>Best</Button>
+		{/if}
+		{#if canRetry}
+			<Button variant="primary" icon="undo" onclick={() => setRetry('trying')}>Retry</Button>
+		{/if}
 	{:else if retry.kind === 'judged' || retry.kind === 'shown'}
 		{#if retry.kind === 'shown' || retry.verdict === 'miss'}
-			<Button size="sm" onclick={() => setRetry('trying')}>Try again</Button>
+			<Button icon="undo" onclick={() => setRetry('trying')}>Try again</Button>
 		{/if}
 		{#if retry.kind === 'judged' && retry.verdict !== 'best'}
-			<Button size="sm" onclick={() => setRetry('shown')}>Show</Button>
+			<Button onclick={() => setRetry('shown')}>Best</Button>
 		{/if}
-		<Button size="sm" variant="primary" onclick={nextMistake}>Next</Button>
+		<Button variant="primary" icon="next" onclick={nextMistake}>Next</Button>
 	{:else if retry.kind === 'trying'}
-		<Button size="sm" onclick={() => go(ply)}>Cancel</Button>
+		<Button onclick={() => go(ply)}>Cancel</Button>
 	{/if}
+{/snippet}
+
+<!--
+	The coach on the move on the board, and under it the evaluation there and what to do next. On
+	a phone it fills the height under the board, its buttons at the foot.
+-->
+{#snippet coachPanel()}
+	<div class="coach-panel">
+		<CoachBubble
+			tone={note.note.tone}
+			headline={said.headline}
+			mover={said.mover}
+			body={said.body}
+			moveClass={note.moveClass}
+			variant={desktop.current ? 'card' : 'speech'}
+			faceSize={desktop.current ? 48 : 56}
+		/>
+		<div class="panel-foot">
+			{#if score}
+				<span
+					class="eval tabular"
+					class:black={signedScore(score).includes('−')}
+					title="Evaluation"
+				>
+					{signedScore(score)}
+				</span>
+			{/if}
+			<div class="panel-actions">{@render retryActions()}</div>
+		</div>
+	</div>
 {/snippet}
 
 <!-- The review starts once every position has an evaluation, and refines as the analysis runs. -->
@@ -447,17 +533,7 @@
 <!-- What is said: the coach, move by move, or on a phone the whole summary. -->
 {#snippet message()}
 	{#if mode === 'moves'}
-		<div class="note">
-			<CoachBubble
-				tone={note.note.tone}
-				headline={note.note.headline}
-				mover={retry.kind === 'off' ? undefined : student}
-				body={note.note.body}
-				moveClass={note.moveClass}
-				actions={retryActions}
-				variant={desktop.current ? 'card' : 'speech'}
-			/>
-		</div>
+		{@render coachPanel()}
 	{:else}
 		{@render summary()}
 	{/if}
@@ -481,7 +557,7 @@
 		over={graphRow}
 		strip={roomy.current ? movesStrip : undefined}
 		message={desktop.current && mode === 'summary' ? undefined : message}
-		--desk-message="13rem"
+		--desk-message="13.5rem"
 		--phone-message="9.5rem"
 	>
 		{#snippet opponent()}
@@ -520,7 +596,7 @@
 			<Toolbar
 				label="Review controls"
 				tools={steps}
-				variant={desktop.current ? 'tile' : 'bar'}
+				variant="tile"
 				decision={mode === 'summary' ? startChoice : undefined}
 				decisionKey="summary"
 			/>
@@ -599,11 +675,60 @@
 		}
 	}
 
-	/* On a phone the coach stands a little way under the board. */
+	/*
+	 * The coach over the evaluation and the buttons. On a phone it fills the height under the
+	 * board, a little way down from it, with its buttons at the foot and clear of Read more.
+	 */
+	.coach-panel {
+		flex: 1 0 auto;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+
 	@media (max-width: 759px) {
-		.note {
-			padding-top: var(--space-2);
+		.coach-panel {
+			padding: var(--space-1) 0;
 		}
+	}
+
+	.panel-foot {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-height: var(--touch-target);
+		margin-top: auto;
+		padding-inline-end: var(--more-room, 0px);
+	}
+
+	.panel-actions {
+		flex: 1;
+		display: flex;
+		justify-content: flex-end;
+		gap: var(--space-2);
+	}
+
+	/* The evaluation after the move: a chip in the colour of the side ahead. */
+	.eval {
+		flex: none;
+		min-width: 3.5rem;
+		padding: var(--space-1) var(--space-2);
+		border-radius: var(--radius-sm);
+		background: var(--raised-white);
+		box-shadow: var(--raised-white-shadow);
+		color: var(--black-side);
+		font-family: var(--font-display);
+		font-size: var(--text-sm);
+		font-weight: var(--weight-heavy);
+		line-height: var(--leading-tight);
+		text-align: center;
+	}
+
+	.eval.black {
+		background: var(--raised-black);
+		box-shadow: var(--raised-black-shadow);
+		color: var(--white-side);
 	}
 
 	.row-graph {
