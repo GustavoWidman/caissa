@@ -534,6 +534,8 @@
 
 		.sheet {
 			margin-top: var(--space-2);
+			font-size: var(--text-sm);
+			line-height: var(--leading-tight);
 		}
 
 		.actions {
