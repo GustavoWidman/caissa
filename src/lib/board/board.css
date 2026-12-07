@@ -74,6 +74,27 @@
 	filter: drop-shadow(0 4px 4px rgb(0 0 0 / 0.25));
 }
 
+/*
+ * Under a finger the piece grows and rides above the fingertip, wholly clear of the thumb, while
+ * the square it would land on, still the one under the finger, wears a ring wide enough to show
+ * around the thumb.
+ */
+@media (pointer: coarse) {
+	.board-frame.lifted piece.dragging::before {
+		inset: -30%;
+		translate: 0 -75%;
+	}
+
+	.board-frame square.move-dest.hover::after {
+		content: '';
+		position: absolute;
+		inset: -50%;
+		border-radius: 50%;
+		background: rgb(0 0 0 / 0.14);
+		pointer-events: none;
+	}
+}
+
 .board-frame piece.ghost {
 	opacity: 0.35;
 }
