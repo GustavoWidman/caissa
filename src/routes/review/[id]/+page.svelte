@@ -762,6 +762,12 @@
 			gap: var(--space-2);
 			padding-top: 0;
 		}
+
+		.analysis .opening-line {
+			-webkit-line-clamp: 1;
+			line-clamp: 1;
+			min-height: calc(var(--text-sm) * var(--leading-snug));
+		}
 	}
 
 	.analysis {

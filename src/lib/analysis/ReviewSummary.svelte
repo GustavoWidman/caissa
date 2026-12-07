@@ -61,13 +61,16 @@
 
 <!-- Sized to show in full on a phone and in the card beside a board: the graph takes the height to spare. -->
 <div class="summary">
-	<CoachBubble
-		tone={review ? 'praise' : 'neutral'}
-		headline={verdict.headline}
-		body={verdict.body}
-		{variant}
-		faceSize={44}
-	/>
+	<!-- In a block of its own, so the bubble goes with the summary rather than fading over what follows. -->
+	{#if players}
+		<CoachBubble
+			tone={review && review.accuracy[student] >= 80 ? 'praise' : 'neutral'}
+			headline={verdict.headline}
+			body={verdict.body}
+			{variant}
+			faceSize={44}
+		/>
+	{/if}
 
 	{#if graph}<div class="graph">{@render graph()}</div>{/if}
 
@@ -79,7 +82,7 @@
 				{#each SIDES as color (color)}
 					<th scope="col" class="player">
 						<span class="who">
-							<Avatar name={players[color].name} face={players[color].face} size={28} />
+							<Avatar name={players[color].name} face={players[color].face} size={22} />
 							<span class="name">{players[color].name}</span>
 						</span>
 					</th>
@@ -137,7 +140,7 @@
 		flex: 1 0 auto;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
+		gap: var(--space-2);
 	}
 
 	.summary > * {
@@ -156,11 +159,12 @@
 		width: 100%;
 		border-collapse: collapse;
 		table-layout: fixed;
+		line-height: var(--leading-tight);
 	}
 
 	.counts th,
 	.counts td {
-		height: 1.5rem;
+		height: 1.375rem;
 		padding: 0 var(--space-1);
 	}
 
@@ -184,9 +188,9 @@
 
 	.who {
 		display: flex;
-		flex-direction: column;
 		align-items: center;
-		gap: var(--space-half);
+		justify-content: center;
+		gap: var(--space-1);
 		min-width: 0;
 	}
 
@@ -203,11 +207,11 @@
 	}
 
 	.counts .player {
-		padding-bottom: var(--space-2);
+		padding-bottom: var(--space-1);
 	}
 
 	.counts .accuracy-row > * {
-		height: 3rem;
+		height: 2.75rem;
 		padding-bottom: var(--space-2);
 	}
 
@@ -262,11 +266,11 @@
 	}
 
 	.counts tfoot > tr > * {
-		height: 2.5rem;
+		height: 2.25rem;
 		border-top: 1px solid var(--border);
 	}
 
-	.counts tfoot th {
+	.counts tfoot th[scope='row'] {
 		color: var(--text-strong);
 		font-family: var(--font-display);
 		font-weight: var(--weight-bold);
@@ -279,28 +283,40 @@
 		font-weight: var(--weight-heavy);
 	}
 
-	/* On a short phone the rows close up and the graph gives up height, so it all still shows. */
-	@media (max-width: 759px) and (max-height: 700px) {
-		.summary {
-			gap: var(--space-2);
-		}
-
+	/* On a shorter screen the rows close up and the graph gives up height, so it all still shows. */
+	@media (max-height: 800px) {
 		.counts th,
 		.counts td {
-			height: 1.3125rem;
+			height: 1.25rem;
 		}
 
 		.counts .accuracy-row > * {
-			height: 2.75rem;
+			height: 2.5rem;
 		}
 
 		.counts tfoot > tr > * {
-			height: 2.25rem;
+			height: 2rem;
+		}
+
+		.accuracy {
+			padding-block: 0.375rem;
 		}
 
 		.summary > .graph {
-			flex-basis: 3rem;
-			min-height: 3rem;
+			flex-basis: 2.5rem;
+			min-height: 2.5rem;
+		}
+	}
+
+	@media (max-width: 759px) and (max-height: 700px) {
+		.counts th,
+		.counts td {
+			height: 1.1875rem;
+		}
+
+		.summary > .graph {
+			flex-basis: 2rem;
+			min-height: 2rem;
 		}
 	}
 </style>
