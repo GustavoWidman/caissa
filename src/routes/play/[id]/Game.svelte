@@ -744,6 +744,9 @@
 		{session.bot?.name ?? 'The bot'} plays with Stockfish until Maia loads, so its moves are less like
 		a person’s. A reload tries again, and the game carries on from here.
 	</p>
+	{#if session.maiaError}
+		<p class="maia-error">{session.maiaError}</p>
+	{/if}
 </Dialog>
 
 <Dialog
@@ -766,6 +769,17 @@
 {/if}
 
 <style>
+	.maia-error {
+		margin-top: var(--space-2);
+		color: var(--text-muted);
+		font-family: var(--font-mono);
+		font-size: var(--text-xs);
+		overflow-wrap: anywhere;
+		-webkit-user-select: text;
+		user-select: text;
+		-webkit-touch-callout: default;
+	}
+
 	.voices {
 		display: flex;
 		flex-direction: column;

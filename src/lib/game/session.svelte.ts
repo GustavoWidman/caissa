@@ -161,8 +161,11 @@ export class GameSession {
 	hintPending = $state(false);
 	speech = $state<string | null>(null);
 	notice = $state<string | null>(null);
-	/** The bot plays with Maia, which failed to load, so it plays from the engine instead. */
-	maiaDown = $state(false);
+	/**
+	 * What went wrong with Maia, for a bot that plays with it: it failed to load or to answer, and
+	 * the bot plays from the engine instead. Null while Maia is well.
+	 */
+	maiaError = $state<string | null>(null);
 	/** Moves queued for the human's next turns while the bot is to move. */
 	premoves = $state.raw<Premoves>([]);
 
@@ -259,6 +262,10 @@ export class GameSession {
 		void this.#analysisEngine?.then((e) => e.dispose());
 		for (const w of this.#waiters) w.resolve();
 		this.#waiters = [];
+	}
+
+	get maiaDown(): boolean {
+		return this.maiaError !== null;
 	}
 
 	get vsBot(): boolean {
@@ -474,10 +481,10 @@ export class GameSession {
 					positions: this.fens,
 					maia: await this.#maia?.catch((error) => {
 						console.error(error);
-						this.maiaDown = true;
+						this.#maiaFailed(error);
 						return undefined;
 					}),
-					onMaiaError: () => (this.maiaDown = true),
+					onMaiaError: (error) => this.#maiaFailed(error),
 					engine: await engine,
 					random: this.#deps.random,
 					clockMs: this.clockMs(this.botColor!),
@@ -516,6 +523,10 @@ export class GameSession {
 		} finally {
 			if (this.#botRun === run) this.#botRun = undefined;
 		}
+	}
+
+	#maiaFailed(error: unknown) {
+		this.maiaError = error instanceof Error ? error.message : String(error);
 	}
 
 	#botsEngine(): Promise<Engine> {

@@ -342,6 +342,14 @@ describe('a bot that plays with Maia', () => {
 		expect(session.maiaDown).toBe(true);
 	});
 
+	it('names what went wrong', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const session = against(async () => broken);
+		session.move('e2e4' as Uci);
+		await botMoves();
+		expect(session.maiaError).toBe('maia failed: its worker did not start');
+	});
+
 	it('says so when Maia never starts', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => undefined);
 		const session = against(() => Promise.reject(new Error('the chunk did not load')));
