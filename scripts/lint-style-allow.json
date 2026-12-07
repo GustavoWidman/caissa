@@ -1,4 +1,7 @@
 {
+	"src/lib/analysis/EvalGraph.svelte": {
+		"main-thread-motion": 1
+	},
 	"src/lib/analysis/TreeMoves.svelte": {
 		"leading": 2
 	},
@@ -12,8 +15,18 @@
 	"src/lib/board/flourishes/Flourishes.svelte": {
 		"z-index": 1
 	},
+	"src/lib/ui/Choices.svelte": {
+		"main-thread-motion": 1
+	},
+	"src/lib/ui/Sheet.svelte": {
+		"main-thread-motion": 1
+	},
 	"src/lib/ui/Toggle.svelte": {
-		"transition-list": 1
+		"transition-list": 1,
+		"main-thread-motion": 1
+	},
+	"src/routes/account/conflicts/+page.svelte": {
+		"main-thread-motion": 1
 	},
 	"src/routes/play/+page.svelte": {
 		"z-index": 1

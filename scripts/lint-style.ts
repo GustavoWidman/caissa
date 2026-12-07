@@ -16,7 +16,13 @@
  * - `motion`: a duration in `ms` or `s`, or a `cubic-bezier(`, in CSS, and a Svelte transition
  *   or tween `duration` that is a number;
  * - `transition-list`: a `transition` that lists a control's colours by hand rather than through
- *   `var(--transition-control)`.
+ *   `var(--transition-control)`;
+ * - `main-thread-motion`: a `transition` or `@keyframes` that moves something by a property the
+ *   compositor cannot run (only `transform`, `translate`, `rotate`, `scale`, `opacity`, `filter`
+ *   and `backdrop-filter` can), and a Svelte `slide`, which animates the height. Such an animation
+ *   lays out or paints the page on every frame, on the main thread, which renders at no more than
+ *   60 Hz on an iPhone whose display runs at 120. A control's colour fade through
+ *   `var(--transition-control)` is not counted.
  *
  * scripts/lint-style-allow.json holds each file's allowance per rule. A file over its allowance
  * fails, and so does one under it, so the allowance only ever comes down: `--ratchet` lowers
@@ -58,7 +64,16 @@ const sources = readdirSync('src', { recursive: true, encoding: 'utf8' })
 	.sort();
 
 const ALLOW_FILE = 'scripts/lint-style-allow.json';
-type Ratchet = 'weight' | 'leading' | 'z-index' | 'motion' | 'transition-list';
+type Ratchet =
+	'weight' | 'leading' | 'z-index' | 'motion' | 'transition-list' | 'main-thread-motion';
+const RATCHETS: Ratchet[] = [
+	'weight',
+	'leading',
+	'z-index',
+	'motion',
+	'transition-list',
+	'main-thread-motion'
+];
 const allowed: Record<string, Partial<Record<Ratchet, number>>> = JSON.parse(
 	readFileSync(ALLOW_FILE, 'utf8')
 );
@@ -67,6 +82,24 @@ const counted: Record<string, Partial<Record<Ratchet, { line: number; text: stri
 const NUMBER = /^-?\d*\.?\d+$/;
 const DURATION = /(?<![\w-])\d*\.?\d+m?s\b|cubic-bezier\(/;
 const SCRIPT_DURATION = /\bduration:[^,}]*?\d{2,}/;
+/** What the compositor animates; `visibility` only flips, at a keyframe. */
+const OFF_MAIN = new Set([
+	'transform',
+	'translate',
+	'rotate',
+	'scale',
+	'opacity',
+	'filter',
+	'backdrop-filter',
+	'visibility'
+]);
+/** The properties a `transition` value names, leaving out `var(...)` lists of them. */
+const transitioned = (value: string) =>
+	value
+		.split(/,(?![^(]*\))/)
+		.map((item) => item.trim().split(/\s+/)[0]!)
+		.filter((name) => name && !name.startsWith('var(') && name !== 'none');
+const SVELTE_SLIDE = /\b(?:in|out|transition):slide\b/;
 const CONTROL_PROPERTIES =
 	/(?:^|[\s,])(?:background-color|background|color|border-color|box-shadow)\s/;
 
@@ -78,6 +111,8 @@ for (const file of sources) {
 	/** The open CSS blocks, true for each `@media (hover: hover)`. */
 	const blocks: boolean[] = [];
 	let css = file.endsWith('.css');
+	/** The depth of the open `@keyframes` block, if any. */
+	let keyframes: number | null = null;
 	/** A `transition` declaration that runs over several lines, until its `;`. */
 	let transition: { line: number; value: string } | null = null;
 	const ratchet = (rule: Ratchet, line: number, text: string) => {
@@ -104,11 +139,18 @@ for (const file of sources) {
 					if (DURATION.test(value)) ratchet('motion', transition.line, value);
 					if (!value.includes('--transition-control') && CONTROL_PROPERTIES.test(` ${value} `))
 						ratchet('transition-list', transition.line, value);
+					if (transitioned(value).some((name) => !OFF_MAIN.has(name)))
+						ratchet('main-thread-motion', transition.line, value);
 					transition = null;
 				}
 			} else if (DURATION.test(line.replace(/\/\*.*?\*\//g, '')) && !line.includes('--'))
 				ratchet('motion', i + 1, line);
+			if (line.includes('@keyframes')) keyframes = blocks.length;
+			else if (keyframes !== null && blocks.length > keyframes + 1)
+				for (const [, property] of line.matchAll(/(?:^|[{;])\s*([a-z-]+)\s*:/g))
+					if (!OFF_MAIN.has(property!)) ratchet('main-thread-motion', i + 1, line);
 		} else if (SCRIPT_DURATION.test(line)) ratchet('motion', i + 1, line);
+		if (!css && SVELTE_SLIDE.test(line)) ratchet('main-thread-motion', i + 1, line);
 		if (styled && file !== 'src/app.css' && line.includes('gradient(')) report('no-gradient');
 		if (line.startsWith('<style')) css = true;
 		if (line.startsWith('</style')) css = false;
@@ -116,7 +158,7 @@ for (const file of sources) {
 		if (css)
 			for (const char of line.match(/[{}]/g) ?? [])
 				if (char === '{') blocks.push(line.includes('@media (hover: hover)'));
-				else blocks.pop();
+				else if (blocks.pop() !== undefined && blocks.length === keyframes) keyframes = null;
 		if (!COLOUR_HOMES.has(file) && (HEX.test(line) || RGB.test(line))) report('no-raw-colour');
 		for (const [, value] of line.matchAll(RADIUS))
 			if (value && radiusTooLarge(value)) report('max-radius');
@@ -136,7 +178,7 @@ if (process.argv.includes('--ratchet')) {
 }
 
 for (const file of new Set([...Object.keys(counted), ...Object.keys(allowed)]))
-	for (const rule of ['weight', 'leading', 'z-index', 'motion', 'transition-list'] as Ratchet[]) {
+	for (const rule of RATCHETS) {
 		const found = counted[file]?.[rule] ?? [];
 		const allowance = allowed[file]?.[rule] ?? 0;
 		if (found.length > allowance)
