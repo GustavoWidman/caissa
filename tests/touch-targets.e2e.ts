@@ -1,5 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
-import { importGame, moves, open, playQuietly, settled, startBotGame, type Screen } from './app.ts';
+import {
+	importGame,
+	lift,
+	moves,
+	open,
+	playQuietly,
+	settled,
+	startBotGame,
+	swipe,
+	type Screen
+} from './app.ts';
 
 /** The smallest square a finger can be sure to hit, in CSS pixels. */
 const TARGET = 44;
@@ -108,13 +118,29 @@ test.describe('on a phone', () => {
 	});
 
 	test('every move of the move strip is 44 px across to a finger', async ({ page }) => {
-		// Moves with no badge, the narrowest the strip draws.
-		await startBotGame(page);
+		// Moves with no badge, the narrowest the strip draws, and no coach to stop the game.
+		await startBotGame(page, 'Pip', { preset: 'Challenge' });
 		await playQuietly(page, 3);
 		const strip = page.locator('.move-list');
-		await moves(page)
-			.nth(2)
-			.evaluate((el) => el.scrollIntoView({ block: 'nearest', inline: 'center' }));
+		// The strip has centred the last move, and holds still.
+		await expect
+			.poll(async () => {
+				const before = await strip.evaluate((el) => el.scrollLeft);
+				await page.waitForTimeout(300);
+				return before === (await strip.evaluate((el) => el.scrollLeft)) && before > 0;
+			})
+			.toBe(true);
+		// A finger scrolls the third move to the middle of the strip.
+		const middle = await strip.boundingBox();
+		const finger = { x: middle!.x + middle!.width / 2, y: middle!.y + middle!.height / 2 };
+		await swipe(page, [finger, { x: finger.x + 1, y: finger.y }], { ms: 0, lift: false });
+		await strip.evaluate((el) => {
+			const move = el.querySelectorAll('button.move')[2]!.getBoundingClientRect();
+			const box = el.getBoundingClientRect();
+			const by = move.left + move.width / 2 - (box.left + box.width / 2);
+			el.scrollTo({ left: el.scrollLeft + by, behavior: 'instant' });
+		});
+		await lift(page, finger);
 		await page.waitForTimeout(300);
 		// Taps along the strip's middle, 2 px apart: which move each one goes to.
 		const STEP = 2;
