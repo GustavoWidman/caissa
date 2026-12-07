@@ -19,6 +19,7 @@
 	import ResultMarks from './flourishes/ResultMarks.svelte';
 	import { arrowPath } from './arrows.ts';
 	import { ANIMATION_MS } from './motion.ts';
+	import { slideOnCompositor } from './slides.ts';
 	import { draws, relayPress } from './drawing.ts';
 	import { premoveDests, premovePress, virtualPlacement, type Premoves } from './premoves.ts';
 	import {
@@ -274,9 +275,12 @@
 				// Marks the square under a dragged piece with .hover, for touch as well as mouse.
 				jsHover: true,
 				movable: { ...initial.movable, events: { after: afterMove } },
-				drawable: { ...initial.drawable, onChange: (shapes) => (drawn = [...shapes]) }
+				drawable: { ...initial.drawable, onChange: (shapes) => (drawn = [...shapes]) },
+				// A rebuilt board, as a flip makes, needs its slides taken over again.
+				events: { insert: () => api && slideOnCompositor(api.state) }
 			});
 		});
+		slideOnCompositor(board.state);
 		api = board;
 		return () => {
 			stopReplay();
