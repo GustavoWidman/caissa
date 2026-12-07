@@ -5,21 +5,16 @@
 		title: string;
 		/** At the end of the title's line: a link or a small button. */
 		action?: Snippet;
-		/**
-		 * Lines the title up with the section's edge, over content that is not a card, such as a
-		 * grid of tiles. Over a card the title lines up with the card's text.
-		 */
-		flush?: boolean;
 		children: Snippet;
 	}
 
-	let { title, action, flush = false, children }: Props = $props();
+	let { title, action, children }: Props = $props();
 
 	const id = $props.id();
 </script>
 
 <section aria-labelledby={id}>
-	<header class:flush>
+	<header>
 		<h2 {id}>{title}</h2>
 		{@render action?.()}
 	</header>
@@ -39,11 +34,6 @@
 		align-items: baseline;
 		justify-content: space-between;
 		gap: var(--space-3);
-		padding-inline: var(--space-4);
-	}
-
-	.flush {
-		padding-inline: 0;
 	}
 
 	h2 {
