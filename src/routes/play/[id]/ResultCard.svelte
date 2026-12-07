@@ -429,7 +429,7 @@
 	/* The players: a face and the name beside it, the rating under the name. */
 	.sheet .player {
 		width: 35%;
-		padding-bottom: var(--space-2);
+		padding-bottom: var(--space-4);
 		vertical-align: top;
 		font-weight: var(--weight-regular);
 		text-align: left;
@@ -677,9 +677,10 @@
 		opacity: 0.35;
 	}
 
+	/* The game ratings stand midway between the tallies' well and the actions under them. */
 	tfoot th,
 	tfoot td {
-		padding-top: var(--space-2);
+		padding-block: var(--space-3);
 	}
 
 	tfoot th {
@@ -754,6 +755,10 @@
 		margin-top: var(--space-4);
 	}
 
+	.sheet:not(.bare) + .actions {
+		margin-top: 0;
+	}
+
 	.actions > :global(:first-child:is(:nth-last-child(3), :nth-last-child(2))) {
 		grid-column: 1 / -1;
 	}
@@ -766,6 +771,15 @@
 	@media (max-height: 700px) {
 		.sheet {
 			margin-top: var(--space-2);
+		}
+
+		.sheet .player {
+			padding-bottom: var(--space-3);
+		}
+
+		tfoot th,
+		tfoot td {
+			padding-block: var(--space-2);
 		}
 
 		.class-row td,
