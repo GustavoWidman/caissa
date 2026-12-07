@@ -80,6 +80,9 @@
 	/** A speech bubble: white with dark words in both themes, so a voice reads apart from the app's. */
 	--speech: #ffffff;
 	--on-speech: #312e2b;
+	--on-speech-muted: #57534f;
+	--on-speech-faint: #6b6763;
+	--speech-edge: rgb(38 36 33 / 0.16);
 	--clock-active: light-dark(#2e2d2a, #e9e7e2);
 	--on-clock-active: light-dark(#f1efea, #1b1a18);
 	--clock-low: light-dark(#ee6b60, #c4473d);

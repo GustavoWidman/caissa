@@ -30,14 +30,16 @@
 
 <style>
 	/*
-	 * A voice: white with dark words in both themes, set apart from the app's own panels. It takes
-	 * the light theme's colours, so what it holds reads dark on it. Over a light page a hairline
-	 * edges it.
+	 * A voice: white with dark words in both themes, set apart from the app's own panels. What it
+	 * holds takes the speech ink for its text, so it reads dark on it. A hairline edges it.
 	 */
 	.bubble {
 		--tail-at: 0.75rem;
-		--bubble-edge: var(--border-strong);
-		color-scheme: light;
+		--text-strong: var(--on-speech);
+		--text: var(--on-speech);
+		--text-muted: var(--on-speech-muted);
+		--text-faint: var(--on-speech-faint);
+		--bubble-edge: var(--speech-edge);
 		position: relative;
 		width: fit-content;
 		max-width: 100%;
