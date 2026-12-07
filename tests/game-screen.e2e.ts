@@ -434,3 +434,38 @@ for (const phone of [
 			);
 		expect(clipped, 'lines cut short').toBe(0);
 	});
+
+for (const phone of [
+	{ width: 402, height: 812, insets: true },
+	{ width: 402, height: 700, insets: false }
+])
+	test(`at ${phone.width}×${phone.height}, the speaker's face and bubble stand centred on each other and in the voices`, async ({
+		page,
+		isMobile
+	}) => {
+		test.skip(!isMobile, 'a phone’s layout');
+		await page.setViewportSize({ width: phone.width, height: phone.height });
+		if (phone.insets)
+			await page.addInitScript((css) => {
+				const add = () => {
+					const style = document.createElement('style');
+					style.textContent = css;
+					document.head.append(style);
+				};
+				if (document.head) add();
+				else document.addEventListener('DOMContentLoaded', add);
+			}, INSETS);
+		await startAgainst(page, 'Pip', '10 min');
+		await expect(page.locator('[data-region="speech"] .bubble')).toHaveCount(1);
+		await settled(page);
+		await page.waitForTimeout(600);
+
+		const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
+		const area = (await page.locator('[data-region="speech"] .speech-area').boundingBox())!;
+		const face = (await page.locator('[data-region="speech"] .speaker').boundingBox())!;
+		const bubble = (await page.locator('[data-region="speech"] .bubble').boundingBox())!;
+		expect(Math.abs(middle(face) - middle(bubble)), 'face against bubble').toBeLessThanOrEqual(1.5);
+		expect(Math.abs(middle(bubble) - middle(area)), 'bubble in the voices').toBeLessThanOrEqual(
+			1.5
+		);
+	});
