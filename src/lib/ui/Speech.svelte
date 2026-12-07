@@ -1,5 +1,10 @@
+<!--
+	@component
+	A player's line in a bubble of a fixed size, over its positioned parent: as wide as the parent,
+	up to 20rem, and as tall as a player's bar less a margin, with room for two lines of text. Its
+	tail points left, at the face beside it.
+-->
 <script lang="ts">
-	import type { Snippet } from 'svelte';
 	import Bubble from './Bubble.svelte';
 
 	interface Props {
@@ -7,13 +12,9 @@
 		line: string | null;
 		/** How long a line stays up, in milliseconds. */
 		duration?: number;
-		/** Whether the bubble sits above its anchor or below it, or in the flow of the page. */
-		placement?: 'above' | 'below' | 'inline';
-		/** Beside an inline line, the one who says it, such as their face; gone with the line. */
-		speaker?: Snippet;
 	}
 
-	let { line, duration = 4000, placement = 'above', speaker }: Props = $props();
+	let { line, duration = 4000 }: Props = $props();
 
 	let shown = $state<string | null>(null);
 
@@ -26,15 +27,12 @@
 </script>
 
 <!-- Always in the page, so a screen reader hears each new line once it is set. -->
-<div class="speech {placement}" aria-live="polite">
+<div class="speech" aria-live="polite">
 	{#key shown}
-		{#if shown && speaker}
-			<div class="said">
-				{@render speaker()}
-				<Bubble tail="start" tailAt="0.875rem">{shown}</Bubble>
-			</div>
-		{:else if shown}
-			<Bubble tail={placement === 'below' ? 'top' : 'bottom'}>{shown}</Bubble>
+		{#if shown}
+			<Bubble tail="start" tailAt="calc(50% - 0.3125rem)">
+				<span class="words">{shown}</span>
+			</Bubble>
 		{/if}
 	{/key}
 </div>
@@ -42,37 +40,39 @@
 <style>
 	.speech {
 		position: absolute;
-		left: 0;
+		inset: 0;
 		z-index: var(--z-speech);
-		max-width: min(24rem, 100%);
 		pointer-events: none;
 	}
 
-	.above {
-		bottom: calc(100% - 2px);
-	}
-
-	/* In the flow, over the speaker's face: the room it takes goes once the line fades. */
-	.inline {
-		position: static;
-		max-width: 100%;
-	}
-
-	.inline :global(.bubble) {
-		margin-top: var(--space-1);
-	}
-
-	.said {
+	/* Centred on the row, a line replacing another in the same place as the other fades. */
+	.speech > :global(.bubble) {
+		position: absolute;
+		inset: 0;
 		display: flex;
-		align-items: flex-end;
-		gap: var(--space-3);
+		align-items: center;
+		width: auto;
+		max-width: 20rem;
+		height: calc(var(--bar, 3.25rem) - var(--space-2));
+		margin-block: auto;
+		padding-block: 0;
+		animation-name: from-face;
 	}
 
-	.said > :global(:first-child) {
-		flex: none;
+	.words {
+		display: -webkit-box;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
 	}
 
-	.below {
-		top: calc(100% - 2px);
+	/* It grows out of its tail, towards the speaker's face. */
+	@keyframes from-face {
+		from {
+			opacity: 0;
+			scale: 0.9;
+			translate: calc(-1 * var(--space-2)) 0;
+		}
 	}
 </style>

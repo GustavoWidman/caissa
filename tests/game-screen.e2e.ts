@@ -286,19 +286,21 @@ test('the move strip shows the move on the board whole, clear of its faded edges
 	expect(scrolled.mask).toContain('gradient');
 });
 
-test('the game screen holds its title, keeps the bot’s line off the board’s edge, and steps back clear of the board', async ({
+test('the game screen holds its title, keeps the bot’s line in its bar, and steps back clear of the board', async ({
 	page,
 	isMobile
 }) => {
 	await startAgainst(page, 'Pip');
-	const message = page.locator('[data-region="message"]');
 	const greeting = page.getByText('Hi! Which one is the horse again?');
 	await expect(greeting).toBeVisible();
-	// The bot speaks in the message area, on a phone and a wider screen alike.
+	// The bot speaks in its bar over the board, on a phone and a wider screen alike.
 	const said = (await greeting.boundingBox())!;
-	const area = (await message.boundingBox())!;
-	expect(said.y).toBeGreaterThanOrEqual(area.y);
-	expect(said.y + said.height).toBeLessThanOrEqual(area.y + area.height + 1);
+	const bar = (await page.locator('[data-region="opponent"]').boundingBox())!;
+	const square = (await page.locator('[data-region="board"]').boundingBox())!;
+	expect(said.y).toBeGreaterThanOrEqual(bar.y);
+	expect(said.y + said.height).toBeLessThanOrEqual(bar.y + bar.height);
+	expect(said.y + said.height).toBeLessThanOrEqual(square.y);
+	await expect(page.locator('[data-region="message"] .speech')).toHaveCount(0);
 	if (!isMobile) await expect(page.getByText('No moves yet')).toHaveCount(0);
 
 	const title = page.locator('.navbar .title').filter({ visible: true });

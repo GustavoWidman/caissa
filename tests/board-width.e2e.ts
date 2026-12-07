@@ -65,7 +65,7 @@ for (const standalone of [false, true]) {
 				await expectControlsOnScreen(page, safeBottom);
 			});
 
-		test('lets Caissa and the bot speak under the board, one at a time, without moving it', async ({
+		test('lets the bot speak over the board and Caissa under it, at once, without moving it', async ({
 			page
 		}) => {
 			await startBotGame(page, 'Pip', { preset: 'Friendly' });
@@ -74,23 +74,24 @@ for (const standalone of [false, true]) {
 			const before = (await board.boundingBox())!;
 			const message = page.locator('[data-region="message"]');
 			const area = (await message.boundingBox())!;
-			// The bot greets as the game opens; ask for a hint while it still speaks.
-			const line = message.locator('.speech .bubble');
+			// The bot greets as the game opens, in its bar over the board.
+			const top = (await page.locator('[data-region="top"]').boundingBox())!;
+			const line = page.locator('[data-region="top"] .speech .bubble');
 			await expect(line).toBeVisible();
 			const said = (await line.boundingBox())!;
-			expect(said.y).toBeGreaterThanOrEqual(area.y);
-			expect(said.y + said.height).toBeLessThanOrEqual(area.y + area.height + 0.5);
+			expect(said.y).toBeGreaterThanOrEqual(top.y);
+			expect(said.y + said.height).toBeLessThanOrEqual(top.y + top.height);
+			// A hint asked for while it speaks shows in full under the board, beside the bot's line.
 			await page.getByRole('button', { name: 'Hint' }).click();
 			const note = message.locator('.coach .bubble');
 			await expect(note).toBeVisible();
+			await expect(line).toBeVisible();
 			expect(await board.boundingBox()).toEqual(before);
 			expect(await message.boundingBox()).toEqual(area);
 			const told = (await note.boundingBox())!;
-			// Caissa's note, in full, in the area under the board, in place of the bot's line.
 			expect(area.y).toBeGreaterThanOrEqual(before.y + before.height);
 			expect(told.y).toBeGreaterThanOrEqual(area.y);
 			expect(told.y + told.height).toBeLessThanOrEqual(area.y + area.height + 0.5);
-			await expect(line).toBeHidden();
 			await expectFullWidth(page);
 		});
 

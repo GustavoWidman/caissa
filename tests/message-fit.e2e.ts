@@ -203,20 +203,6 @@ for (const phone of PHONES)
 			await page.waitForTimeout(300);
 			expect(await problemsOf(page, COACH)).toEqual([]);
 		});
-
-		test('the bot’s line gives way to the coach’s note, so one note shows at a time', async ({
-			page
-		}) => {
-			await startBotGame(page, 'Pip', { preset: 'Friendly' });
-			// The bot greets as the game opens; a hint asked for then takes the area.
-			const line = page.locator('[data-region="message"] .speech .bubble');
-			await expect(line).toBeVisible();
-			await page.getByRole('button', { name: 'Hint' }).click();
-			await expect(page.locator('.coach')).toBeVisible();
-			await expect(line).toBeHidden();
-			await page.waitForTimeout(400);
-			expect(await problemsOf(page, COACH)).toEqual([]);
-		});
 	});
 
 test.describe('on a small phone, a long note', () => {
