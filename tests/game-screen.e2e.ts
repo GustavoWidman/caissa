@@ -126,16 +126,15 @@ test('confirming Resign keeps the page dimmed from the question to the result', 
 	expect(Math.min(...dims)).toBeGreaterThan(0.6);
 });
 
-test('a game too short to judge ends on a plain line, and its choices show once', async ({
-	page
-}) => {
+test('a short game is summed up as well, and its choices show once', async ({ page }) => {
+	test.setTimeout(120_000);
 	await startAgainst(page, 'Pip');
 	await shuffle(page, 2);
 	await resign(page);
 	const card = page.getByRole('dialog', { name: 'Pip won' });
-	await expect(card.getByText('Too short to measure its accuracy.')).toBeVisible();
-	await expect(card.getByRole('table')).not.toContainText('Accuracy');
-	await expect(card.getByRole('table')).not.toContainText('Game rating');
+	await expect(card.getByLabel('You accuracy')).toHaveText(/^\d+\.\d$/, { timeout: 60_000 });
+	await expect(card.getByLabel('Pip accuracy')).toHaveText(/^\d+\.\d$/);
+	await expect(card.getByRole('rowheader', { name: 'Game rating' })).toBeVisible();
 
 	// The card's choices are the only ones while it is open, and pass to the controls as it closes.
 	await expect(page.getByRole('link', { name: 'Game review' })).toHaveCount(1);
@@ -159,8 +158,6 @@ test('the first rated game sets the rating, and the next one changes it', async 
 	await expect(you.getByLabel('First rating')).toBeVisible();
 	await expect(you).toHaveText(/^\s*You\s*\d+\s*First rating$/);
 	await expect(card.getByLabel(/^Rating change/)).toHaveCount(0);
-	// The short game still moved the rating, so the card does not say it was too short to rate.
-	await expect(card.getByText(/^Too short/)).not.toContainText(/rating/i);
 
 	await startAgainst(page, 'Pip');
 	await shuffle(page, 2);

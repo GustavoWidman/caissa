@@ -45,15 +45,12 @@
 		onclose
 	}: Props = $props();
 
-	/** The fewest plies, ten moves each, whose accuracy and game rating say anything. */
-	const MIN_PLIES = 20;
 	const SIDES: readonly Color[] = ['white', 'black'];
 	const ROWS: readonly MoveClass[] = ['brilliant', 'great', 'best', 'mistake', 'miss', 'blunder'];
 
 	const record: GameRecord = untrack(() => $state.snapshot(session.record) as GameRecord);
 	const you = untrack(() => session.humanColor);
 	const aborted = record.result?.termination === 'aborted';
-	const summarised = !aborted && record.moves.length >= MIN_PLIES;
 
 	const bot = untrack(() => session.bot);
 	const botColor = untrack(() => session.botColor);
@@ -92,7 +89,7 @@
 		if (!session.vsRemote) session.dispose();
 		void (async () => {
 			const store = await getStore();
-			if (summarised) void analysis.load(store, record.id);
+			if (!aborted) void analysis.load(store, record.id);
 			const others = ((await store?.games.list()) ?? []).filter((g) => g.id !== record.id);
 			ratings = { before: playerRating(others), after: playerRating([...others, record]) };
 		})();
@@ -159,7 +156,7 @@
 
 		<!-- The figures keep their room until every position has an evaluation, then refine. -->
 		<div class="figures">
-			<table class="sheet" aria-busy={summarised && analysing}>
+			<table class="sheet" aria-busy={!aborted && analysing}>
 				<thead>
 					<tr>
 						{#each SIDES as color, i (color)}
@@ -191,7 +188,7 @@
 						{/each}
 					</tr>
 				</thead>
-				{#if summarised && !failed}
+				{#if !aborted && !failed}
 					<tbody class:pending={!review}>
 						<tr class="accuracy-row">
 							{#each SIDES as color, i (color)}
@@ -252,9 +249,6 @@
 				{/if}
 			</table>
 		</div>
-		{#if !summarised && !aborted}
-			<p class="short">Too short to measure its accuracy.</p>
-		{/if}
 
 		<div class="actions">
 			{#if !aborted}
@@ -516,13 +510,6 @@
 	.settle {
 		display: inline-block;
 		animation: settle var(--dur-slow) var(--ease) both;
-	}
-
-	.short {
-		margin-top: var(--space-3);
-		color: var(--text-muted);
-		font-size: var(--text-sm);
-		text-align: center;
 	}
 
 	/* The review leads, the width of the card, over the other two choices side by side. */
