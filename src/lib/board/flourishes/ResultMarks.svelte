@@ -70,11 +70,10 @@
 	/** Plays the entrance, or a plain fade, on the marks as they show. */
 	const enter: Attachment<HTMLElement> = (node) => {
 		const animations = untrack(() => {
-			if (entered || quiet()) {
-				entered = true;
-				return [node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DURATIONS.base })];
-			}
+			const plain = entered || quiet();
 			entered = true;
+			if (plain)
+				return [node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DURATIONS.base })];
 			const at = (ms: number) => ms / TOTAL_MS;
 			const timing = { duration: TOTAL_MS, fill: 'backwards' } as const;
 			return [...node.querySelectorAll<HTMLElement>('.mark')].flatMap((mark) => {
