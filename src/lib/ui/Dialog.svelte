@@ -37,6 +37,11 @@
 		title: string;
 		/** A heading of its own, such as a title with a face. */
 		header?: Snippet;
+		/**
+		 * How it comes in: rising a little into place, or dropping onto the page from above, as an
+		 * announcement does.
+		 */
+		enter?: 'rise' | 'drop';
 		/** Called after the dialog closes other than by its confirm button. */
 		oncancel?: () => void;
 		/** The body text of a question, or the content. */
@@ -47,6 +52,7 @@
 		open = $bindable(),
 		title,
 		header,
+		enter = 'rise',
 		confirmLabel,
 		cancelLabel = 'Cancel',
 		danger = false,
@@ -89,6 +95,7 @@
 <dialog
 	bind:this={dialog}
 	class="dialog"
+	class:drop={enter === 'drop'}
 	class:closing
 	tabindex="-1"
 	aria-labelledby={header ? undefined : `${uid}-title`}
@@ -162,6 +169,10 @@
 		animation: pop var(--dur-slow) var(--ease-out);
 	}
 
+	.dialog.drop[open]:not(.closing) {
+		animation-name: drop;
+	}
+
 	.dialog::backdrop {
 		background: var(--scrim);
 		animation: fade var(--dur-slow) var(--ease-out);
@@ -219,6 +230,13 @@
 		from {
 			opacity: 0;
 			translate: 0 6px;
+		}
+	}
+
+	@keyframes drop {
+		from {
+			opacity: 0;
+			translate: 0 -12px;
 		}
 	}
 
