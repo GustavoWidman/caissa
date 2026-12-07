@@ -128,7 +128,7 @@ test.describe('puzzles', () => {
 		await openSolver(page);
 		const puzzle = await dealt(page);
 		await drag(page, wrongMove(puzzle.fen, puzzle.moves));
-		await expect(page.getByText('That’s not the move.')).toBeVisible();
+		await expect(page.getByText(/ is incorrect$/)).toBeVisible();
 		await expect.poll(async () => Number(await rating(page).textContent())).toBeLessThan(1500);
 
 		await page.getByRole('button', { name: 'Retry' }).click();
