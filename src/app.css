@@ -73,6 +73,26 @@
 	/* What is picked among pictures, which a fill would not show on: a ring off its edge. */
 	--ring-selected-image: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary);
 
+	/* A game's result from the player's side: a win, a loss and a draw. */
+	--win: var(--primary);
+	--loss: var(--danger);
+	--draw: light-dark(#8a8580, #8f8a84);
+	/*
+	 * The tiles behind a settings row's icon and a theme's, one colour per kind of thing, with
+	 * a white glyph on each in both themes.
+	 */
+	--tile-green: #5d9948;
+	--tile-blue: #3b82d0;
+	--tile-teal: #2a958f;
+	--tile-orange: #e0822a;
+	--tile-red: #d9493d;
+	--tile-purple: #8660c9;
+	--tile-pink: #cc4f86;
+	--tile-yellow: #d19d22;
+	--tile-grey: #85807a;
+	--on-tile: #ffffff;
+	--tile-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), inset 0 -1px 0 rgb(0 0 0 / 0.12);
+
 	--track: light-dark(#d6d3cf, #4b4847);
 	--selected: light-dark(#ffffff, #575450);
 	--thumb: #ffffff;
@@ -188,10 +208,16 @@
 	--shadow-1: 0 1px 2px rgb(0 0 0 / 0.14), 0 2px 4px rgb(0 0 0 / 0.1);
 	/* A popover over the screen. */
 	--shadow-2: 0 3px 8px light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.3));
+	/* A panel risen from the foot of the screen, over what scrolls under it. */
+	--shadow-up: 0 -1px 0 var(--border), 0 -6px 20px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.35));
 	/* A dialog or a sheet. */
 	--shadow-3: 0 8px 24px light-dark(rgb(0 0 0 / 0.22), rgb(0 0 0 / 0.65));
 	/* The 1px edge inside a panel that sets it off from what it floats over. */
 	--hairline: inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.1));
+	/* A card or a list on the page: its edge, and in the light theme a shadow under it. */
+	--panel-shadow:
+		inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.05), rgb(255 255 255 / 0.06)),
+		0 1px 2px light-dark(rgb(0 0 0 / 0.08), transparent);
 
 	/*
 	 * Raised controls. Each is a gradient over a top highlight, a foot line and two inner glows,
@@ -807,7 +833,7 @@ input[type='range']::-webkit-slider-runnable-track {
 .card {
 	background: var(--surface);
 	border-radius: var(--radius-lg);
-	box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 0.08), transparent);
+	box-shadow: var(--panel-shadow);
 }
 
 .card.padded {
