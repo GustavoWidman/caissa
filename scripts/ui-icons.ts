@@ -80,7 +80,8 @@ const PHOSPHOR = {
 	star: 'star',
 	sword: 'sword',
 	medal: 'medal',
-	ruler: 'ruler'
+	ruler: 'ruler',
+	mate: 'hash'
 } as const;
 
 /** A pawn: head, collar, body and base, solid in both weights. */
