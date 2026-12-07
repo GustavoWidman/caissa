@@ -447,7 +447,7 @@ export async function playFromPlan(page: Page, plan: readonly string[], from: nu
 const QUIET = ['e2e3', 'g1f3', 'b1c3', 'c3b1', 'a1b1', 'b1a1', 'h1g1', 'g1h1', 'a2a3', 'h2h3'];
 
 /** Every legal move in the game's position, read from its move list, that allows no mate in one. */
-async function safeMoves(page: Page): Promise<string[]> {
+export async function safeMoves(page: Page): Promise<string[]> {
 	const pos = Chess.default();
 	for (const san of await moves(page).allTextContents()) pos.play(parseSan(pos, san.trim())!);
 	const mates = (after: Chess) =>
