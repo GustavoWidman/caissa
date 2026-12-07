@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { START_FEN, replay } from '#lib/chess/position.ts';
 import type { Evaluation, Uci } from '#lib/chess/types.ts';
 import type { EnginePool, SearchRequest } from '#lib/engine/index.ts';
-import { REVIEW_LINES, analyseGame, type Progress } from './runner.ts';
+import { REVIEW_LINES, REVIEW_NODES, analyseGame, type Progress } from './runner.ts';
 
 const MOVES = 'e2e4 e7e5 g1f3 b8c6'.split(' ') as Uci[];
 
@@ -38,6 +38,9 @@ describe('analyseGame', () => {
 		expect(requests.every((r) => r.multiPv === REVIEW_LINES)).toBe(true);
 		const depths = requests.map((r) => (r.limit.kind === 'depth' ? r.limit.depth : 0));
 		expect(depths).toEqual([10, 10, 10, 10, 10, 18, 18, 18, 18, 18]);
+		// The full-depth searches stop short at the node cap, the quick ones need none.
+		expect(requests[0]!.limit).toEqual({ kind: 'depth', depth: 10 });
+		expect(requests.at(-1)!.limit).toEqual({ kind: 'depth', depth: 18, nodes: REVIEW_NODES });
 
 		const firstFull = seen.findIndex((p) => p.evals.length === MOVES.length + 1);
 		expect(seen[firstFull]!.done).toBe(0);

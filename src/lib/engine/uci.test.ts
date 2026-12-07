@@ -57,6 +57,9 @@ describe('SearchLines', () => {
 describe('goCommand', () => {
 	it('writes each limit and the move restriction', () => {
 		expect(goCommand({ kind: 'nodes', nodes: 500 })).toBe('go nodes 500');
+		expect(goCommand({ kind: 'depth', depth: 18, nodes: 2_000_000 })).toBe(
+			'go depth 18 nodes 2000000'
+		);
 		expect(goCommand({ kind: 'infinite' })).toBe('go infinite');
 		expect(goCommand({ kind: 'depth', depth: 8 }, ['e2e4' as never, 'd2d4' as never])).toBe(
 			'go depth 8 searchmoves e2e4 d2d4'

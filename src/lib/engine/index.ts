@@ -1,7 +1,8 @@
 import type { Evaluation, Fen, Uci } from '#lib/chess/types.ts';
 
 export type SearchLimit =
-	| { readonly kind: 'depth'; readonly depth: number }
+	/** With `nodes`, the search also stops once it has searched that many. */
+	| { readonly kind: 'depth'; readonly depth: number; readonly nodes?: number }
 	| { readonly kind: 'nodes'; readonly nodes: number }
 	| { readonly kind: 'movetime'; readonly ms: number }
 	| { readonly kind: 'infinite' };

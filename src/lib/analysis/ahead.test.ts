@@ -5,6 +5,7 @@ import type { Engine, SearchRequest } from '#lib/engine/index.ts';
 import type { GameAnalysis, GameId, Store } from '#lib/store/index.ts';
 import { reviewAhead } from './ahead.ts';
 import { mergeAnalysis } from './cache.ts';
+import { REVIEW_NODES } from './runner.ts';
 
 const ID = 'g' as GameId;
 const FENS = replay(START_FEN, 'e2e4 e7e5 g1f3 b8c6'.split(' ') as Uci[]);
@@ -60,7 +61,10 @@ describe('reviewAhead', () => {
 
 		ahead.update(FENS.slice(0, 2), true);
 		await settle();
-		expect(requests[0]).toMatchObject({ fen: FENS[0], limit: { kind: 'depth', depth: 18 } });
+		expect(requests[0]).toMatchObject({
+			fen: FENS[0],
+			limit: { kind: 'depth', depth: 18, nodes: REVIEW_NODES }
+		});
 		// The bot searches: the search under way runs to its end, and no other starts.
 		ahead.update(FENS.slice(0, 3), false);
 		await next();
