@@ -3,10 +3,7 @@
 	--promotion-hover: #e6e4de;
 	--promotion-scrim: rgb(0 0 0 / 0.35);
 	--on-promotion-cancel: #6a665f;
-	/* The marks on the kings' squares at the end of a game, white on the tone of the result. */
-	--result-win: #81b64c;
-	--result-loss: #e2412f;
-	--result-draw: #8e8b86;
+	/* The marks on the kings' squares at the end of a game: white on --win, --loss or --draw. */
 	--on-result: #ffffff;
 	--result-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
 }
