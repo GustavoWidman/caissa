@@ -12,6 +12,10 @@
 
 	const s = $derived(settings.current);
 
+	/** The volume under a finger dragging the slider, saved once the finger lets go. */
+	let sliding = $state<number | null>(null);
+	const volume = $derived(sliding ?? s.sound.volume);
+
 	/** A keyboard and a mouse, which typing moves and drawing with a held key are for. */
 	const desk = new MediaQuery('(hover: hover) and (pointer: fine)');
 
@@ -93,12 +97,15 @@
 						min="0"
 						max="1"
 						step="0.05"
-						value={s.sound.volume}
+						value={volume}
 						disabled={!s.sound.enabled}
-						style:--fill="{s.sound.volume * 100}%"
-						oninput={(e) =>
-							settings.update({ sound: { ...s.sound, volume: Number(e.currentTarget.value) } })}
-						onchange={() => playSound('move')}
+						style:--fill="{volume * 100}%"
+						oninput={(e) => (sliding = Number(e.currentTarget.value))}
+						onchange={(e) => {
+							settings.update({ sound: { ...s.sound, volume: Number(e.currentTarget.value) } });
+							sliding = null;
+							playSound('move');
+						}}
 					/>
 				{/snippet}
 			</ListRow>
@@ -138,7 +145,7 @@
 		flex: 1 1 8rem;
 		max-width: 16rem;
 		min-width: 0;
-		height: 1.5rem;
+		height: 2.75rem;
 		appearance: none;
 		-webkit-appearance: none;
 		background: transparent;
@@ -146,35 +153,37 @@
 	}
 
 	.slider::-webkit-slider-runnable-track {
-		height: 4px;
+		height: 6px;
 		border-radius: var(--radius-full);
 	}
 
 	.slider::-webkit-slider-thumb {
 		-webkit-appearance: none;
-		width: 1rem;
-		height: 1rem;
-		margin-top: calc(2px - 0.5rem);
+		width: 1.5rem;
+		height: 1.5rem;
+		margin-top: calc(3px - 0.75rem);
 		border-radius: 50%;
 		background: var(--thumb);
-		box-shadow: 0 0 0 1px var(--border-strong);
+		box-shadow:
+			0 0 0 1px var(--border-strong),
+			var(--shadow-1);
 	}
 
 	.slider::-moz-range-track {
-		height: 4px;
+		height: 6px;
 		border-radius: var(--radius-full);
 		background: var(--track);
 	}
 
 	.slider::-moz-range-progress {
-		height: 4px;
+		height: 6px;
 		border-radius: var(--radius-full);
 		background: var(--primary);
 	}
 
 	.slider::-moz-range-thumb {
-		width: 1rem;
-		height: 1rem;
+		width: 1.5rem;
+		height: 1.5rem;
 		border: 0;
 		border-radius: 50%;
 		background: var(--thumb);
