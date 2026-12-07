@@ -42,6 +42,7 @@
 	import NavBar from '#lib/ui/NavBar.svelte';
 	import Notation from '#lib/ui/Notation.svelte';
 	import EvalBar from '#lib/ui/EvalBar.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import { duration, easeIn, easeOut, glide, leave } from '#lib/ui/motion.ts';
 	import OpeningName from '#lib/ui/OpeningName.svelte';
@@ -370,6 +371,14 @@
 	</span>
 {/snippet}
 
+<!-- The engine's name, which the toolbar over its lines carries with the depth it has reached. -->
+{#snippet engineName()}
+	<span class="engine-name">
+		<Icon name="bolt" size={16} fill />
+		<span>Stockfish 19</span>
+	</span>
+{/snippet}
+
 <!-- Each line keeps to one row, and shows only the moves that fit it whole. -->
 {#snippet engineLines()}
 	<ol class="lines" aria-label="Engine lines">
@@ -459,7 +468,7 @@
 
 	{#snippet message()}
 		{#if desktop.current}
-			<div class="engine-head">
+			<div class="engine-head" role="group" aria-label="Engine controls">
 				<Toggle label="Engine" bind:checked={engineOn} />
 				{@render depth()}
 			</div>
@@ -472,7 +481,10 @@
 					in:fly={{ y: -8, duration: duration('base'), easing: easeOut }}
 					out:leave
 				>
-					{@render depth()}
+					<div class="engine-bar">
+						{@render engineName()}
+						{@render depth()}
+					</div>
 					{@render engineLines()}
 				</div>
 			{/if}
@@ -570,26 +582,35 @@
 			load(loadText);
 		}}
 	>
-		<TextField
-			bind:value={loadText}
-			rows={6}
-			mono
-			placeholder="Paste a PGN or FEN"
-			aria-label="PGN or FEN"
-			spellcheck="false"
-		/>
-		{#if loadError}<p class="error" role="alert">{loadError}</p>{/if}
-		<div class="load-actions">
+		<!-- A grouped form, as a settings screen sets one out: the field over a row for a file. -->
+		<div class="group" class:invalid={!!loadError}>
+			<TextField
+				class="paste"
+				bind:value={loadText}
+				rows={5}
+				mono
+				placeholder="Paste a PGN or FEN"
+				aria-label="PGN or FEN"
+				spellcheck="false"
+				autocapitalize="off"
+				autocomplete="off"
+				oninput={() => (loadError = '')}
+			/>
 			<label class="file">
 				<input
 					type="file"
 					accept=".pgn,.fen,.txt,text/plain"
 					onchange={(e) => upload(e.currentTarget.files?.[0])}
 				/>
-				Upload file
+				<Icon name="upload" size={20} />
+				<span>Upload a file</span>
+				<span class="chevron"><Icon name="chevron" size={16} /></span>
 			</label>
-			<Button variant="primary" type="submit" disabled={!loadText.trim()}>Load</Button>
 		</div>
+		{#if loadError}<p class="error" role="alert">{loadError}</p>{/if}
+		<Button variant="primary" size="lg" block type="submit" disabled={!loadText.trim()}>
+			Load
+		</Button>
 	</form>
 </Sheet>
 
@@ -644,24 +665,69 @@
 		height: calc(var(--count) * var(--row));
 	}
 
-	.engine-head {
-		--row: 1.75rem;
+	/*
+	 * The engine's toolbar over its lines: a raised strip holding the switch, or on a phone, where
+	 * the toolbar under the board has the switch, the engine's name, and the depth it has reached.
+	 */
+	.engine-head,
+	.engine-bar {
 		flex: none;
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
+		border-radius: var(--radius-md);
+		background: var(--raised);
+		box-shadow: var(--raised-shadow);
+	}
+
+	.engine-head {
+		--row: 2.75rem;
 		height: var(--row);
+		margin-bottom: var(--space-2);
+		padding: 0 var(--space-3);
+	}
+
+	.engine-bar {
+		height: 1.75rem;
+		padding: 0 var(--space-2);
 	}
 
 	.engine-head :global(.toggle) {
 		flex: 1;
 		min-height: 0;
 		padding: 0;
+		font-family: var(--font-display);
+		font-weight: var(--weight-bold);
 	}
 
+	.engine-name {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		min-width: 0;
+		color: var(--text-strong);
+		font-family: var(--font-display);
+		font-size: var(--text-sm);
+		font-weight: var(--weight-bold);
+	}
+
+	.engine-name :global(.icon) {
+		color: var(--primary);
+	}
+
+	/* The depth reached, a figure in a chip at the toolbar's end. */
 	.depth {
-		color: var(--text-faint);
+		flex: none;
+		color: var(--text-muted);
 		font-size: var(--text-xs);
+		font-weight: var(--weight-bold);
+	}
+
+	.depth:not(:empty) {
+		padding: var(--space-half) var(--space-2);
+		border-radius: var(--radius-sm);
+		background: var(--sunken);
 	}
 
 	/* A line's row, the same height whether it holds a line or waits for one. */
@@ -701,20 +767,24 @@
 		}
 	}
 
+	/* A line's score: a raised chip in the colour of the side it favours, at the line's start. */
 	.score {
 		flex: none;
 		min-width: 3.25rem;
 		padding: 0 var(--space-1);
-		border-radius: 4px;
-		background: var(--white-side);
+		border-radius: var(--radius-sm);
+		background: var(--raised-white);
+		box-shadow: var(--raised-white-shadow);
 		color: var(--black-side);
 		font-family: var(--font-display);
 		font-weight: var(--weight-heavy);
+		line-height: 1.375rem;
 		text-align: center;
 	}
 
 	.score.black {
-		background: var(--black-side);
+		background: var(--raised-black);
+		box-shadow: var(--raised-black-shadow);
 		color: var(--white-side);
 	}
 
@@ -775,31 +845,83 @@
 		padding-bottom: var(--space-3);
 	}
 
-	/* Room above the text area for its focus ring, which the sheet's scrolling body would cut. */
 	.load {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-		padding-top: var(--space-1);
+		padding: var(--space-1) 0 var(--space-3);
 	}
 
-	.error {
-		color: var(--danger);
-		font-size: var(--text-sm);
-	}
-
-	.load-actions {
+	/* The field and the file row in one inset card, which rings as a whole while it has focus. */
+	.group {
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-2);
+		flex-direction: column;
+		border-radius: var(--radius-lg);
+		background: var(--surface-2);
+		box-shadow: var(--hairline);
+		overflow: hidden;
+		transition: var(--transition-control);
+	}
+
+	.group:focus-within {
+		box-shadow:
+			var(--hairline),
+			0 0 0 2px var(--focus);
+	}
+
+	.group.invalid {
+		box-shadow:
+			var(--hairline),
+			0 0 0 2px var(--danger);
+	}
+
+	.group :global(.paste) {
+		max-width: none;
+		padding: var(--space-3);
+		border: 0;
+		border-radius: 0;
+		background: none;
+		box-shadow: none;
+		resize: none;
+	}
+
+	.group :global(.paste:focus-visible) {
+		outline: none;
 	}
 
 	.file {
-		color: var(--text-muted);
-		font-weight: var(--weight-medium);
-		font-size: var(--text-sm);
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		min-height: 3rem;
+		padding: 0 var(--space-3);
+		border-top: 1px solid var(--border);
+		color: var(--primary-text);
+		font-family: var(--font-display);
+		font-size: var(--text-md);
+		font-weight: var(--weight-bold);
 		cursor: pointer;
+		transition: var(--transition-control);
+	}
+
+	.file:active {
+		background: var(--pressed);
+	}
+
+	@media (hover: hover) {
+		.file:hover {
+			background: var(--hover);
+		}
+	}
+
+	.file span {
+		flex: 1;
+	}
+
+	.file .chevron {
+		flex: none;
+		display: flex;
+		color: var(--text-faint);
 	}
 
 	.file input {
@@ -811,5 +933,13 @@
 
 	.file:focus-within {
 		outline: 2px solid var(--focus);
+		outline-offset: -2px;
+	}
+
+	.error {
+		margin-top: calc(-1 * var(--space-1));
+		color: var(--danger-text);
+		font-size: var(--text-sm);
+		font-weight: var(--weight-medium);
 	}
 </style>
