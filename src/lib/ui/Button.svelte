@@ -69,7 +69,7 @@
 		justify-content: center;
 		gap: var(--space-2);
 		height: 2.75rem;
-		padding: 0 var(--space-4);
+		padding: 0 var(--space-3);
 		border: 0;
 		border-radius: var(--radius-md);
 		font-family: var(--font-display);
@@ -98,7 +98,6 @@
 
 	.sm {
 		height: 2rem;
-		padding-inline: var(--space-3);
 		border-radius: var(--radius-sm);
 		font-size: var(--text-sm);
 	}
@@ -106,6 +105,7 @@
 	.lg,
 	.xl {
 		height: 3rem;
+		padding-inline: var(--space-4);
 		border-radius: var(--radius-lg);
 		font-size: var(--text-lg);
 	}
