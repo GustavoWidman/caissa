@@ -648,6 +648,11 @@
 		.puzzle-board .mini-board {
 			width: 3.5rem;
 		}
+
+		.to-move {
+			font-size: var(--text-xs);
+			white-space: nowrap;
+		}
 	}
 
 	/*
