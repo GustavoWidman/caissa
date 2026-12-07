@@ -20,7 +20,8 @@
 	message area and the controls.
 
 	With `speech`, a game's phone layout, the voices stand over the board instead of a message
-	area under it: `speech`, taking the height the rows leave, at least one bubble's; the upper
+	area under it: `speech`, taking the height the rows leave, at least a small bubble's and the
+	room over it; the upper
 	player's slim row; the board; the evaluation, when shown; the lower player's slim row; the
 	strip; and the controls. Every block but the board keeps to one side gutter, `--gutter`.
 
@@ -436,9 +437,10 @@
 		--slim: 2.25rem;
 		--strip: 2.75rem;
 		--controls: 3.5rem;
-		--bubble: 4.25rem;
+		/* The least height of the voices: room under the nav bar, and a bubble at its smallest. */
+		--voices: calc(var(--space-3) + 3.5rem);
 		--eval-h: 0px;
-		--rows: calc(2 * var(--slim) + var(--strip) + var(--controls) + var(--bubble) + var(--eval-h));
+		--rows: calc(2 * var(--slim) + var(--strip) + var(--controls) + var(--voices) + var(--eval-h));
 		overflow: clip;
 	}
 
@@ -452,7 +454,8 @@
 
 	.speaking .speech {
 		flex: 1 1 0;
-		min-height: var(--bubble);
+		min-height: var(--voices);
+		padding-top: var(--space-3);
 	}
 
 	.speaking .slim {

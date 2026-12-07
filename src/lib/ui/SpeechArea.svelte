@@ -1,8 +1,9 @@
 <!--
 	@component
 	Who speaks during a game: the speaker's face, large, at the foot of the area's start, and beside
-	it the latest lines in bubbles of one fixed size, the newest at the foot. As many bubbles show
-	as the area's height holds, up to two. A new line comes in at the foot and pushes the others up,
+	it the latest lines in bubbles of one size, the newest at the foot. As many bubbles show as the
+	area's height holds, up to two. An area shorter than a bubble, on a short screen, shrinks the
+	bubbles and their words alike, down to `LEAST`, so a line that fits one bubble fits them all. A new line comes in at the foot and pushes the others up,
 	and the oldest out; with reduced motion, lines cross-fade in place.
 
 	A bubble never grows, scrolls or fades out part of what it says: every line said in a game is
@@ -31,6 +32,8 @@
 	/** A bubble's height and the room between two, in rem: the same as `--bubble` and `--gap`. */
 	const BUBBLE = 4.25;
 	const GAP = 0.375;
+	/** The smallest a bubble shrinks to, in rem: the same as the area's least height. */
+	const LEAST = 3.5;
 	/** The largest face, in pixels, and its share of the area's width on a narrower screen. */
 	const FACE = 96;
 	const FACE_SHARE = 0.235;
@@ -41,6 +44,10 @@
 	/** How many bubbles the area holds: one, or two where it is tall enough for both. */
 	const room = $derived(height && height + GAP * rem() >= 2 * (BUBBLE + GAP) * rem() ? 2 : 1);
 	const shown = $derived(lines.slice(-room));
+	/** The bubbles' size against their full one, under 1 where the area is shorter than a bubble. */
+	const scale = $derived(
+		height ? Math.min(1, Math.max(LEAST / BUBBLE, height / (BUBBLE * rem()))) : 1
+	);
 	/** As large as the area's height allows, up to its share of the width, so words keep room. */
 	const faceSize = $derived(
 		Math.round(Math.min(FACE, height || BUBBLE * 16, (width || 400) * FACE_SHARE))
@@ -62,6 +69,7 @@
 	bind:clientHeight={height}
 	bind:clientWidth={width}
 	style:--face="{faceSize}px"
+	style:--scale={scale}
 >
 	<div class="speaker" aria-hidden="true">
 		{#key speaker.name}
@@ -83,13 +91,13 @@
 
 <style>
 	.speech-area {
-		--bubble: 4.25rem;
+		--bubble: calc(4.25rem * var(--scale));
 		--gap: 0.375rem;
 		display: flex;
 		align-items: flex-end;
 		gap: var(--space-2);
 		height: 100%;
-		min-height: var(--bubble);
+		min-height: 3.5rem;
 	}
 
 	.speaker {
@@ -126,8 +134,8 @@
 		align-items: center;
 		width: 100%;
 		height: 100%;
-		padding: calc(1.5 * var(--space-1)) calc(2.5 * var(--space-1));
-		font-size: var(--text-sm);
+		padding: calc(1.5 * var(--space-1) * var(--scale)) calc(2.5 * var(--space-1) * var(--scale));
+		font-size: calc(var(--text-sm) * var(--scale));
 		line-height: var(--leading-tight);
 	}
 
