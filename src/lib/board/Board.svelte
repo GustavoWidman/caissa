@@ -10,12 +10,13 @@
 	import '@lichess-org/chessground/assets/chessground.base.css';
 	import './board.css';
 	import { destsOf, isCheck, turnOf } from '#lib/chess/position.ts';
-	import type { Color, Fen, Role, SquareName, Uci } from '#lib/chess/types.ts';
+	import type { Color, Fen, GameResult, Role, SquareName, Uci } from '#lib/chess/types.ts';
 	import type { MoveClass } from '#lib/review/index.ts';
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import { MOVE_CLASSES } from '#lib/ui/classes.ts';
 	import Promotion from './Promotion.svelte';
 	import Flourishes from './flourishes/Flourishes.svelte';
+	import ResultMarks from './flourishes/ResultMarks.svelte';
 	import { arrowPath } from './arrows.ts';
 	import { ANIMATION_MS } from './motion.ts';
 	import { draws, relayPress } from './drawing.ts';
@@ -46,6 +47,11 @@
 		 * A class with a flourish, as brilliant has, plays it when the move first shows.
 		 */
 		lastMoveClass?: MoveClass | null;
+		/**
+		 * How the game ended, marked on the kings' squares while the board shows `fen`, the
+		 * position it ended in.
+		 */
+		ending?: { readonly result: GameResult; readonly fen: Fen } | null;
 		/** Moves queued for the next turns of the colour in `movable`, shown played out. */
 		premoves?: Premoves;
 		/** Takes a move made during the other colour's turn. Without it, that turn blocks moves. */
@@ -87,6 +93,7 @@
 		movable,
 		lastMove = null,
 		lastMoveClass = null,
+		ending = null,
 		premoves = [],
 		onpremove,
 		oncancelpremoves,
@@ -501,6 +508,14 @@
 		{orientation}
 		settled={settledFen === fen}
 	/>
+	{#if ending}
+		<ResultMarks
+			result={ending.result}
+			fen={ending.fen}
+			{orientation}
+			showing={ending.fen === fen && settledFen === fen}
+		/>
+	{/if}
 	{#if drawMode}
 		<button class="draw-layer" aria-label="Draw on the board" onclick={drawTap}></button>
 	{/if}
