@@ -124,7 +124,6 @@
 	}
 
 	.offline {
-		--icon-stroke: 2;
 		display: flex;
 		align-items: center;
 		justify-content: center;

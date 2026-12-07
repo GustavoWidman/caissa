@@ -66,7 +66,6 @@
 	}
 
 	.recent li {
-		--icon-stroke: 2.75;
 		flex: none;
 		display: grid;
 		place-items: center;

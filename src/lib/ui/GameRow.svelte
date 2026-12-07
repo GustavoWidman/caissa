@@ -147,7 +147,6 @@
 	}
 
 	.open {
-		--icon-stroke: 2.25;
 		flex: none;
 		display: inline-flex;
 		align-items: center;

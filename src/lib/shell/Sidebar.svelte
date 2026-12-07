@@ -62,7 +62,7 @@
 			{#each nav as item (item.href)}
 				<li>
 					<a class="link" href={item.href} aria-current={item.current ? 'page' : undefined}>
-						<Icon name={item.icon} />
+						<Icon name={item.icon} size={22} fill={item.current} />
 						{item.label}
 					</a>
 				</li>

@@ -33,7 +33,6 @@
 
 <style>
 	.chip {
-		--icon-stroke: 2.25;
 		--chip-text: var(--text-muted);
 		--chip-fill: var(--surface-3);
 		display: inline-flex;

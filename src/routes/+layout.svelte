@@ -271,7 +271,7 @@
 				aria-current={item.current ? 'page' : undefined}
 				onclick={(event) => retap(event, item.href)}
 			>
-				<Icon name={item.icon} size={24} />
+				<Icon name={item.icon} size={24} fill={item.current} />
 				<span>{item.label}</span>
 			</a>
 		{/each}

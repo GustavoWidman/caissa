@@ -28,7 +28,7 @@
 		aria-label={label}
 		title={label}
 	>
-		<Icon name={icon} size={ICON_SIZE[size]} />
+		<Icon name={icon} size={ICON_SIZE[size]} fill={active} />
 	</a>
 {:else}
 	<button
@@ -40,7 +40,7 @@
 		title={label}
 		{...rest}
 	>
-		<Icon name={icon} size={ICON_SIZE[size]} />
+		<Icon name={icon} size={ICON_SIZE[size]} fill={active} />
 	</button>
 {/if}
 
