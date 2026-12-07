@@ -115,7 +115,7 @@
 			{/if}
 		</section>
 
-		<Section title="Theme" flush>
+		<Section title="Theme">
 			<div class="themes">
 				<Choices options={THEMES} bind:value={theme} label="Theme" option={themeTile} />
 			</div>

@@ -246,7 +246,7 @@
 				</List>
 			</Section>
 
-			<Section title="Bots" flush>
+			<Section title="Bots">
 				<div class="grid">
 					<Choices
 						options={BOT_CHOICES}

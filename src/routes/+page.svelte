@@ -167,7 +167,7 @@
 
 				{#if open}
 					<div class="continue-section">
-						<Section title="Continue" flush>
+						<Section title="Continue">
 							<a class="card interactive continue" href={open.href}>
 								{@render miniBoard(open.fen, open.orientation, open.lastMove)}
 								<span class="continue-text">
@@ -191,7 +191,7 @@
 					</div>
 				{/if}
 
-				<Section title="Recent games" flush>
+				<Section title="Recent games">
 					{#if finished.length === 0}
 						<div class="card padded welcome">
 							<EmptyState face={CAISSA_FACE} text={NO_GAMES} />
