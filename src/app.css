@@ -680,50 +680,6 @@ a {
 }
 
 /*
- * A swipe back from a phone's left edge. While the finger moves, `swipe` holds a picture of the
- * screen, which the finger sets (src/lib/shell/swipe.ts), over a plain shade: the screen itself
- * stays live and hidden beneath. `swipe-back` is the step back of a swipe let go, the slide
- * back from where the finger left the screen.
- */
-:root[data-navigation^='swipe']::view-transition {
-	background: color-mix(in oklab, var(--bg), black 35%);
-}
-
-:root[data-navigation^='swipe']::view-transition-old(root) {
-	z-index: var(--z-raised);
-}
-
-:root[data-navigation='swipe']::view-transition-group(*),
-:root[data-navigation='swipe']::view-transition-old(*) {
-	animation-duration: 1s;
-	animation-timing-function: linear;
-	animation-play-state: paused;
-}
-
-:root[data-navigation='swipe']::view-transition-old(root) {
-	animation-name: screen-out;
-}
-
-:root[data-navigation='swipe']::view-transition-new(root) {
-	animation: none;
-	opacity: 0;
-}
-
-:root[data-navigation='swipe-back']::view-transition-group(*),
-:root[data-navigation='swipe-back']::view-transition-old(*),
-:root[data-navigation='swipe-back']::view-transition-new(*) {
-	animation-duration: var(--swipe-ms);
-}
-
-:root[data-navigation='swipe-back']::view-transition-old(root) {
-	animation-name: screen-out-from-swipe;
-}
-
-:root[data-navigation='swipe-back']::view-transition-new(root) {
-	animation-name: screen-from-behind-swipe;
-}
-
-/*
  * A wider screen's push: the new screen fades in from a little to the right over the old one
  * fading out, and back the other way. A board on only one of the two screens moves with it,
  * fading as fast as the screen that comes in, which it stands over.
@@ -783,23 +739,6 @@ a {
 @keyframes screen-from-behind {
 	from {
 		translate: -30% 0;
-	}
-}
-
-@keyframes screen-out-from-swipe {
-	from {
-		translate: calc(100% * var(--swipe-from)) 0;
-	}
-
-	to {
-		translate: 100% 0;
-	}
-}
-
-@keyframes screen-from-behind-swipe {
-	from {
-		translate: calc(-30% * (1 - var(--swipe-from))) 0;
-		opacity: 0;
 	}
 }
 
