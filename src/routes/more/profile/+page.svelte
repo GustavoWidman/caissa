@@ -75,16 +75,19 @@
 
 <Screen title="Profile">
 	<div class="you">
-		<Face spec={ownFaceSpec(face)} size={72} />
-		{#if rating && rating.games > 0}
-			<p class="rating">
-				<span class="tabular">{Math.round(rating.rating)}</span>
+		<Face spec={ownFaceSpec(face)} size={96} />
+		<p class="rating">
+			<span class="you-name">{s.playerName}</span>
+			{#if rating && rating.games > 0}
+				<span class="figure tabular">{Math.round(rating.rating)}</span>
 				<span class="games tabular">
 					{rating.games}
 					{rating.games === 1 ? 'rated game' : 'rated games'}
 				</span>
-			</p>
-		{/if}
+			{:else}
+				<span class="games">Unrated</span>
+			{/if}
+		</p>
 	</div>
 
 	<List>
@@ -159,10 +162,24 @@
 	.rating {
 		display: flex;
 		flex-direction: column;
-		font-size: var(--text-2xl);
+		gap: var(--space-half);
+		min-width: 0;
 		font-family: var(--font-display);
 		font-weight: var(--weight-heavy);
 		line-height: var(--leading-tight);
+	}
+
+	.you-name {
+		overflow: hidden;
+		color: var(--text-strong);
+		font-size: var(--text-2xl);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.figure {
+		color: var(--primary-text);
+		font-size: var(--text-xl);
 	}
 
 	.games {
