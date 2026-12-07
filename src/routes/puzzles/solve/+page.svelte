@@ -461,7 +461,6 @@
 	}
 
 	.theme {
-		--icon-stroke: 2;
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);

@@ -30,6 +30,8 @@
 	}: Props = $props();
 
 	const ICON_SIZE = { sm: 16, md: 20, lg: 20, xl: 24 } as const;
+	/** A solid button draws its icon solid. */
+	const solid = $derived(variant === 'primary' || variant === 'danger-solid');
 </script>
 
 {#if href}
@@ -40,7 +42,7 @@
 		{href}
 		aria-current={rest['aria-current']}
 	>
-		{#if icon}<Icon name={icon} size={ICON_SIZE[size]} />{/if}
+		{#if icon}<Icon name={icon} size={ICON_SIZE[size]} fill={solid} />{/if}
 		{@render children()}
 	</a>
 {:else}
@@ -51,7 +53,7 @@
 		type="button"
 		{...rest}
 	>
-		{#if icon}<Icon name={icon} size={ICON_SIZE[size]} />{/if}
+		{#if icon}<Icon name={icon} size={ICON_SIZE[size]} fill={solid} />{/if}
 		{@render children()}
 	</button>
 {/if}

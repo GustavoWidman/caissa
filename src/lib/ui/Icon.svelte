@@ -4,47 +4,30 @@
 	interface Props {
 		name: IconName;
 		size?: number | string;
+		/** Draws the solid weight, for a control that is on or a primary action. */
+		fill?: boolean;
 		/** Read by screen readers. Without it the icon is decorative. */
 		label?: string;
 	}
 
-	let { name, size = 20, label }: Props = $props();
-
-	const path: string = $derived(ICONS[name]);
-	const filled = $derived(path.startsWith('F'));
+	let { name, size = 20, fill = false, label }: Props = $props();
 </script>
 
 <svg
 	class="icon"
 	width={size}
 	height={size}
-	viewBox="0 0 24 24"
+	viewBox="0 0 256 256"
 	role={label ? 'img' : undefined}
 	aria-label={label}
 	aria-hidden={label ? undefined : 'true'}
 >
-	{#if filled}
-		<path d={path.slice(1)} fill="currentColor" />
-	{:else}
-		<path
-			class="stroke"
-			d={path}
-			fill="none"
-			stroke="currentColor"
-			stroke-linecap="round"
-			stroke-linejoin="round"
-		/>
-	{/if}
+	<path d={ICONS[name][fill ? 'fill' : 'bold']} fill="currentColor" />
 </svg>
 
 <style>
 	.icon {
 		flex: none;
 		display: block;
-	}
-
-	/* Heavier where a control has to read at a glance, such as a game's controls. */
-	.stroke {
-		stroke-width: var(--icon-stroke, 1.75);
 	}
 </style>

@@ -37,7 +37,11 @@
 </script>
 
 {#snippet content()}
-	{#if media}{@render media()}{:else if icon}<Icon name={icon} size={ICON_SIZE[variant]} />{/if}
+	{#if media}{@render media()}{:else if icon}<Icon
+			name={icon}
+			size={ICON_SIZE[variant]}
+			fill={on || current}
+		/>{/if}
 	<span class="label">{label}</span>
 {/snippet}
 
