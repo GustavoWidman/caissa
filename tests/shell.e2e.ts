@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
 	drag,
+	homeScreenApp,
 	importGame,
 	moves,
 	open,
@@ -8,7 +9,8 @@ import {
 	openReview,
 	REVIEW_GAME_ID,
 	settled,
-	startBotGame
+	startBotGame,
+	swipe
 } from './app.ts';
 
 const tabs = (page: Page) =>
@@ -209,6 +211,39 @@ test.describe('the phone shell', () => {
 		await settled(page);
 		await expect(tabs(page)).toHaveCount(1);
 		expect(await slides()).toBe(3);
+	});
+
+	test('a swipe from the left edge of the home screen app is left to iOS', async ({ page }) => {
+		await homeScreenApp(page);
+		await open(page, 'more');
+		await page
+			.getByRole('main')
+			.getByRole('link', { name: /^About/ })
+			.click();
+		await expect(heading(page, 'About')).toBeVisible();
+		await settled(page);
+		await page.evaluate(() => {
+			const counted = window as unknown as { transitions: number };
+			counted.transitions = 0;
+			const start = document.startViewTransition.bind(document);
+			document.startViewTransition = (update) => {
+				counted.transitions++;
+				return start(update);
+			};
+		});
+
+		// iOS draws the swipe and steps back through the history itself: the page only hears
+		// the touches, and draws nothing of its own.
+		await swipe(page, [
+			{ x: 6, y: 400 },
+			{ x: 260, y: 400 }
+		]);
+		await page.waitForTimeout(500);
+		await expect(page).toHaveURL(/\/more\/about$/);
+		await expect(heading(page, 'About')).toBeVisible();
+		expect(
+			await page.evaluate(() => (window as unknown as { transitions: number }).transitions)
+		).toBe(0);
 	});
 });
 
