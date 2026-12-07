@@ -19,7 +19,6 @@
 		type Motion,
 		type Tab
 	} from '#lib/shell/screens.ts';
-	import { swipeMotion, watchSwipeBack } from '#lib/shell/swipe.ts';
 	import Sidebar, { type NavItem } from '#lib/shell/Sidebar.svelte';
 	import UpdateBar from '#lib/shell/UpdateBar.svelte';
 	import { update } from '#lib/shell/update.svelte.ts';
@@ -124,7 +123,7 @@
 	 */
 	$effect(() => void loadPieceSet(settings.current.pieces));
 
-	/** Whether the browser animated the last step through history itself, as Safari does a swipe. */
+	/** Whether the browser animated the last step through history itself, as iOS does a swipe. */
 	let animated = false;
 	$effect(() => {
 		const note = (event: PopStateEvent) => (animated = event.hasUAVisualTransition === true);
@@ -135,9 +134,8 @@
 
 	/**
 	 * Every move between screens runs a view transition, drawn as `SCREEN_MOTION` says for the
-	 * move and the layout. A step the browser already animated itself, as Safari does a swipe
-	 * back, and reduced motion, change the screen at once. A swipe back from the screen's edge
-	 * slides on from where the finger left the screen (src/lib/shell/swipe.ts).
+	 * move and the layout. A step the browser already animated itself, as iOS and Safari do a
+	 * swipe back or forward from the screen's edge, and reduced motion, change the screen at once.
 	 *
 	 * The router puts a screen up once its transition is ready, even one that a newer navigation,
 	 * such as a back gesture, overtook while it waited. So each navigation waits for the one before
@@ -159,7 +157,7 @@
 		if (journey?.started) return before;
 		if (journey) journey.started = true;
 		if (!document.startViewTransition) return before;
-		const motion = swipeMotion() ?? motionOf(navigation, journey?.to);
+		const motion = motionOf(navigation, journey?.to);
 		if (!motion) return before;
 		const root = document.documentElement;
 		root.dataset.navigation = motion;
@@ -250,7 +248,6 @@
 	});
 
 	onMount(unlockAudioOnGesture);
-	onMount(watchSwipeBack);
 	onMount(watchHeldButtons);
 	onMount(watchKeyboard);
 	// WebKit on iOS applies :active on touch only while a touchstart listener exists.
