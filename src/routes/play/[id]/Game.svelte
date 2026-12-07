@@ -724,7 +724,10 @@
 	--desk-controls="4.5rem"
 >
 	{#snippet opponent()}{@render bar(other(orientation), !desktop.current, true)}{/snippet}
-	{#snippet own()}{@render bar(orientation, !desktop.current, desktop.current)}{/snippet}
+	<!-- A phone's own row names its player only where no clock marks it as theirs. -->
+	{#snippet own()}
+		{@render bar(orientation, !desktop.current, desktop.current || !record.timeControl)}
+	{/snippet}
 
 	{#snippet board()}
 		<Board
@@ -766,6 +769,8 @@
 				onclick={() => session.view(session.ply + 1)}
 				data-repeat
 			/>
+		{:else}
+			<span class="no-moves">Starting position</span>
 		{/if}
 	{/snippet}
 
@@ -886,6 +891,14 @@
 {/if}
 
 <style>
+	.no-moves {
+		flex: 1;
+		color: var(--text-faint);
+		font-size: var(--text-sm);
+		font-weight: var(--weight-medium);
+		text-align: center;
+	}
+
 	.maia-error {
 		margin-top: var(--space-2);
 		color: var(--text-muted);
