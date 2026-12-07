@@ -101,15 +101,23 @@ test('a rematch fades into a new game with colours swapped, and the bot greets i
 	await expect(page.getByText('Hi! Which one is the horse again?')).toHaveCount(0);
 });
 
-test('confirming Resign keeps the page dimmed from the question to the result', async ({
-	page
-}) => {
+test('Resign asks by its button, and the result dims in once it is confirmed', async ({ page }) => {
 	await startAgainst(page, 'Pip');
 	await shuffle(page, 1);
 	await clickTool(page, 'Resign');
 	const question = page.getByRole('dialog', { name: 'Resign this game?' });
 	await expect(question).toBeVisible();
 	await page.waitForTimeout(400);
+	// The question stands over the button that asked it, the board in sight around it.
+	const asked = (await page
+		.locator('[data-region="controls"]')
+		.getByRole('button', { name: 'Resign' })
+		.boundingBox())!;
+	const box = (await question.boundingBox())!;
+	expect(box.y + box.height).toBeLessThanOrEqual(asked.y + 1);
+	expect(box.x).toBeLessThan(asked.x + asked.width);
+	expect(box.x + box.width).toBeGreaterThan(asked.x);
+	await expect(page.locator('dialog[open]')).toHaveCount(0);
 	// How much the open dialogs' backdrops dim the page together, 1 for one at full strength.
 	const stop = await film(page, () => {
 		const clear = [...document.querySelectorAll('dialog[open]')].reduce(
@@ -123,7 +131,9 @@ test('confirming Resign keeps the page dimmed from the question to the result', 
 	await page.waitForTimeout(600);
 	const dims = await stop();
 	expect(dims.at(-1)).toBeGreaterThan(0.99);
-	expect(Math.min(...dims)).toBeGreaterThan(0.6);
+	// The page only ever darkens on its way to the result: no frame lets it flash back.
+	for (let i = 1; i < dims.length; i++)
+		expect(dims[i]!).toBeGreaterThanOrEqual(dims[i - 1]! - 0.01);
 });
 
 test('a short game is summed up as well, and its choices show once', async ({ page }) => {
@@ -231,8 +241,9 @@ test('the move strip fills the row between its arrows and keeps the move on the 
 		const prev = (await row.getByRole('button', { name: 'Previous move' }).boundingBox())!;
 		const next = (await row.getByRole('button', { name: 'Next move' }).boundingBox())!;
 		const box = (await strip.boundingBox())!;
-		expect(prev.x - across.x).toBeLessThan(12);
-		expect(across.x + across.width - (next.x + next.width)).toBeLessThan(12);
+		// The arrows stand at the screen's side gutter, as every block of a game but the board does.
+		expect(prev.x - across.x).toBeLessThanOrEqual(16.5);
+		expect(across.x + across.width - (next.x + next.width)).toBeLessThanOrEqual(16.5);
 		expect(box.x).toBeCloseTo(prev.x + prev.width, 0);
 		expect(box.x + box.width).toBeCloseTo(next.x, 0);
 		const move = (await strip.locator('button.move.current').boundingBox())!;
@@ -260,7 +271,8 @@ test('the move strip shows the move on the board whole, clear of its faded edges
 			fade = await strip.evaluate((el) =>
 				parseFloat(getComputedStyle(el).getPropertyValue('--edge-fade'))
 			);
-			expect(fade).toBe(20);
+			// A game's strip fades by more than other rows, so a move cut by an end fades out whole.
+			expect(fade).toBe(40);
 		}
 		const box = (await strip.boundingBox())!;
 		const move = (await strip.locator('button.move.current').boundingBox())!;
@@ -283,21 +295,23 @@ test('the move strip shows the move on the board whole, clear of its faded edges
 	expect(scrolled.mask).toContain('gradient');
 });
 
-test('the game screen holds its title, keeps the bot’s line in its bar, and steps back clear of the board', async ({
+test('the game screen holds its title, says the bot’s line over the board, and steps back clear of it', async ({
 	page,
 	isMobile
 }) => {
 	await startAgainst(page, 'Pip');
 	const greeting = page.getByText('Hi! Which one is the horse again?');
 	await expect(greeting).toBeVisible();
-	// The bot speaks in its bar over the board, on a phone and a wider screen alike.
+	// The bot speaks over the board on a phone, and at the head of the card beside it on a wider screen.
 	const said = (await greeting.boundingBox())!;
-	const bar = (await page.locator('[data-region="opponent"]').boundingBox())!;
+	const area = (await page
+		.locator(isMobile ? '[data-region="speech"]' : '[data-region="message"]')
+		.boundingBox())!;
 	const square = (await page.locator('[data-region="board"]').boundingBox())!;
-	expect(said.y).toBeGreaterThanOrEqual(bar.y);
-	expect(said.y + said.height).toBeLessThanOrEqual(bar.y + bar.height);
-	expect(said.y + said.height).toBeLessThanOrEqual(square.y);
-	await expect(page.locator('[data-region="message"] .speech')).toHaveCount(0);
+	expect(said.y).toBeGreaterThanOrEqual(area.y);
+	expect(said.y + said.height).toBeLessThanOrEqual(area.y + area.height + 0.5);
+	if (isMobile) expect(said.y + said.height).toBeLessThanOrEqual(square.y);
+	else expect(said.x).toBeGreaterThanOrEqual(square.x + square.width);
 	if (!isMobile) await expect(page.getByText('No moves yet')).toHaveCount(0);
 
 	const title = page.locator('.navbar .title').filter({ visible: true });
@@ -314,7 +328,70 @@ test('the game screen holds its title, keeps the bot’s line in its bar, and st
 	await expect(back).toBeVisible();
 	const board = (await page.locator('cg-board').boundingBox())!;
 	const button = (await back.boundingBox())!;
+	const above = button.y + button.height <= board.y;
 	const below = button.y >= board.y + board.height;
 	const beside = button.x >= board.x + board.width;
-	expect(below || beside).toBe(true);
+	expect(above || below || beside).toBe(true);
 });
+
+/** An iPhone's insets on its home screen: a status band over the page, the home indicator under it. */
+const INSETS =
+	':root:root { --safe-top: 0px !important; --safe-bottom: 34px !important; --status-bar: 11px !important; }';
+
+for (const phone of [
+	{ width: 402, height: 812, insets: true },
+	{ width: 375, height: 667, insets: false }
+])
+	test(`at ${phone.width}×${phone.height}, every block of a game but the board keeps to one side gutter`, async ({
+		page,
+		isMobile
+	}) => {
+		test.skip(!isMobile, 'a phone’s layout');
+		await page.setViewportSize({ width: phone.width, height: phone.height });
+		if (phone.insets)
+			await page.addInitScript((css) => {
+				const add = () => {
+					const style = document.createElement('style');
+					style.textContent = css;
+					document.head.append(style);
+				};
+				if (document.head) add();
+				else document.addEventListener('DOMContentLoaded', add);
+			}, INSETS);
+		await startAgainst(page, 'Pip', '10 min');
+		await shuffle(page, 1);
+		// The board alone runs from edge to edge.
+		const board = (await page.locator('[data-region="board"]').boundingBox())!;
+		expect(board.x).toBe(0);
+		expect(board.width).toBe(phone.width);
+
+		// With the evaluation bar in a row of its own under the board too.
+		await page.getByRole('button', { name: 'Options' }).click();
+		await page.getByRole('dialog', { name: 'Options' }).getByText('Evaluation bar').click();
+		await page.keyboard.press('Escape');
+		await expect(page.locator('[data-gutter] [role="meter"]')).toBeVisible();
+		await settled(page);
+		await page.waitForTimeout(400);
+
+		const blocks = await page.locator('[data-gutter]').evaluateAll((regions) =>
+			regions.map((region) => {
+				const boxes = [...region.children]
+					.map((child) => child.getBoundingClientRect())
+					.filter((box) => box.width > 0);
+				return {
+					region: region.getAttribute('data-region') ?? region.className,
+					left: Math.min(...boxes.map((box) => box.left)),
+					right: Math.max(...boxes.map((box) => box.right))
+				};
+			})
+		);
+		expect(blocks.map((block) => block.region)).toEqual(
+			expect.arrayContaining(['speech', 'opponent', 'own', 'strip', 'controls'])
+		);
+		const gutter = blocks[0]!.left;
+		expect(gutter).toBeGreaterThanOrEqual(12);
+		for (const block of blocks) {
+			expect(block.left, `${block.region}, left`).toBeCloseTo(gutter, 0);
+			expect(phone.width - block.right, `${block.region}, right`).toBeCloseTo(gutter, 0);
+		}
+	});

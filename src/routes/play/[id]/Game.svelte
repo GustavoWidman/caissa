@@ -13,10 +13,12 @@
 	import Board from '#lib/board/Board.svelte';
 	import BoardScreen from '#lib/board/BoardScreen.svelte';
 	import { coachShapes, marksToShapes } from '#lib/board/overlays.ts';
+	import { inPlay, type CoachNote } from '#lib/coach/index.ts';
 	import { findMarks, type OverlayKind } from '#lib/chess/overlays.ts';
 	import { isCheck, sanOf, turnOf } from '#lib/chess/position.ts';
 	import type { Color, GameResult, Score, SquareName, Uci } from '#lib/chess/types.ts';
-	import { botFace } from '#lib/bots/faces.ts';
+	import type { MoveClass } from '#lib/review/index.ts';
+	import { CAISSA_FACE, botFace } from '#lib/bots/faces.ts';
 	import { REMATCH_LINES } from '#lib/bots/index.ts';
 	import { playerFace } from '#lib/faces/own.ts';
 	import { nextMood, type MoodState } from '#lib/game/mood.ts';
@@ -30,16 +32,20 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Clock from '#lib/ui/Clock.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
-	import CoachBubble from '#lib/ui/CoachBubble.svelte';
+	import ClassBadge from '#lib/ui/ClassBadge.svelte';
+	import { MOVE_CLASSES } from '#lib/ui/classes.ts';
 	import ConnectionChip from '#lib/ui/ConnectionChip.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import EvalBar from '#lib/ui/EvalBar.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import MoveList from '#lib/ui/MoveList.svelte';
+	import Notation from '#lib/ui/Notation.svelte';
 	import OpeningName from '#lib/ui/OpeningName.svelte';
 	import PlayerBar from '#lib/ui/PlayerBar.svelte';
+	import Popover from '#lib/ui/Popover.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
+	import SpeechArea from '#lib/ui/SpeechArea.svelte';
 	import Toggle from '#lib/ui/Toggle.svelte';
 	import Toolbar, { type Tool } from '#lib/ui/Toolbar.svelte';
 	import { annotationShape } from '#lib/ui/classes.ts';
@@ -76,8 +82,7 @@
 	);
 
 	let orientation = $state<Color>(home);
-	let aidsOpen = $state(false);
-	let menuOpen = $state(false);
+	let optionsOpen = $state(false);
 	let confirmResign = $state(false);
 	let confirmDraw = $state(false);
 	let maiaInfo = $state(false);
@@ -214,8 +219,9 @@
 		return `${session.opponentName ?? 'Your opponent'} won`;
 	});
 
+	/** Asks before resigning where the settings say so; pressed again, the question goes away. */
 	function resign() {
-		menuOpen = false;
+		if (confirmResign) return void (confirmResign = false);
 		if (settings.current.confirmResign) confirmResign = true;
 		else resignNow();
 	}
@@ -226,13 +232,12 @@
 	}
 
 	function offerDraw() {
-		menuOpen = false;
+		optionsOpen = false;
 		if (online) online.offerDraw();
 		else void session.offerDraw();
 	}
 
 	function abort() {
-		menuOpen = false;
 		if (online) online.abort();
 		else session.abort();
 	}
@@ -327,7 +332,7 @@
 			},
 			takeback: { run: takeback, when: canTakeback },
 			cancel: { run: () => session.cancelPremoves(), when: () => session.premoves.length > 0 },
-			aids: { run: () => (aidsOpen = true) },
+			aids: { run: () => (optionsOpen = true) },
 			evalBar: toggle('evalBar'),
 			undefended: toggle('undefended'),
 			pinned: toggle('pinned'),
@@ -346,38 +351,274 @@
 
 	const premoveCount = $derived(session.premoves.length);
 
+	/** The controls of the screen's tools, which the questions they ask stand by. */
+	const control = (name: string) =>
+		document.querySelector(`[data-region="controls"] [aria-label="${name}"]`);
+
+	/** The game's four tools a player reaches for most; Options holds the rest. */
 	const tools = $derived<Tool[]>([
+		{ icon: 'more', label: 'Options', onclick: () => (optionsOpen = true) },
+		session.canAbort
+			? { icon: 'close', label: 'Abort', onclick: abort, disabled: !!over }
+			: { icon: 'flag', label: 'Resign', onclick: resign, disabled: !!over },
 		{
 			icon: 'hint',
-			label: session.hintPending ? 'Thinking' : 'Hint',
+			label: 'Hint',
 			onclick: () => void session.requestHint(),
-			disabled: !session.canHint || session.hintPending
+			disabled: !session.canHint || session.hintPending,
+			busy: session.hintPending
 		},
+		{ icon: 'undo', label: 'Takeback', onclick: takeback, disabled: !canTakeback() }
+	]);
+
+	/** What the game leads to once it is over, in place of its tools: the first leads. */
+	const endTools = $derived<Tool[]>([
+		...(over && over.termination !== 'aborted'
+			? [
+					{
+						icon: 'analysis' as const,
+						label: 'Game review',
+						href: resolve('/review/[id]', { id: record.id }),
+						on: true
+					}
+				]
+			: []),
 		{
-			icon: 'undo',
-			label: 'Takeback',
-			onclick: takeback,
-			disabled: !canTakeback()
+			icon: 'flip',
+			label: rematchLabel,
+			onclick: rematch,
+			disabled: online?.offers.rematch === 'me'
 		},
-		{ icon: 'flip', label: 'Flip', onclick: () => (orientation = other(orientation)) },
-		{
-			icon: online ? 'lock' : 'analysis',
-			label: online ? 'Terms' : 'Aids',
-			onclick: () => (aidsOpen = true),
-			on: !online && ASSIST_KEYS.some((key) => session.active[key])
+		{ icon: 'pawn', label: session.bot ? 'New bot' : 'New game', href: resolve('/play') }
+	]);
+
+	/**
+	 * A line said over the board: by the bot, or by Caissa, who coaches, answers for the game
+	 * and says whose move it is. A headline leads a coach's note; actions answer a question.
+	 */
+	interface Said {
+		readonly key: string;
+		readonly who: 'bot' | 'caissa';
+		readonly headline?: string;
+		readonly moveClass?: MoveClass | null;
+		readonly text?: string;
+		/** The side whose moves the line names, which colours its figurines. */
+		readonly mover?: Color | null;
+		/** The answer a question carries: its button's word, and the name it gives the button. */
+		readonly actions?: readonly {
+			label: string;
+			name?: string;
+			run: () => void;
+			primary?: boolean;
+		}[];
+	}
+
+	/** The last two lines said, oldest first. */
+	let log = $state<Said[]>([]);
+	let saidCount = 0;
+	function say(line: Omit<Said, 'key'>) {
+		log = [...log.slice(-1), { ...line, key: `said-${++saidCount}` }];
+	}
+
+	$effect(() => {
+		const line = said;
+		if (line) untrack(() => say({ who: 'bot', text: line }));
+	});
+
+	const noteLine = (note: CoachNote, moveClass?: MoveClass | null, mover?: Color) => {
+		const { headline, body } = inPlay(note);
+		return { who: 'caissa' as const, headline, text: body, moveClass, mover };
+	};
+	/** What Caissa or the bot has to say of the game: a note, a hint, or a notice. */
+	const note = $derived.by(() => {
+		if (phase.kind === 'coach')
+			return { ref: phase.note, line: noteLine(phase.note, phase.moveClass) };
+		const { hint, notice, coachNote } = session;
+		if (hint && hint.fen === session.liveFen)
+			return { ref: hint.note, line: noteLine(hint.note, null, turnOf(hint.fen)) };
+		if (notice)
+			return {
+				ref: notice,
+				line: { who: session.bot ? ('bot' as const) : ('caissa' as const), text: notice }
+			};
+		if (coachNote)
+			return { ref: coachNote.note, line: noteLine(coachNote.note, coachNote.moveClass) };
+		return null;
+	});
+	let lastNote: unknown = null;
+	$effect(() => {
+		const next = note;
+		if (!next || next.ref === lastNote) return;
+		lastNote = next.ref;
+		untrack(() => say(next.line));
+	});
+
+	/** Who a side is, said in the game's terms: you, the opponent by name, or a colour. */
+	function who(color: Color): string {
+		if (session.humanColor === 'both') return color === 'white' ? 'White' : 'Black';
+		if (color === session.humanColor) return 'You';
+		return session.opponentName ?? (color === 'white' ? 'White' : 'Black');
+	}
+
+	const liveTurn = $derived(turnOf(session.liveFen));
+	/** What is going on in the game, said where nothing else is. */
+	const status = $derived.by(() => {
+		const moving = who(liveTurn);
+		const turn =
+			session.humanColor === 'both'
+				? `${moving} to move`
+				: moving === 'You'
+					? 'Your move'
+					: session.bot
+						? `${moving} is thinking`
+						: `${moving}’s move`;
+		const last = record.moves.length - 1;
+		if (last < 0) {
+			const first = session.humanColor === 'both' ? 'White moves first' : null;
+			const side = session.humanColor === 'white' ? 'White' : 'Black';
+			return { turn, line: first ?? `You play ${side}`, san: null, mover: null };
 		}
-	]);
-	const phoneTools = $derived<Tool[]>([
-		...tools,
-		{ icon: 'more', label: 'More', onclick: () => (menuOpen = true) }
-	]);
+		const mover = session.moverAt(last);
+		return { turn, line: `${who(mover)} played`, san: sans[last]!, mover };
+	});
+
+	const timeLabel = $derived.by(() => {
+		const control = record.timeControl;
+		if (!control) return 'No clock';
+		const minutes = control.initialMs / 60_000;
+		return control.incrementMs ? `${minutes} + ${control.incrementMs / 1000}` : `${minutes} min`;
+	});
+
+	const heading = $derived(
+		session.humanColor === 'both'
+			? 'Friend on this device'
+			: `vs ${session.opponentName ?? 'Friend'}`
+	);
+
+	/** A question the friend asks, answered from the controls, in place of the tools. */
+	interface Question {
+		readonly key: string;
+		readonly answers: readonly { label: string; run: () => void; primary?: boolean }[];
+	}
+
+	/**
+	 * What waits on the player, said by Caissa, newest last: a question with one answer carries
+	 * its button; the friend's offers, with two, are answered from the controls.
+	 */
+	const asks = $derived.by(() => {
+		const lines: Said[] = [];
+		let question: Question | null = null;
+		const ask = (key: string, text: string, action?: NonNullable<Said['actions']>[number]) =>
+			lines.push({ key, who: 'caissa', text, actions: action ? [action] : undefined });
+		if (!session.isLive)
+			ask('earlier', 'An earlier move is on the board.', {
+				label: 'Back to game',
+				run: () => session.view(record.moves.length),
+				primary: true
+			});
+		if (online) {
+			const { offers, claims } = online;
+			if (over && over.termination !== 'error') {
+				if (offers.rematch === 'peer')
+					ask('rematch', `${friendName} wants a rematch.`, {
+						label: 'No thanks',
+						run: () => online.answerRematch(false)
+					});
+				else if (offers.rematch === 'me')
+					ask('rematch', `Rematch offered. Waiting for ${friendName}.`);
+			} else if (!over) {
+				if (claims.flag)
+					ask('claim', `${friendName} ran out of time.`, {
+						label: 'Claim the win',
+						run: () => online.claimFlag(),
+						primary: true
+					});
+				else if (claims.abandon)
+					ask('claim', `${friendName} left the game.`, {
+						label: 'Claim the win',
+						run: () => online.claimAbandon(),
+						primary: true
+					});
+				if (offers.draw?.by === 'peer') {
+					ask('draw', `${friendName} offers a draw.`);
+					question = {
+						key: 'draw',
+						answers: [
+							{ label: 'Decline', run: () => online.answerDraw(false) },
+							{ label: 'Accept', run: () => online.answerDraw(true), primary: true }
+						]
+					};
+				} else if (offers.draw?.by === 'me') ask('draw', 'You offered a draw.');
+				if (offers.takeback?.by === 'peer') {
+					ask('takeback', `${friendName} asks to take back their last move.`);
+					question = {
+						key: 'takeback',
+						answers: [
+							{ label: 'Refuse', run: () => online.answerTakeback(false) },
+							{ label: 'Allow', run: () => online.answerTakeback(true), primary: true }
+						]
+					};
+				} else if (offers.takeback?.by === 'me')
+					ask('takeback', `Waiting for ${friendName} to allow it.`, {
+						label: 'Cancel',
+						name: 'Cancel the takeback',
+						run: () => online.cancelTakeback()
+					});
+			}
+		}
+		if (premoveCount && !over)
+			ask('premoves', `${premoveCount} ${premoveCount === 1 ? 'premove' : 'premoves'} queued.`, {
+				label: 'Cancel',
+				name: 'Cancel premoves',
+				run: () => session.cancelPremoves()
+			});
+		return { lines, question };
+	});
+
+	/** Caissa's word on the game: whose move it is and the last move, or how it ended. */
+	const word = $derived.by((): Said => {
+		if (ended)
+			return {
+				key: 'result',
+				who: 'caissa',
+				headline: resultTitle,
+				text: ended.termination === 'error' && online ? stopped : TERMINATION[ended.termination]
+			};
+		return {
+			key: 'state',
+			who: 'caissa',
+			// A sentence of its own, for the line about the last move to follow it.
+			headline: `${status.turn}.`,
+			text: status.san ? `${status.line} ${status.san}` : status.line,
+			mover: status.mover
+		};
+	});
+
+	/**
+	 * What stands over the board: what was said, then Caissa's word on the game where no bot
+	 * speaks or once it is over, then what waits on the player.
+	 */
+	const lines = $derived.by(() => {
+		const out = [...log];
+		if (!session.bot || ended || !out.length) out.push(word);
+		return [...out, ...asks.lines];
+	});
+
+	/** Who said the newest line. */
+	const speaker = $derived.by(() => {
+		const bot = session.bot;
+		const botColor = session.botColor;
+		if (lines.at(-1)?.who === 'bot' && bot && botColor)
+			return { name: bot.name, face: player(botColor).face ?? CAISSA_FACE, mood: botMood?.mood };
+		return { name: 'Caissa', face: CAISSA_FACE };
+	});
 </script>
 
 <svelte:head>
 	<title>{record.white.name} vs {record.black.name} · caissa</title>
 </svelte:head>
 
-{#snippet bar(color: Color)}
+{#snippet bar(color: Color, slim: boolean, named: boolean)}
 	{@const p = player(color)}
 	{@const ms = session.clockMs(color, now)}
 	<PlayerBar
@@ -386,9 +627,10 @@
 		face={p.face}
 		mood={p.mood}
 		status={p.status}
-		speech={p.isBot ? said : undefined}
 		{color}
 		fen={session.fen}
+		{slim}
+		{named}
 		active={!over && session.ply === record.moves.length && session.fen.split(' ')[1] === color[0]}
 	>
 		{#snippet badge()}
@@ -416,65 +658,37 @@
 	/>
 {/snippet}
 
-{#snippet prompt(text: string, actions?: { label: string; run: () => void; primary?: boolean }[])}
-	<div class="prompt" role="status">
-		<p>{text}</p>
-		{#if actions?.length}
-			<div class="prompt-actions">
-				{#each actions as action (action.label)}
-					<Button size="sm" variant={action.primary ? 'primary' : 'secondary'} onclick={action.run}>
-						{action.label}
-					</Button>
-				{/each}
-			</div>
-		{/if}
+{#snippet sayLine(line: Said)}
+	<div class="said" class:ask={line.actions?.length} role={line.actions ? 'status' : undefined}>
+		<p class="said-words">
+			{#if line.headline}
+				<strong
+					class="said-head"
+					style:color={line.moveClass ? MOVE_CLASSES[line.moveClass].color : undefined}
+				>
+					{#if line.moveClass}<ClassBadge moveClass={line.moveClass} size={16} />{/if}
+					<Notation text={line.headline} color={line.mover ?? undefined} />
+				</strong>
+			{/if}
+			{#if line.text}
+				<span class="said-text"><Notation text={line.text} color={line.mover ?? undefined} /></span>
+			{/if}
+		</p>
+		{#each line.actions ?? [] as action (action.label)}
+			<Button
+				size="sm"
+				variant={action.primary ? 'primary' : 'secondary'}
+				aria-label={action.name}
+				onclick={action.run}
+			>
+				{action.label}
+			</Button>
+		{/each}
 	</div>
 {/snippet}
 
-{#snippet prompts()}
-	{#if online}
-		{@const { offers, claims } = online}
-		{#if over?.termination === 'error'}
-			{@render prompt(stopped)}
-		{:else if over}
-			<!-- The rematch button, the one a game against a bot ends with, accepts an offer. -->
-			{#if offers.rematch === 'peer'}
-				{@render prompt(`${friendName} wants a rematch.`, [
-					{ label: 'No thanks', run: () => online.answerRematch(false) }
-				])}
-			{:else if offers.rematch === 'me'}
-				{@render prompt(`Rematch offered. Waiting for ${friendName}.`)}
-			{/if}
-		{:else}
-			{#if claims.flag}
-				{@render prompt(`${friendName} ran out of time.`, [
-					{ label: 'Claim the win', run: () => online.claimFlag(), primary: true }
-				])}
-			{:else if claims.abandon}
-				{@render prompt(`${friendName} left the game.`, [
-					{ label: 'Claim the win', run: () => online.claimAbandon(), primary: true }
-				])}
-			{/if}
-			{#if offers.draw?.by === 'peer'}
-				{@render prompt(`${friendName} offers a draw.`, [
-					{ label: 'Accept', run: () => online.answerDraw(true), primary: true },
-					{ label: 'Decline', run: () => online.answerDraw(false) }
-				])}
-			{:else if offers.draw?.by === 'me'}
-				{@render prompt('You offered a draw.')}
-			{/if}
-			{#if offers.takeback?.by === 'peer'}
-				{@render prompt(`${friendName} asks to take back their last move.`, [
-					{ label: 'Allow', run: () => online.answerTakeback(true), primary: true },
-					{ label: 'Refuse', run: () => online.answerTakeback(false) }
-				])}
-			{:else if offers.takeback?.by === 'me'}
-				{@render prompt(`Waiting for ${friendName} to allow the takeback.`, [
-					{ label: 'Cancel', run: () => online.cancelTakeback() }
-				])}
-			{/if}
-		{/if}
-	{/if}
+{#snippet speech()}
+	<SpeechArea {lines} {speaker} line={sayLine} />
 {/snippet}
 
 {#snippet coachActions(size: 'sm' | 'lg')}
@@ -482,82 +696,8 @@
 	<Button variant="primary" {size} icon="undo" onclick={() => session.retry()}>Try again</Button>
 {/snippet}
 
-{#snippet bubbleActions()}
-	{@render coachActions('sm')}
-{/snippet}
-
-{#snippet coach(withActions: boolean, variant: 'card' | 'speech')}
-	{#if phase.kind === 'coach'}
-		<CoachBubble
-			tone={phase.note.tone}
-			headline={phase.note.headline}
-			body={phase.note.body}
-			moveClass={phase.moveClass}
-			actions={withActions ? bubbleActions : undefined}
-			{variant}
-		/>
-	{:else if session.hint && session.hint.fen === session.liveFen}
-		<CoachBubble
-			tone="neutral"
-			headline={session.hint.note.headline}
-			mover={turnOf(session.hint.fen)}
-			body={session.hint.note.body}
-			{variant}
-		/>
-	{:else if session.notice}
-		<CoachBubble
-			name={session.bot?.name}
-			face={session.bot ? botFace(session.bot.id, session.bot.rating) : undefined}
-			tone="neutral"
-			headline={session.notice}
-			{variant}
-		/>
-	{:else if session.coachNote}
-		<CoachBubble
-			tone={session.coachNote.note.tone}
-			headline={session.coachNote.note.headline}
-			body={session.coachNote.note.body}
-			moveClass={session.coachNote.moveClass}
-			{variant}
-		/>
-	{/if}
-{/snippet}
-
-{#snippet endActions(size: 'md' | 'lg', icons: boolean)}
-	{#if over && over.termination !== 'aborted'}
-		<Button
-			variant="primary"
-			{size}
-			href={resolve('/review/[id]', { id: record.id })}
-			icon={icons ? 'analysis' : undefined}
-		>
-			Game review
-		</Button>
-	{/if}
-	<Button
-		{size}
-		onclick={rematch}
-		icon={icons ? 'flip' : undefined}
-		disabled={online?.offers.rematch === 'me'}
-	>
-		{rematchLabel}
-	</Button>
-	<Button {size} href={resolve('/play')} icon={icons ? 'pawn' : undefined}>
-		{session.bot ? 'New bot' : 'New game'}
-	</Button>
-{/snippet}
-
-{#snippet gameActions(size: 'md' | 'lg')}
-	<Button {size} icon="handshake" onclick={offerDraw}>Offer draw</Button>
-	{#if session.canAbort}
-		<Button {size} icon="close" onclick={abort}>Abort</Button>
-	{:else}
-		<Button {size} icon="flag" onclick={resign}>Resign</Button>
-	{/if}
-{/snippet}
-
 {#snippet endChoice()}
-	<div class="end-actions">{@render endActions('md', desktop.current)}</div>
+	<Toolbar label="After the game" tools={endTools} />
 {/snippet}
 
 <!-- While the result card is open, its choices are the card's alone. -->
@@ -567,17 +707,24 @@
 	{@render coachActions('lg')}
 {/snippet}
 
-{#snippet underTools()}
-	<div class="game-actions">{@render gameActions('md')}</div>
+{#snippet questionChoice()}
+	{#each asks.question?.answers ?? [] as answer (answer.label)}
+		<Button size="lg" variant={answer.primary ? 'primary' : 'secondary'} onclick={answer.run}>
+			{answer.label}
+		</Button>
+	{/each}
 {/snippet}
 
 <BoardScreen
 	screen="game"
 	evaluation={session.active.evalBar ? evaluation : undefined}
-	--desk-controls="7.5rem"
+	speech={desktop.current ? undefined : speech}
+	messageFirst
+	--desk-message="10.5rem"
+	--desk-controls="4.5rem"
 >
-	{#snippet opponent()}{@render bar(other(orientation))}{/snippet}
-	{#snippet own()}{@render bar(orientation)}{/snippet}
+	{#snippet opponent()}{@render bar(other(orientation), !desktop.current, true)}{/snippet}
+	{#snippet own()}{@render bar(orientation, !desktop.current, desktop.current)}{/snippet}
 
 	{#snippet board()}
 		<Board
@@ -622,81 +769,53 @@
 		{/if}
 	{/snippet}
 
-	<!--
-		What is said stands at the top: the result once the game is over, else Caissa's note. What
-		asks for an answer stands at the foot. The bot speaks in its own bar.
-	-->
-	{#snippet message()}
-		<div class="voices">
-			{#if ended}
-				<p class="result-line" in:fly={{ y: 4, duration: duration('base'), easing: easeOut }}>
-					<strong>{resultTitle}</strong>
-					{TERMINATION[ended.termination]}
-				</p>
-			{:else}
-				{@render coach(desktop.current, desktop.current ? 'card' : 'speech')}
-			{/if}
-		</div>
-		<div class="asks">
-			<!-- Clear of the board, so the pieces of the move looked at stay in sight. -->
-			{#if !session.isLive}
-				{@render prompt('An earlier move is on the board.', [
-					{ label: 'Back to game', run: () => session.view(record.moves.length), primary: true }
-				])}
-			{/if}
-			{@render prompts()}
-			{#if premoveCount && !over}
-				<div
-					class="prompt"
-					role="status"
-					in:fly={{ y: 4, duration: duration('base'), easing: easeOut }}
-					out:fly={{ y: 4, duration: duration('fast'), easing: easeIn }}
-				>
-					<p>
-						<span class="count tabular">{premoveCount}</span>
-						{premoveCount === 1 ? 'premove' : 'premoves'} queued
-					</p>
-					<Button size="sm" icon="close" onclick={() => session.cancelPremoves()}>
-						Cancel premoves
-					</Button>
-				</div>
-			{/if}
-		</div>
-	{/snippet}
+	{#snippet message()}{@render speech()}{/snippet}
 
 	{#snippet controls()}
 		<Toolbar
 			label="Game controls"
-			tools={desktop.current ? tools : phoneTools}
-			variant={desktop.current ? 'tile' : 'bar'}
+			{tools}
 			decision={ending === 'choices'
 				? endChoice
 				: ending === 'card'
 					? cardChoice
-					: !desktop.current && phase.kind === 'coach'
+					: phase.kind === 'coach'
 						? coachChoice
-						: undefined}
-			decisionKey={ending ?? 'coach'}
-			after={desktop.current ? underTools : undefined}
+						: asks.question
+							? questionChoice
+							: undefined}
+			decisionKey={ending ?? (phase.kind === 'coach' ? 'coach' : asks.question?.key)}
 		/>
 	{/snippet}
 
 	{#snippet head()}
-		{#if online}
-			<ConnectionChip state={online.connection} />
-			<Chip icon="lock" onclick={() => (aidsOpen = true)}>Terms locked</Chip>
-		{:else}
-			<OpeningName fens={shownLine} />
-		{/if}
+		<div class="heading">
+			<h2>{heading}</h2>
+			<p class="terms">{timeLabel}{session.rated ? ' · Rated' : ''}</p>
+		</div>
+		{#if online}<ConnectionChip state={online.connection} />{/if}
 	{/snippet}
 
 	{#snippet panel()}
-		{#if online}<div class="opening"><OpeningName fens={shownLine} /></div>{/if}
+		<div class="opening"><Icon name="book" size={16} /><OpeningName fens={shownLine} /></div>
 		<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
 	{/snippet}
 </BoardScreen>
 
-<Sheet bind:open={aidsOpen} title={online ? 'Terms' : 'Aids'}>
+<Sheet bind:open={optionsOpen} title="Options">
+	<div class="menu">
+		<Button
+			size="lg"
+			icon="flip"
+			onclick={() => {
+				optionsOpen = false;
+				orientation = other(orientation);
+			}}
+		>
+			Flip board
+		</Button>
+		<Button size="lg" icon="handshake" disabled={!playing()} onclick={offerDraw}>Offer draw</Button>
+	</div>
 	{#if online}
 		<p class="sheet-note"><Icon name="lock" size={14} /> Locked for the whole game.</p>
 		<dl class="locked">
@@ -721,13 +840,10 @@
 	{/if}
 </Sheet>
 
-<Sheet bind:open={menuOpen} title="Game">
-	<div class="menu">{@render gameActions('lg')}</div>
-</Sheet>
-
-<Dialog
+<Popover
 	bind:open={confirmResign}
 	title="Resign this game?"
+	anchor={() => control('Resign')}
 	confirmLabel="Resign"
 	danger
 	onconfirm={resignNow}
@@ -749,9 +865,10 @@
 	{/if}
 </Dialog>
 
-<Dialog
+<Popover
 	bind:open={confirmDraw}
 	title="Offer a draw?"
+	anchor={() => control('Offer draw')}
 	confirmLabel="Offer draw"
 	onconfirm={offerDraw}
 />
@@ -780,87 +897,72 @@
 		-webkit-touch-callout: default;
 	}
 
-	.voices {
+	/* A line in its bubble: a headline over a sentence, or a question and its one answer. */
+	.said {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		height: 100%;
+	}
+
+	.said-words {
+		flex: 1;
+		min-width: 0;
+	}
+
+	/* The headline runs into what follows it, bold, in the colour of the move's class. */
+	.said-head {
+		color: var(--text-strong);
+		font-weight: var(--weight-bold);
+	}
+
+	.said-head :global(.badge) {
+		display: inline-flex;
+		margin-right: var(--space-1);
+		vertical-align: -0.1875rem;
+	}
+
+	.said.ask :global(.button) {
+		flex: none;
+	}
+
+	.heading {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2);
+		gap: var(--space-half);
+		min-width: 0;
 	}
 
-	/* What asks for an answer keeps to the foot of the message area. */
-	.asks {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-		margin-top: auto;
+	.heading h2 {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
-	/* With nothing to ask it takes no room, not even the gap over it. */
-	.asks:empty {
-		display: none;
+	.terms {
+		color: var(--text-faint);
+		font-size: var(--text-xs);
 	}
 
-	.result-line {
-		color: var(--text-muted);
-	}
-
-	.result-line strong {
-		color: var(--text);
-		font-size: var(--text-lg);
-	}
-
-	.end-actions {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: var(--space-2);
-	}
-
-	@media (min-width: 760px) {
-		.end-actions {
-			grid-template-columns: 1fr 1fr;
-		}
-
-		.end-actions > :global(:first-child:nth-last-child(3)) {
-			grid-column: 1 / -1;
-		}
-	}
-
-	.game-actions {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: var(--space-2);
-	}
-
+	/* The opening heads the moves, as a caption over the list. */
 	.opening {
-		padding: var(--space-2) var(--space-3) 0;
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		padding-left: var(--space-4);
+		border-bottom: 1px solid var(--border);
+		color: var(--text-faint);
+	}
+
+	.opening > :global(.opening) {
+		flex: 1;
+		padding-left: var(--space-1);
 	}
 
 	.menu {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
 		gap: var(--space-2);
 		padding-bottom: var(--space-3);
-	}
-
-	.prompt {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-2) var(--space-3);
-		padding: var(--space-2) var(--space-3);
-		border-radius: var(--radius-md);
-		background: var(--surface-2);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-medium);
-	}
-
-	.prompt-actions {
-		display: flex;
-		gap: var(--space-2);
-	}
-
-	.count {
-		font-weight: var(--weight-bold);
 	}
 
 	.locked {

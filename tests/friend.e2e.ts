@@ -63,10 +63,8 @@ test('two friends agree on terms, play, reload and agree a draw', async ({ brows
 	await playTo(black, white, 'g8f6');
 
 	// Black offers a draw on White's turn, by its shortcut where there is a keyboard.
-	if (narrow(black)) {
-		await black.getByRole('button', { name: 'More' }).click();
-		await black.getByRole('button', { name: 'Offer draw' }).click();
-	} else {
+	if (narrow(black)) await clickTool(black, 'Offer draw');
+	else {
 		await black.keyboard.press('d');
 		await black.getByRole('dialog').getByRole('button', { name: 'Offer draw' }).click();
 	}
@@ -143,17 +141,21 @@ test('a room open in a second tab waits there until the first lets it go', async
 	await expect(second.getByText('Send your friend the link below.')).toBeVisible();
 });
 
-test("on a phone the friend's bar sits under the title, the moves under the board", async ({
+test("on a phone Caissa speaks under the title, the friend's bar over the board, the moves under it", async ({
 	browser,
 	isMobile
 }) => {
 	test.skip(!isMobile, 'the strip and the bars stack on a phone');
 	const [ana] = await seatFriends(browser);
 	const navbar = (await ana.locator('.navbar').boundingBox())!;
+	const speech = (await ana.locator('[data-region="speech"]').boundingBox())!;
 	const top = (await ana.locator('[data-region="opponent"]').boundingBox())!;
+	const board = (await ana.locator('[data-region="board"]').boundingBox())!;
 	const bottom = (await ana.locator('[data-region="own"]').boundingBox())!;
 	const strip = (await ana.locator('[data-region="strip"]').boundingBox())!;
-	expect(top.y).toBeCloseTo(navbar.y + navbar.height, 0);
+	expect(speech.y).toBeCloseTo(navbar.y + navbar.height, 0);
+	expect(top.y).toBeCloseTo(speech.y + speech.height, 0);
+	expect(board.y).toBeCloseTo(top.y + top.height, 0);
 	expect(strip.y).toBeCloseTo(bottom.y + bottom.height, 0);
 	await expect(ana.getByRole('navigation', { name: 'Main' })).toBeHidden();
 });

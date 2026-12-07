@@ -29,6 +29,7 @@ import {
 
 const REGIONS = [
 	'top',
+	'speech',
 	'opponent',
 	'board',
 	'own',
@@ -64,21 +65,29 @@ interface Screen {
 const SHOWN: readonly Region[] = ['board', 'message', 'controls'];
 const SHOWN_ON_DESKTOP: readonly Region[] = [...SHOWN, 'side'];
 
+/** A game's phone speaks over the board, in place of a message area under it. */
+const GAME_ON_PHONE: readonly Region[] = ['speech', 'opponent', 'board', 'own', 'controls'];
+const game = (states: readonly string[]) => ({
+	states,
+	phone: [{ states, shows: GAME_ON_PHONE }],
+	desktop: [{ states, shows: SHOWN_ON_DESKTOP }]
+});
+
 const SCREENS = {
 	bot: {
 		title: 'a bot game',
 		root: 'game',
-		states: ['start', 'silent', 'coach speaking', 'premoves queued', 'game over']
+		...game(['start', 'coach speaking', 'premoves queued', 'game over'])
 	},
 	'friend-local': {
 		title: 'a game against a friend on this device',
 		root: 'game',
-		states: ['start', 'after a few moves', 'game over']
+		...game(['start', 'after a few moves', 'game over'])
 	},
 	'friend-online': {
 		title: 'a game against a friend online',
 		root: 'game',
-		states: ['start', 'draw offered', 'game over']
+		...game(['start', 'draw offered', 'game over'])
 	},
 	review: {
 		title: 'a review',
@@ -250,11 +259,9 @@ const botGame: Flow = async (look, { page }) => {
 	await expect(said(page)).not.toHaveCount(0);
 	await look(page, 'start');
 
-	await expect(said(page)).toHaveCount(0, { timeout: 10_000 });
-	await look(page, 'silent');
-
+	// Caissa's hint comes in under the bot's greeting, its headline in bold.
 	await page.getByRole('button', { name: 'Hint' }).click();
-	await expect(said(page)).not.toHaveCount(0, { timeout: 30_000 });
+	await expect(page.locator('.said-head:visible')).not.toHaveCount(0, { timeout: 30_000 });
 	await look(page, 'coach speaking');
 
 	let release!: () => void;

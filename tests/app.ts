@@ -326,10 +326,12 @@ export async function seatFriends(
 	return [ana, bo];
 }
 
-/** Clicks a button of the screen's tools, opening More first where a phone keeps it there. */
+/** Clicks a button of the screen's tools, opening Options or More first where it is kept there. */
 export async function clickTool(page: Page, name: string) {
 	const tool = page.getByRole('button', { name, exact: true });
-	const more = page.getByRole('button', { name: 'More', exact: true });
+	const more = page
+		.getByRole('button', { name: 'Options', exact: true })
+		.or(page.getByRole('button', { name: 'More', exact: true }));
 	await expect(tool.or(more).filter({ visible: true }).first()).toBeVisible();
 	if (!(await tool.isVisible())) await more.click();
 	await tool.click();

@@ -1,19 +1,13 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import {
-	clickMove,
-	importGame,
-	moves,
-	open,
-	openReview,
-	startBotGame,
-	storeAnalysis
-} from './app.ts';
+import { importGame, open, openReview, startBotGame, storeAnalysis } from './app.ts';
 
 /**
- * On a phone the message area under the board keeps a modest height, so the board is as large as
- * the screen allows. What is said there shows whole, or shows its first lines fading out with
- * Read more, which opens it whole over the foot of the board, and Show less, which closes it;
- * nothing scrolls out of sight unannounced. Measured with and without an iPhone's safe areas.
+ * On a phone the message area under the board of a review, a puzzle or the analysis board keeps a
+ * modest height, so the board is as large as the screen allows. What is said there shows whole,
+ * or shows its first lines fading out with Read more, which opens it whole over the foot of the
+ * board, and Show less, which closes it; nothing scrolls out of sight unannounced. Measured with
+ * and without an iPhone's safe areas. A game speaks over its board instead, in bubbles of a fixed
+ * size that every line fits (tests/speech.e2e.ts).
  */
 
 /** Every board screen draws the board a game does, so the analysis board's floor is the game's. */
@@ -27,9 +21,6 @@ const PHONES = [
 /** An iPhone's status bar over the screen and its home indicator under it. */
 const INSETS =
 	':root:root { --safe-top: 47px !important; --safe-bottom: 34px !important; --status-bar: 47px !important; }';
-
-const LONG_NOTE =
-	'Nxc6 takes the black queen on c6. Nothing defends it. After 21.Nxc6 bxc6 22.Rxe8+, you have won a queen for a knight and the attack goes on.';
 
 const box = (page: Page, selector: string) =>
 	page
@@ -122,19 +113,6 @@ async function problemsOf(page: Page, parts: readonly string[]): Promise<string[
 	return problems;
 }
 
-/** Puts the longest kind of note, a headline and a long explanation, in the coach's bubble. */
-const lengthen = (page: Page) =>
-	page.locator('.coach').evaluate((el, note) => {
-		el.querySelector('.headline span')!.textContent = 'Best move.';
-		let body = el.querySelector('.body');
-		if (!body) {
-			body = document.createElement('p');
-			body.className = el.querySelector('.headline')!.className.replace('headline', 'body');
-			el.querySelector('.headline')!.after(body);
-		}
-		body.textContent = note;
-	}, LONG_NOTE);
-
 const COACH = ['.coach .bubble', '.coach .face'];
 
 for (const phone of PHONES)
@@ -187,34 +165,4 @@ for (const phone of PHONES)
 			}
 			expect(problems).toEqual([]);
 		});
-
-		test('a long note in a game fades out under Read more, which opens it whole', async ({
-			page
-		}) => {
-			await startBotGame(page, 'Pip', { colour: 'White', preset: 'Friendly' });
-			// A move ends the bot's greeting; after its reply, Caissa speaks when asked for a hint.
-			await clickMove(page, 'e2e4');
-			await expect(moves(page)).toHaveCount(2, { timeout: 15_000 });
-			await page.getByRole('button', { name: 'Hint' }).click();
-			await expect(page.locator('.coach')).toBeVisible();
-			await page.waitForTimeout(400);
-			expect(await problemsOf(page, COACH)).toEqual([]);
-			await lengthen(page);
-			await page.waitForTimeout(300);
-			expect(await problemsOf(page, COACH)).toEqual([]);
-		});
 	});
-
-test.describe('on a small phone, a long note', () => {
-	test.skip(({ isMobile }) => !isMobile, 'a phone');
-	test.use({ viewport: { width: 375, height: 667 }, serviceWorkers: 'block' });
-
-	test('is cut short with a fade and Read more, not left to scroll', async ({ page }) => {
-		await startBotGame(page, 'Pip', { preset: 'Friendly' });
-		await page.getByRole('button', { name: 'Hint' }).click();
-		await expect(page.locator('.coach')).toBeVisible();
-		await lengthen(page);
-		await expect(page.getByRole('button', { name: 'Read more' })).toBeVisible();
-		expect(await problemsOf(page, COACH)).toEqual([]);
-	});
-});

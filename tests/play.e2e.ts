@@ -402,12 +402,12 @@ test.describe('premoves', () => {
 	});
 });
 
-test('the undefended overlay turns on from the aids sheet', async ({ page }) => {
+test('the undefended overlay turns on from the options sheet', async ({ page }) => {
 	await installed(page);
 	await startAgainst(page, 'Pip');
 	await expect(page.locator('.aid-undefended')).toHaveCount(0);
-	await page.getByRole('button', { name: 'Aids' }).click();
-	const sheet = page.getByRole('dialog', { name: 'Aids' });
+	await page.getByRole('button', { name: 'Options' }).click();
+	const sheet = page.getByRole('dialog', { name: 'Options' });
 	await sheet.getByText('Undefended pieces').click();
 	await expect(sheet.getByRole('switch', { name: 'Undefended pieces' })).toBeChecked();
 	await page.keyboard.press('Escape');
