@@ -95,13 +95,13 @@
 	{@const side = sideOf(role)}
 	<div class="seat" data-seat={mine ? 'you' : 'friend'}>
 		{#if mine}
-			<Avatar name={you.name} face={you.face} size={56} />
+			<Avatar name={you.name} face={you.face} size={72} />
 			<b>You</b>
 		{:else if lobby.peer}
-			<Avatar name={friend} face={friendFace} size={56} />
+			<Avatar name={friend} face={friendFace} size={72} />
 			<b>{friend}</b>
 		{:else}
-			<span class="empty" aria-hidden="true"><Icon name="link" size={24} /></span>
+			<span class="empty" aria-hidden="true"><Icon name="link" size={28} /></span>
 			<b class="muted">Waiting</b>
 		{/if}
 		<span class="meta tabular">
@@ -255,6 +255,10 @@
 	.seat b {
 		max-width: 100%;
 		overflow: hidden;
+		color: var(--text-strong);
+		font-family: var(--font-display);
+		font-size: var(--text-lg);
+		font-weight: var(--weight-heavy);
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
@@ -262,14 +266,14 @@
 	.empty {
 		display: grid;
 		place-items: center;
-		width: 56px;
-		height: 56px;
-		border: 1px dashed var(--border-strong);
+		width: 72px;
+		height: 72px;
+		border: 2px dashed var(--border-strong);
 		border-radius: var(--radius-md);
 		color: var(--text-faint);
 	}
 
-	.muted,
+	.seat b.muted,
 	.meta {
 		color: var(--text-muted);
 	}
@@ -279,9 +283,19 @@
 		min-height: 1.25em;
 	}
 
+	/* Between the seats, a small round badge. */
 	.vs {
-		color: var(--text-faint);
-		font-weight: var(--weight-bold);
+		display: grid;
+		place-items: center;
+		width: 2.25rem;
+		height: 2.25rem;
+		margin-bottom: var(--space-6);
+		border-radius: 50%;
+		background: var(--surface-3);
+		color: var(--text-muted);
+		font-family: var(--font-display);
+		font-size: var(--text-sm);
+		font-weight: var(--weight-heavy);
 	}
 
 	.ready {
