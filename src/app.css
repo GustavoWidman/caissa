@@ -654,6 +654,27 @@ a {
 }
 
 /*
+ * A swipe back from a phone's left edge: the slide back, its frames set by the finger
+ * (src/lib/shell/swipe.ts), so it runs evenly and never on its own.
+ */
+:root[data-navigation='swipe']::view-transition-group(*),
+:root[data-navigation='swipe']::view-transition-old(*),
+:root[data-navigation='swipe']::view-transition-new(*) {
+	animation-duration: 1s;
+	animation-timing-function: linear;
+	animation-play-state: paused;
+}
+
+:root[data-navigation='swipe']::view-transition-old(root) {
+	z-index: var(--z-raised);
+	animation-name: screen-out;
+}
+
+:root[data-navigation='swipe']::view-transition-new(root) {
+	animation-name: screen-from-behind;
+}
+
+/*
  * A wider screen's push: the new screen fades in from a little to the right over the old one
  * fading out, and back the other way. A board on only one of the two screens moves with it,
  * fading as fast as the screen that comes in, which it stands over.
