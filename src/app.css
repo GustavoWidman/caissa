@@ -361,7 +361,12 @@
 	 */
 	--column: 45rem;
 	--content-max: 1180px;
-	--gutter: 2rem;
+	/*
+	 * The side margin of everything on a screen that does not run edge to edge: cards, rows,
+	 * headings, a board screen's bars and controls. A phone's is narrow; a wider screen's, beside
+	 * the sidebar, wider.
+	 */
+	--gutter: var(--space-4);
 	--tabbar-height: 56px;
 	--safe-bottom: env(safe-area-inset-bottom, 0px);
 	--safe-top: env(safe-area-inset-top, 0px);
@@ -390,6 +395,12 @@
 	line-height: var(--leading-body);
 	-webkit-text-size-adjust: 100%;
 	-webkit-tap-highlight-color: transparent;
+}
+
+@media (min-width: 760px) {
+	:root {
+		--gutter: 2rem;
+	}
 }
 
 @media (prefers-color-scheme: light) {
