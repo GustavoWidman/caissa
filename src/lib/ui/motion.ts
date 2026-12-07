@@ -6,7 +6,7 @@ import type { TransitionConfig } from 'svelte/transition';
  * The app's durations in milliseconds, for Svelte transitions, tweens and scripts: the same as
  * the `--dur-*` tokens in src/app.css, which style sheets use.
  */
-export const DURATIONS = { fast: 120, base: 200, slow: 280, data: 450 } as const;
+export const DURATIONS = { fast: 150, base: 200, slow: 300, data: 400, exit: 100 } as const;
 
 /** A duration by name, or 0 while the system asks for reduced motion. */
 export function duration(name: keyof typeof DURATIONS): number {
