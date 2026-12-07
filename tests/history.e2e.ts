@@ -1,0 +1,189 @@
+import { expect, test, type Page } from '@playwright/test';
+import {
+	botReplies,
+	botTile,
+	dealt,
+	homeScreenApp,
+	moves,
+	open,
+	play,
+	resign,
+	settled,
+	swipe
+} from './app.ts';
+
+/**
+ * The browser's history holds the screens the player sees, one entry each, however many games
+ * or puzzles they play: a rematch or another puzzle takes the place of the last, a screen
+ * already in the history is gone back to, and Back from any screen lands on its parent.
+ */
+test.use({ serviceWorkers: 'block' });
+
+const entries = (page: Page) => page.evaluate(() => history.length);
+
+/** Goes back one entry through the browser's history and waits for the screen to land. */
+async function back(page: Page) {
+	await page.evaluate(() => history.back());
+	await settled(page);
+}
+
+/** Taps a visible link or button by its name. */
+const press = (page: Page, role: 'link' | 'button', name: string) =>
+	page.getByRole(role, { name, exact: true }).filter({ visible: true }).first().click();
+
+/** Waits for the game screen of a new game, its board in place. */
+async function arrived(page: Page, after?: string) {
+	await expect(page).toHaveURL(/\/play\/[^/?]+$/, { timeout: 15_000 });
+	if (after) await expect(page).not.toHaveURL(after);
+	await expect(page.locator('cg-board')).toBeVisible();
+	await settled(page);
+}
+
+/** Starts a game against Pip from Play, through the options a phone pushes over the bots. */
+async function startPip(page: Page) {
+	await botTile(page, 'Pip').click();
+	const choose = page.getByRole('button', { name: 'Choose' });
+	if (await choose.isVisible()) {
+		await choose.click();
+		await settled(page);
+	}
+	await page.getByRole('button', { name: 'Play Pip' }).click();
+	await arrived(page);
+}
+
+/** Plays the two moves a game needs before it can be resigned, then resigns it. */
+async function resignGame(page: Page) {
+	const black = (await page.locator('.cg-wrap.orientation-black').count()) > 0;
+	if (black) {
+		await botReplies(page, 0);
+		await play(page, 'g8f6');
+	} else {
+		await play(page, 'g1f3');
+		await botReplies(page, 1);
+	}
+	await expect(moves(page)).toHaveCount(2);
+	await resign(page);
+	await expect(page.getByRole('dialog', { name: /won/ })).toBeVisible();
+}
+
+/** Opens Home, then Play from it, and starts a game against Pip. */
+async function fromHome(page: Page) {
+	await open(page, 'home');
+	await settled(page);
+	const start = await entries(page);
+	await press(page, 'link', 'Play');
+	await expect(page).toHaveURL(/\/play$/);
+	await settled(page);
+	await startPip(page);
+	return start;
+}
+
+test('three rematches and a new bot leave Home, Play and the game, and Back walks them', async ({
+	page
+}) => {
+	test.setTimeout(180_000);
+	const start = await fromHome(page);
+	expect(await entries(page)).toBe(start + 2);
+	for (let i = 0; i < 3; i++) {
+		await resignGame(page);
+		const finished = page.url();
+		await page.getByRole('dialog').getByRole('button', { name: 'Rematch' }).click();
+		await arrived(page, finished);
+		expect(await entries(page)).toBe(start + 2);
+	}
+	await resignGame(page);
+	await page.getByRole('dialog').getByRole('link', { name: 'New bot' }).click();
+	await expect(page).toHaveURL(/\/play(\?.*)?$/);
+	await settled(page);
+	await startPip(page);
+	expect(await entries(page)).toBe(start + 2);
+
+	await back(page);
+	await expect(page).toHaveURL(/\/play(\?[^/]*)?$/);
+	await back(page);
+	await expect(page).toHaveURL(/\/$/);
+});
+
+test('a game review, Back to the game and a rematch leave Home, Play and the game', async ({
+	page
+}) => {
+	test.setTimeout(120_000);
+	const start = await fromHome(page);
+	await resignGame(page);
+	await page.getByRole('dialog').getByRole('link', { name: 'Game review' }).click();
+	await expect(page).toHaveURL(/\/review\//);
+	await settled(page);
+	expect(await entries(page)).toBe(start + 3);
+
+	await back(page);
+	await expect(page).toHaveURL(/\/play\/[^/?]+$/);
+	const finished = page.url();
+	await press(page, 'button', 'Rematch');
+	await arrived(page, finished);
+
+	await back(page);
+	await expect(page).toHaveURL(/\/play(\?[^/]*)?$/);
+	await back(page);
+	await expect(page).toHaveURL(/\/$/);
+});
+
+test('ten puzzles in a row, one analysed, leave Puzzles and the solver', async ({ page }) => {
+	test.setTimeout(180_000);
+	await open(page, 'puzzles');
+	await settled(page);
+	const start = await entries(page);
+	await press(page, 'link', 'Solve puzzles');
+	await expect(page).toHaveURL(/\/puzzles\/solve/);
+	for (let i = 0; i < 10; i++) {
+		const { id } = await dealt(page);
+		await page.getByRole('button', { name: 'Solution' }).filter({ visible: true }).first().click();
+		await expect(page.getByText('Solution shown')).toBeVisible();
+		if (i === 4) {
+			await press(page, 'link', 'Analyse');
+			await expect(page).toHaveURL(/\/puzzles\/analysis/);
+			await settled(page);
+			await back(page);
+			await expect(page).toHaveURL(new RegExp(`puzzle=${id}`));
+		}
+		await page.getByRole('button', { name: 'Next puzzle' }).click();
+		await expect(page.locator(`[data-puzzle="${id}"]`)).toHaveCount(0);
+	}
+	expect(await entries(page)).toBeLessThanOrEqual(start + 2);
+
+	await back(page);
+	await expect(page).toHaveURL(/\/puzzles$/);
+});
+
+/** Swipes from the left edge, clear of a board, two thirds of the way across. */
+async function swipeBack(page: Page) {
+	const edge = await page.evaluate(() => {
+		const board = document.querySelector('.board-frame')?.getBoundingClientRect();
+		if (!board || board.bottom < 120 || board.top > innerHeight - 120) return { x: 6, y: 400 };
+		const below = board.bottom + 24;
+		return { x: 6, y: below < innerHeight - 24 ? below : Math.max(80, board.top - 24) };
+	});
+	await swipe(page, [edge, { x: 260, y: edge.y }], { ms: 400 });
+}
+
+test.describe('in the home screen app', () => {
+	test.skip(({ isMobile }) => !isMobile, 'a swipe from the edge is a phone gesture');
+	test.beforeEach(({ page }) => homeScreenApp(page));
+
+	test('a swipe from a game after rematches lands on Play, and another on Home', async ({
+		page
+	}) => {
+		test.setTimeout(120_000);
+		await fromHome(page);
+		for (let i = 0; i < 2; i++) {
+			await resignGame(page);
+			const finished = page.url();
+			await page.getByRole('dialog').getByRole('button', { name: 'Rematch' }).click();
+			await arrived(page, finished);
+		}
+		await swipeBack(page);
+		await expect(page).toHaveURL(/\/play(\?[^/]*)?$/);
+		await settled(page);
+		await swipeBack(page);
+		await expect(page).toHaveURL(/\/$/);
+	});
+});
