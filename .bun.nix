@@ -201,6 +201,10 @@
     url = "https://registry.npmjs.org/@types/node/-/node-26.6.11.tgz";
     hash = "sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==";
   };
+  "@types/opentype.js@1.3.10" = fetchurl {
+    url = "https://registry.npmjs.org/@types/opentype.js/-/opentype.js-1.3.10.tgz";
+    hash = "sha512-F67EFyk6j02okHz5JCgata3ZRAcZi9GLnzmkHw/rzJq3OCc8/ZVdoKrxMTYjcQP6IYHGBz2cav1cpzkOkPiPCQ==";
+  };
   "@vitest/mocker@5.1.2" = fetchurl {
     url = "https://registry.npmjs.org/@vitest/mocker/-/mocker-5.1.2.tgz";
     hash = "sha512-UGc97wUIy0Ji2+9GxzHEJiOhiwkaukgE7VYcUNnjpX3sWnwQ8XogmNXX4WyOukxYgKb8Nh2XFa7KId0ZjpmVhQ==";
@@ -404,6 +408,10 @@
   "onnxruntime-web@1.23.2" = fetchurl {
     url = "https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.23.2.tgz";
     hash = "sha512-T09JUtMn+CZLk3mFwqiH0lgQf+4S7+oYHHtk6uhaYAAJI95bTcKi5bOOZYwORXfS/RLZCjDDEXGWIuOCAFlEjg==";
+  };
+  "opentype.js@2.0.0" = fetchurl {
+    url = "https://registry.npmjs.org/opentype.js/-/opentype.js-2.0.0.tgz";
+    hash = "sha512-kCyjv6xdDY1W/jLWZ/L3QhhTlKUqDZMQ5+Jdlw12b3dXkKNpYBqqlMMj0YDQPShWFTMwgZI1hG14kN3XUDSg/A==";
   };
   "picocolors@1.1.1" = fetchurl {
     url = "https://registry.npmjs.org/picocolors/-/picocolors-1.1.1.tgz";
