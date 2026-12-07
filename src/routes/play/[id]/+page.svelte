@@ -43,7 +43,7 @@
 			}
 			current = new GameSession(
 				game,
-				browserDeps((record) => store?.games.put(record).catch(() => undefined))
+				browserDeps((record) => store?.games.put(record).catch(() => undefined), store)
 			);
 			session = current;
 			current.start();

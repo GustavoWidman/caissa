@@ -67,22 +67,23 @@ const SAVE_MS = 1000;
  * Stores the full-depth evaluations of a game's positions as they land: at most once every
  * `SAVE_MS`, and once more on `flush`. Each write merges with what is stored.
  */
-export function analysisSaver(store: Store, gameId: GameId, fens: readonly Fen[]) {
-	let pending: DeepEvals | undefined;
+export function analysisSaver(store: Store, gameId: GameId) {
+	let pending: { readonly fens: readonly Fen[]; readonly found: DeepEvals } | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const write = () => {
 		clearTimeout(timer);
 		timer = undefined;
-		const found = pending;
+		const next = pending;
 		pending = undefined;
-		if (!found?.some((evaluation) => evaluation !== null)) return Promise.resolve();
+		if (!next?.found.some((evaluation) => evaluation !== null)) return Promise.resolve();
 		return store.analyses
-			.update(gameId, (stored) => mergeAnalysis(stored, gameId, fens, found))
+			.update(gameId, (stored) => mergeAnalysis(stored, gameId, next.fens, next.found))
 			.catch((error: unknown) => console.error(error));
 	};
 	return {
-		save(found: DeepEvals) {
-			pending = found;
+		/** `found` holds an entry for each of the game's positions `fens`, null where none is found. */
+		save(fens: readonly Fen[], found: DeepEvals) {
+			pending = { fens, found };
 			timer ??= setTimeout(write, SAVE_MS);
 		},
 		flush: write

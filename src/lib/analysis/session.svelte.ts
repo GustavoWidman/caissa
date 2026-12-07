@@ -80,7 +80,7 @@ export class ReviewSession {
 		const done = known.filter((evaluation) => evaluation !== null).length;
 		this.phase = { kind: 'analysing', done, total };
 		const signal = this.#controller.signal;
-		const saver = analysisSaver(store, game.id, fens);
+		const saver = analysisSaver(store, game.id);
 		const pool = await createPool();
 		let latest: Progress | undefined;
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -94,7 +94,7 @@ export class ReviewSession {
 				signal,
 				onProgress: (progress) => {
 					latest = progress;
-					saver.save(progress.deep);
+					saver.save(fens, progress.deep);
 					timer ??= setTimeout(() => {
 						timer = undefined;
 						this.evals = latest!.evals;
