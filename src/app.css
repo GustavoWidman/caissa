@@ -1,3 +1,16 @@
+/*
+ * The display face, Figtree (scripts/display-font.ts), from one variable file that holds every
+ * weight. src/app.html preloads it and the service worker keeps it, so the first screen draws in
+ * it rather than swapping to it; text in it waits for it, briefly, rather than flash in another.
+ */
+@font-face {
+	font-family: 'Figtree';
+	src: url('/fonts/figtree-latin-wght.woff2') format('woff2');
+	font-weight: 300 900;
+	font-style: normal;
+	font-display: block;
+}
+
 /* A length, so a script reads it in pixels. */
 @property --edge-fade {
 	syntax: '<length>';
@@ -86,6 +99,8 @@
 	--font:
 		system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
 		sans-serif;
+	/* Titles, buttons, names, big numbers and clocks. Body text stays in --font. */
+	--font-display: 'Figtree', var(--font);
 	--font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
 	--text-xs: 0.75rem;
@@ -587,6 +602,11 @@ h2 {
 	font-size: var(--text-lg);
 	font-weight: var(--weight-medium);
 	line-height: var(--leading-tight);
+}
+
+/* A big number, a name or a label set in the display face. */
+.display {
+	font-family: var(--font-display);
 }
 
 a {
