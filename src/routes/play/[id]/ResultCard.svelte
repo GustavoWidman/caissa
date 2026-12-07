@@ -678,9 +678,9 @@
 	}
 
 	/* The game ratings stand midway between the tallies' well and the actions under them. */
-	tfoot th,
-	tfoot td {
-		padding-block: var(--space-3);
+	.sheet tfoot th,
+	.sheet tfoot td {
+		padding-block: var(--space-5);
 	}
 
 	tfoot th {
@@ -777,9 +777,9 @@
 			padding-bottom: var(--space-3);
 		}
 
-		tfoot th,
-		tfoot td {
-			padding-block: var(--space-2);
+		.sheet tfoot th,
+		.sheet tfoot td {
+			padding-block: var(--space-3);
 		}
 
 		.class-row td,
