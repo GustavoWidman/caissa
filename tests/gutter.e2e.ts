@@ -3,8 +3,8 @@ import { open, openGame, openReview, settled, type Screen } from './app.ts';
 
 /**
  * One side gutter on a phone, the same on every screen: whatever is drawn either runs from edge
- * to edge or keeps 16 px clear of both sides, something stands right on that line, and every
- * heading over the content starts on it. Checked with months of games and puzzles, as a player's
+ * to edge or keeps 16 px clear of both sides, something stands right on that line, every
+ * heading over the content starts on it, and nothing is cut off at a side. Checked with months of games and puzzles, as a player's
  * own phone holds them, at the installed app's size and the smallest phone's.
  */
 const GUTTER = 16;
@@ -145,7 +145,16 @@ const breaks = (page: Page) =>
 			const left = text.getBoundingClientRect().left;
 			if (Math.abs(left - gutter) > 0.5) headings.push(`${name(h)} at ${Math.round(left)}`);
 		}
-		return { off, headings, onGutter };
+		/** A box that hides part of what it holds sideways, other than text it ends with an ellipsis. */
+		const cut: string[] = [];
+		for (const el of main.querySelectorAll('*')) {
+			if (outside(el) || !shown(el)) continue;
+			const style = getComputedStyle(el);
+			if (style.overflowX !== 'hidden' && style.overflowX !== 'clip') continue;
+			if (style.textOverflow === 'ellipsis' || el.scrollWidth <= el.clientWidth + 1) continue;
+			cut.push(`${name(el)} ${el.scrollWidth} in ${el.clientWidth}`);
+		}
+		return { off, headings, onGutter, cut };
 	}, GUTTER);
 
 for (const phone of PHONES)
@@ -163,6 +172,7 @@ for (const phone of PHONES)
 				expect(found.off, `${screen}: boxes between an edge and the gutter`).toEqual([]);
 				expect(found.headings, `${screen}: headings off the gutter`).toEqual([]);
 				expect(found.onGutter, `${screen}: something on the gutter`).toBe(true);
+				expect(found.cut, `${screen}: content cut at a side`).toEqual([]);
 			}
 			await openGame(page, 'e2e-history-open');
 			await expect(page.locator('cg-board')).toBeVisible();
