@@ -16,6 +16,8 @@
 		variant?: 'bar' | 'tile' | 'rail';
 		/** Shows the tool as switched on. */
 		on?: boolean;
+		/** Shows the tool at work, such as a hint being worked out: its icon breathes. */
+		busy?: boolean;
 		/** Renders a link. */
 		href?: string;
 		/** Marks the link as the page shown. */
@@ -28,6 +30,7 @@
 		media,
 		variant = 'bar',
 		on = false,
+		busy = false,
 		href,
 		current = false,
 		...rest
@@ -57,7 +60,14 @@
 		{@render content()}
 	</a>
 {:else}
-	<button type="button" class="tool {variant}" class:on {...rest}>
+	<button
+		type="button"
+		class="tool {variant}"
+		class:on
+		class:busy
+		aria-busy={busy || undefined}
+		{...rest}
+	>
 		{@render content()}
 	</button>
 {/if}
@@ -144,6 +154,16 @@
 
 	.tile:disabled {
 		box-shadow: none;
+	}
+
+	.busy :global(.icon) {
+		animation: breathe var(--dur-loop) var(--ease-in-out) infinite;
+	}
+
+	@keyframes breathe {
+		50% {
+			opacity: 0.4;
+		}
 	}
 
 	.on {

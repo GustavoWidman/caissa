@@ -18,6 +18,8 @@
 		readonly disabled?: boolean;
 		/** Shows the tool as switched on. */
 		readonly on?: boolean;
+		/** Shows the tool at work, such as a hint being worked out. */
+		readonly busy?: boolean;
 		/** Repeats the tool while it is held, as a step through the moves does. */
 		readonly repeat?: boolean;
 	}
@@ -68,6 +70,7 @@
 							label={tool.caption ?? tool.label}
 							aria-label={tool.caption ? tool.label : undefined}
 							on={tool.on}
+							busy={tool.busy}
 							href={tool.disabled ? undefined : tool.href}
 							disabled={tool.disabled}
 							onclick={tool.onclick}
