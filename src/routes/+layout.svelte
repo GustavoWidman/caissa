@@ -11,7 +11,7 @@
 	import { ownFaceSpec } from '#lib/faces/own.ts';
 	import ShortcutsSheet from '#lib/keys/ShortcutsSheet.svelte';
 	import { SCREEN_MOTION, moveOf, screenOf, type Motion, type Tab } from '#lib/shell/screens.ts';
-	import { followSwipe, swipeMotion, watchSwipeBack } from '#lib/shell/swipe.ts';
+	import { swipeMotion, watchSwipeBack } from '#lib/shell/swipe.ts';
 	import Sidebar, { type NavItem } from '#lib/shell/Sidebar.svelte';
 	import UpdateBar from '#lib/shell/UpdateBar.svelte';
 	import { update } from '#lib/shell/update.svelte.ts';
@@ -138,7 +138,7 @@
 	 * Every move between screens runs a view transition, drawn as `SCREEN_MOTION` says for the
 	 * move and the layout. A step the browser already animated itself, as Safari does a swipe
 	 * back, and reduced motion, change the screen at once. A swipe back from the screen's edge
-	 * runs one whose frames the finger sets (src/lib/shell/swipe.ts).
+	 * slides on from where the finger left the screen (src/lib/shell/swipe.ts).
 	 *
 	 * The router puts a screen up once its transition is ready, even one that a newer navigation,
 	 * such as a back gesture, overtook while it waited. So each navigation waits for the one before
@@ -152,9 +152,8 @@
 			() => undefined,
 			() => undefined
 		);
-		const swipe = swipeMotion(navigation);
-		if (!document.startViewTransition || swipe === 'restore') return before;
-		const motion = swipe ?? motionOf(navigation);
+		if (!document.startViewTransition) return before;
+		const motion = swipeMotion() ?? motionOf(navigation);
 		if (!motion) return before;
 		const root = document.documentElement;
 		root.dataset.navigation = motion;
@@ -165,7 +164,6 @@
 				await navigation.complete;
 			});
 			running = transition;
-			if (swipe) followSwipe(transition);
 			// One that a newer transition skipped leaves the newer one's motion in place.
 			void transition.finished.finally(() => {
 				if (running === transition) delete root.dataset.navigation;
