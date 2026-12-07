@@ -445,3 +445,42 @@ test.describe('drawing with the left button', () => {
 		await expect(page.locator('square.highlight:visible')).toHaveCount(0);
 	});
 });
+
+test('the result card sets its game ratings midway between the tallies and the actions, and its players clear the accuracies', async ({
+	page
+}) => {
+	test.setTimeout(120_000);
+	await startAgainst(page, 'Pip');
+	await playQuietly(page, 10);
+	await resign(page);
+	const card = page.getByRole('dialog', { name: 'Pip won' });
+	await expect(card.getByRole('rowheader', { name: 'Game rating' })).toBeVisible();
+	await page.waitForTimeout(1_500);
+
+	const box = (selector: string) =>
+		card
+			.locator(selector)
+			.first()
+			.evaluate((el) => {
+				const r = el.getBoundingClientRect();
+				return { top: r.top, bottom: r.bottom };
+			});
+	const well = await card
+		.locator('.class-row')
+		.last()
+		.evaluate((el) => el.getBoundingClientRect().bottom);
+	const rating = await box('tfoot .performance');
+	const actions = await box('.actions');
+	const middle = (rating.top + rating.bottom) / 2;
+	expect(
+		Math.abs(middle - (well + actions.top) / 2),
+		'game ratings off the middle'
+	).toBeLessThanOrEqual(2);
+
+	const avatar = await box('thead .avatar');
+	const accuracy = await box('.accuracy-row .accuracy');
+	expect(
+		accuracy.top - avatar.bottom,
+		'room between the players and the accuracies'
+	).toBeGreaterThanOrEqual(14);
+});
