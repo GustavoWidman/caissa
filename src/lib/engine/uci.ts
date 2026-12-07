@@ -55,7 +55,7 @@ export function goCommand(limit: SearchLimit, searchMoves?: readonly Uci[]): str
 	const go = (() => {
 		switch (limit.kind) {
 			case 'depth':
-				return `go depth ${limit.depth}`;
+				return `go depth ${limit.depth}${limit.nodes ? ` nodes ${limit.nodes}` : ''}`;
 			case 'nodes':
 				return `go nodes ${limit.nodes}`;
 			case 'movetime':

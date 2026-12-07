@@ -2,7 +2,7 @@ import type { Evaluation, Fen } from '#lib/chess/types.ts';
 import type { Engine } from '#lib/engine/index.ts';
 import type { GameId, Store } from '#lib/store/index.ts';
 import { analysisSaver, storedEvals } from './cache.ts';
-import { REVIEW_DEPTH, REVIEW_LINES } from './runner.ts';
+import { REVIEW_DEPTH, REVIEW_LINES, reviewLimit } from './runner.ts';
 
 /** The review's analysis of a game, done ahead while it is played. */
 export interface ReviewAhead {
@@ -54,7 +54,7 @@ export function reviewAhead(deps: {
 				if (!idle || at < 0 || controller.signal.aborted) return;
 				const fen = fens[at]!;
 				const evaluation = await searcher.search(
-					{ fen, limit: { kind: 'depth', depth: REVIEW_DEPTH }, multiPv: REVIEW_LINES },
+					{ fen, limit: reviewLimit(REVIEW_DEPTH), multiPv: REVIEW_LINES },
 					{ signal: controller.signal }
 				);
 				if (controller.signal.aborted) return;

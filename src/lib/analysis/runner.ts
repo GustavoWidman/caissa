@@ -1,6 +1,6 @@
 import { replay } from '#lib/chess/position.ts';
 import type { Evaluation, Fen, Uci } from '#lib/chess/types.ts';
-import type { EnginePool } from '#lib/engine/index.ts';
+import type { EnginePool, SearchLimit } from '#lib/engine/index.ts';
 
 /** Names the engine in cached analyses, so a new engine build re-analyses old games. */
 export const ENGINE_BUILD = 'stockfish-19-lite';
@@ -8,6 +8,19 @@ export const ENGINE_BUILD = 'stockfish-19-lite';
 export const REVIEW_LINES = 2;
 
 export const REVIEW_DEPTH = 18;
+
+/**
+ * The most nodes a review search takes on its way to `REVIEW_DEPTH`. Most positions reach the
+ * depth well short of it; the few that do not, such as mating attacks, would otherwise take
+ * several seconds each. In WebKit on two engines, the cap took the slowest search from 4 to
+ * 8 s down to 2 s, and moved no side's accuracy by more than a point, within what two
+ * uncapped runs differ by.
+ */
+export const REVIEW_NODES = 2_000_000;
+
+/** The search limit of a review at `depth`: the node cap holds for the full depth only. */
+export const reviewLimit = (depth: number): SearchLimit =>
+	depth >= REVIEW_DEPTH ? { kind: 'depth', depth, nodes: REVIEW_NODES } : { kind: 'depth', depth };
 
 /** Depth of the first pass, which fills every position quickly so a summary shows at once. */
 export const QUICK_DEPTH = 10;
@@ -61,7 +74,7 @@ export async function analyseGame(args: {
 
 	const search = async (fen: Fen, searchDepth: number) => {
 		const evaluation = await pool.search(
-			{ fen, limit: { kind: 'depth', depth: searchDepth }, multiPv: REVIEW_LINES },
+			{ fen, limit: reviewLimit(searchDepth), multiPv: REVIEW_LINES },
 			{ signal }
 		);
 		signal?.throwIfAborted();
