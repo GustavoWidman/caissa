@@ -445,7 +445,7 @@
 	 * A board in the same place on the screens either side of a change stays put through it. A
 	 * swipe back moves it with the rest of the screen, under the finger.
 	 */
-	:global(:root[data-navigation]:not([data-navigation='swipe'])) .board-col {
+	:global(:root[data-navigation]:not([data-navigation^='swipe'])) .board-col {
 		view-transition-name: board;
 	}
 
