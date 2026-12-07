@@ -608,6 +608,7 @@
 				size="lg"
 				disabled={session.ply === 0}
 				onclick={() => session.view(session.ply - 1)}
+				data-repeat
 			/>
 			<MoveList moves={moveItems} ply={session.ply} onjump={(p) => session.view(p)} />
 			<IconButton
@@ -616,6 +617,7 @@
 				size="lg"
 				disabled={session.ply >= record.moves.length}
 				onclick={() => session.view(session.ply + 1)}
+				data-repeat
 			/>
 		{/if}
 	{/snippet}

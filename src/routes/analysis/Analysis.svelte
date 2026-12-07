@@ -348,6 +348,7 @@
 		{size}
 		onclick={() => step(-1)}
 		disabled={!node.move}
+		data-repeat
 	/>
 	<IconButton
 		icon="next"
@@ -355,6 +356,7 @@
 		{size}
 		onclick={() => step(1)}
 		disabled={!node.children.length}
+		data-repeat
 	/>
 	<IconButton
 		icon="last"
