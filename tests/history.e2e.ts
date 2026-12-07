@@ -154,6 +154,34 @@ test('ten puzzles in a row, one analysed, leave Puzzles and the solver', async (
 	await expect(page).toHaveURL(/\/puzzles$/);
 });
 
+test('a tab from a screen pushed over another shows that tab alone', async ({ page, isMobile }) => {
+	test.skip(isMobile, 'a phone hides its tabs under a pushed screen');
+	await open(page, 'home');
+	await settled(page);
+	const start = await entries(page);
+	await press(page, 'link', 'Play');
+	await expect(page).toHaveURL(/\/play$/);
+	await settled(page);
+	// How the screen moves, on every animation frame, through the step back past Home.
+	await page.evaluate(() => {
+		const seen = new Set<string>();
+		(window as unknown as { seen: Set<string> }).seen = seen;
+		const look = () => {
+			seen.add(document.documentElement.dataset.navigation ?? '');
+			requestAnimationFrame(look);
+		};
+		look();
+	});
+	await page.locator('.side-full').getByRole('link', { name: 'Puzzles' }).click();
+	await expect(page).toHaveURL(/\/puzzles$/);
+	await settled(page);
+	expect(await entries(page)).toBe(start + 1);
+	const seen = await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen]);
+	expect(seen.filter(Boolean)).toEqual(['fade']);
+	await page.evaluate(() => history.back());
+	await expect(page).toHaveURL('about:blank');
+});
+
 test.describe('Back in the nav bar', () => {
 	test.skip(({ isMobile }) => !isMobile, 'a phone shows the nav bar');
 
