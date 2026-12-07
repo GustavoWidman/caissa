@@ -106,6 +106,14 @@ for (const theme of ['light', 'dark'] as const)
 			await shot(page, '04-puzzles-full');
 		});
 
+		test('months of games and puzzles, with a game and a puzzle open', async ({ page }) => {
+			await open(page, 'data');
+			await page.locator('input[type=file]').setInputFiles('tests/fixtures/home-history.json');
+			await expect(page.getByText(/^Imported 57 games/)).toBeVisible();
+			await open(page, 'home');
+			await shot(page, '02-home-history');
+		});
+
 		test('a game against a bot', async ({ page }) => {
 			await open(page, 'play');
 			await shot(page, '10-play');
