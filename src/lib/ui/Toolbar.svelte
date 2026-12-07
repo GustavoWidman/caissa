@@ -18,6 +18,8 @@
 		readonly disabled?: boolean;
 		/** Shows the tool as switched on. */
 		readonly on?: boolean;
+		/** Repeats the tool while it is held, as a step through the moves does. */
+		readonly repeat?: boolean;
 	}
 </script>
 
@@ -69,6 +71,7 @@
 							href={tool.disabled ? undefined : tool.href}
 							disabled={tool.disabled}
 							onclick={tool.onclick}
+							data-repeat={tool.repeat || undefined}
 						/>
 					{/each}
 				</nav>

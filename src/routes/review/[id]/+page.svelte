@@ -383,14 +383,16 @@
 			label: 'Previous move',
 			caption: 'Previous',
 			onclick: () => go(ply - 1),
-			disabled: ply === 0
+			disabled: ply === 0,
+			repeat: true
 		},
 		{
 			icon: 'next',
 			label: 'Next move',
 			caption: 'Next',
 			onclick: () => go(ply + 1),
-			disabled: ply === last
+			disabled: ply === last,
+			repeat: true
 		},
 		{ icon: 'last', label: 'End', onclick: () => go(last), disabled: ply === last },
 		{
