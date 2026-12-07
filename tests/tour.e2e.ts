@@ -4,6 +4,7 @@ import {
 	botReplies,
 	clickTool,
 	dealt,
+	drag,
 	importGame,
 	loadPosition,
 	moves,
@@ -11,10 +12,12 @@ import {
 	openReview,
 	openSolver,
 	play,
+	puzzleStage,
 	settled,
 	startBotGame,
 	squareAt,
-	storeAnalysis
+	storeAnalysis,
+	wrongMove
 } from './app.ts';
 
 /**
@@ -146,8 +149,29 @@ for (const theme of ['light', 'dark'] as const)
 
 		test('puzzles and analysis', async ({ page }) => {
 			await openSolver(page);
-			await dealt(page);
+			const puzzle = await dealt(page);
 			await shot(page, '30-puzzle');
+			await drag(page, wrongMove(puzzle.fen, puzzle.moves));
+			await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+			await shot(page, '32-puzzle-wrong');
+			await page.getByRole('button', { name: 'Retry' }).click();
+			await expect(puzzleStage(page)).toHaveAttribute('data-ready', 'true');
+			for (let i = 1; i < puzzle.moves.length; i += 2) {
+				await drag(page, puzzle.moves[i]!);
+				if (i + 2 >= puzzle.moves.length) break;
+				await expect(puzzleStage(page)).toHaveAttribute('data-ready', 'false');
+				await expect(puzzleStage(page)).toHaveAttribute('data-ready', 'true');
+				if (i === 1) await shot(page, '33-puzzle-right');
+			}
+			await expect(page.getByRole('button', { name: 'Next puzzle' })).toBeVisible();
+			await shot(page, '34-puzzle-solved');
+			await open(page, 'analysis');
+			await clickTool(page, 'Load');
+			await page
+				.getByRole('dialog', { name: 'Load a position' })
+				.getByLabel('PGN or FEN')
+				.fill('1. e4 e5 2. Nf3');
+			await shot(page, '35-analysis-load');
 			await loadPosition(
 				page,
 				'1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O'
