@@ -124,11 +124,11 @@ describe('analysisSaver', () => {
 	it('writes about once a second while results land, and the rest on flush', async () => {
 		vi.useFakeTimers();
 		const { store, writes, stored } = memoryStore();
-		const saver = analysisSaver(store, ID, FENS);
+		const saver = analysisSaver(store, ID);
 		const found: (Evaluation | null)[] = FENS.map(() => null);
 		for (let i = 0; i < FENS.length; i++) {
 			found[i] = evaluation(FENS[i]!);
-			saver.save([...found]);
+			saver.save(FENS, [...found]);
 			await vi.advanceTimersByTimeAsync(500);
 		}
 		expect(writes).toHaveLength(2);

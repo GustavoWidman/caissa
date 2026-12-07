@@ -1,5 +1,6 @@
 import { tick } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
+import type { ReviewAhead } from '#lib/analysis/ahead.ts';
 import type { FlourishTiming } from '#lib/board/flourishes/index.ts';
 import { enqueue, takeTurn, type Premoves } from '#lib/board/premoves.ts';
 import { botById, chooseMove, speechFor, type Bot } from '#lib/bots/index.ts';
@@ -12,7 +13,7 @@ import { explainMove, hintFor, type CoachNote } from '#lib/coach/index.ts';
 import { createAnalyser, type Analyser, type Engine } from '#lib/engine/index.ts';
 import { judgeMove, type MoveClass, type MoveJudgement } from '#lib/review/index.ts';
 import { soundForMove, type SoundKind } from '#lib/sound/index.ts';
-import type { AssistKey, Assists, GameRecord } from '#lib/store/index.ts';
+import type { AssistKey, Assists, GameId, GameRecord } from '#lib/store/index.ts';
 import { transition, type GameEvent, type Phase } from './phase.ts';
 
 export const ANALYSIS_DEPTH = 12;
@@ -103,6 +104,8 @@ export interface SessionDeps {
 	 * bot's reply waits for one on the player's move. Without it, nothing waits.
 	 */
 	readonly flourish?: (moveClass: MoveClass) => FlourishTiming | null;
+	/** Starts the review's analysis of a game against a bot, which runs while the player thinks. */
+	readonly reviewAhead?: (gameId: GameId) => ReviewAhead;
 }
 
 /** A coach message that does not stop the game. */
@@ -176,6 +179,7 @@ export class GameSession {
 	#maia: Promise<Maia> | undefined;
 	#analysisEngine: Promise<Engine> | undefined;
 	#analyser: Promise<Analyser> | undefined;
+	#ahead: ReviewAhead | undefined;
 	#book: OpeningBook | undefined;
 	#botRun: AbortController | undefined;
 	#held: Uci | null = null;
@@ -232,6 +236,7 @@ export class GameSession {
 			this.#judge();
 		});
 		if (this.phase.kind === 'over') return void this.#kick();
+		if (this.vsBot) this.#ahead = this.#deps.reviewAhead?.(this.record.id);
 		if (this.record.moves.length === 0) {
 			this.#deps.sound('start');
 			if (this.bot) this.speech = this.bot.lines.greet;
@@ -248,6 +253,7 @@ export class GameSession {
 		void this.#maia?.then((m) => m.dispose()).catch(() => undefined);
 		void this.#analyser?.then((a) => a.dispose());
 		void this.#analysisEngine?.then((e) => e.dispose());
+		this.#ahead?.dispose();
 		for (const w of this.#waiters) w.resolve();
 		this.#waiters = [];
 	}
@@ -877,6 +883,7 @@ export class GameSession {
 		this.#scheduleFlag();
 		this.#judge();
 		this.#kick();
+		this.#ahead?.update(this.fens, this.phase.kind === 'human');
 		this.#notify();
 	}
 

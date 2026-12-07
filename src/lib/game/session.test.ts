@@ -188,6 +188,29 @@ describe('GameSession against a bot', () => {
 		expect(h.sounds.filter((s) => s !== 'start')).toHaveLength(2);
 	});
 
+	it('lets the review analyse ahead only while the player is to move, until it ends', async () => {
+		const h = harness();
+		const calls: { plies: number; idle: boolean }[] = [];
+		let disposed = 0;
+		const deps: SessionDeps = {
+			...h.deps,
+			reviewAhead: () => ({
+				update: (fens, idle) => void calls.push({ plies: fens.length - 1, idle }),
+				dispose: () => void disposed++
+			})
+		};
+		const session = open(record(), { ...h, deps });
+		expect(calls.at(-1)).toEqual({ plies: 0, idle: true });
+		session.move('e2e4' as Uci);
+		expect(calls.at(-1)).toEqual({ plies: 1, idle: false });
+		await botMoves();
+		expect(calls.at(-1)).toEqual({ plies: 2, idle: true });
+		session.resign();
+		expect(calls.at(-1)).toMatchObject({ idle: false });
+		session.dispose();
+		expect(disposed).toBe(1);
+	});
+
 	it('ignores moves out of turn and illegal moves', async () => {
 		const session = open(record(), harness());
 		expect(session.move('e2e5' as Uci)).toBe(false);
