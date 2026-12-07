@@ -1,10 +1,12 @@
 <!--
 	@component
-	Who speaks during a game: the speaker's face, large, at the foot of the area's start, and beside
-	it the latest lines in bubbles of one size, the newest at the foot. As many bubbles show as the
-	area's height holds, up to two. An area shorter than a bubble, on a short screen, shrinks the
-	bubbles and their words alike, down to `LEAST`, so a line that fits one bubble fits them all. A new line comes in at the foot and pushes the others up,
-	and the oldest out; with reduced motion, lines cross-fade in place.
+	Who speaks during a game: the speaker's face, large, at the area's start, and beside it the
+	latest lines in bubbles of one size, the newest lowest. The face and the bubbles stand centred in
+	the area's height, and on each other. As many bubbles show as the area's height holds, up to
+	two. An area shorter than a bubble, on a short screen, shrinks the bubbles and their words alike,
+	down to `LEAST`, so a line that fits one bubble fits them all. A new line comes in under the
+	others and pushes them up, and the oldest out, the stack sliding to keep centred; with reduced
+	motion, lines cross-fade in place.
 
 	A bubble never grows, scrolls or fades out part of what it says: every line said in a game is
 	written to fit one, three lines of text at most on the narrowest phone.
@@ -48,6 +50,12 @@
 	const scale = $derived(
 		height ? Math.min(1, Math.max(LEAST / BUBBLE, height / (BUBBLE * rem()))) : 1
 	);
+	/** How far the lowest bubble stands over the area's foot, so the stack is centred in it. */
+	const lift = $derived.by(() => {
+		const bubble = BUBBLE * rem() * scale;
+		const stack = shown.length * bubble + (shown.length - 1) * GAP * rem();
+		return Math.max(0, Math.round((height - stack) / 2));
+	});
 	/** As large as the area's height allows, up to its share of the width, so words keep room. */
 	const faceSize = $derived(
 		Math.round(Math.min(FACE, height || BUBBLE * 16, (width || 400) * FACE_SHARE))
@@ -78,10 +86,14 @@
 			</span>
 		{/key}
 	</div>
-	<div class="lines" aria-live="polite" aria-label="{speaker.name} says">
+	<div class="lines" aria-live="polite" aria-label="{speaker.name} says" style:--lift="{lift}px">
 		{#each shown as said, i (said.key)}
 			<div class="slot" style:--from-foot={shown.length - 1 - i} in:enter out:exit>
-				<Bubble as="div" tail={i === shown.length - 1 ? 'start' : 'none'} tailAt="1.25rem">
+				<Bubble
+					as="div"
+					tail={i === shown.length - 1 ? 'start' : 'none'}
+					tailAt="calc(50% - 0.3125rem)"
+				>
 					<div class="words">{@render line(said)}</div>
 				</Bubble>
 			</div>
@@ -94,7 +106,7 @@
 		--bubble: calc(4.25rem * var(--scale));
 		--gap: 0.375rem;
 		display: flex;
-		align-items: flex-end;
+		align-items: center;
 		gap: var(--space-2);
 		height: 100%;
 		min-height: 3.5rem;
@@ -113,7 +125,7 @@
 		display: flex;
 	}
 
-	/* The bubbles, one fixed size each, held from the foot of the area up. */
+	/* The bubbles, one size each, stacked from the lowest up and lifted to stand centred. */
 	.lines {
 		position: relative;
 		flex: 1;
@@ -125,7 +137,7 @@
 		position: absolute;
 		inset: auto 0 0;
 		height: var(--bubble);
-		translate: 0 calc(-1 * var(--from-foot) * (var(--bubble) + var(--gap)));
+		translate: 0 calc(-1 * var(--lift) - var(--from-foot) * (var(--bubble) + var(--gap)));
 		transition: translate var(--dur-slow) var(--ease-out);
 	}
 
