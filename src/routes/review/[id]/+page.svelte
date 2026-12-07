@@ -457,6 +457,7 @@
 			<CoachBubble
 				tone={note.note.tone}
 				headline={note.note.headline}
+				mover={retry.kind === 'off' ? undefined : student}
 				body={note.note.body}
 				moveClass={note.moveClass}
 				actions={retryActions}

@@ -500,6 +500,7 @@
 		<CoachBubble
 			tone="neutral"
 			headline={session.hint.note.headline}
+			mover={turnOf(session.hint.fen)}
 			body={session.hint.note.body}
 			{variant}
 		/>

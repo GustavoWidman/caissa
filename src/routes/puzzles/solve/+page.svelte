@@ -384,6 +384,7 @@
 		<CoachBubble
 			tone={note.tone}
 			headline={note.headline}
+			mover={solver}
 			body={note.body || undefined}
 			variant={desktop.current ? 'card' : 'speech'}
 		/>
