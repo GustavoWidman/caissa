@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { on } from 'svelte/events';
 	import IconButton from './IconButton.svelte';
 	import { closeAfterExit } from './dialog.ts';
 
@@ -36,28 +37,89 @@
 		}
 	});
 
-	/** How far a finger has pulled the sheet down by its top, or null when nothing pulls. */
+	/** How far a finger has pulled the sheet down, or null when nothing pulls. */
 	let pull = $state<number | null>(null);
-	let pullFrom = 0;
+	/** A sheet pulled this far down, in CSS pixels, closes when let go. */
 	const DISMISS_PX = 80;
+	/** So does one flicked down this fast, in CSS pixels per millisecond. */
+	const FLICK = 0.5;
+	/** How far a finger moves before the sheet tells a pull from a scroll or a tap. */
+	const SLOP_PX = 6;
+	/** How far back a finger's speed is measured, in milliseconds. */
+	const SPEED_MS = 100;
 
-	function grab(event: PointerEvent) {
-		if (event.pointerType === 'mouse' || (event.target as Element).closest('button')) return;
-		(event.currentTarget as Element).setPointerCapture(event.pointerId);
-		pullFrom = event.clientY;
-		pull = 0;
-	}
+	let panel: HTMLDivElement;
+	let body: HTMLDivElement;
 
-	function drag(event: PointerEvent) {
-		if (pull !== null) pull = Math.max(0, event.clientY - pullFrom);
-	}
+	/**
+	 * A finger pulls the sheet down by its top, or by its content while the content is scrolled
+	 * to its top, as an iOS sheet goes. Touch events, unlike pointer events, let the sheet keep a
+	 * move from scrolling once it has taken it.
+	 */
+	$effect(() => {
+		let finger: {
+			id: number;
+			x: number;
+			y: number;
+			/** Whether the finger pulls the sheet, scrolls or taps instead, or has yet to say. */
+			pulls: boolean | null;
+			samples: { y: number; t: number }[];
+		} | null = null;
 
-	function release() {
-		if (pull === null) return;
-		// A sheet pulled far enough slides away from where the finger left it.
-		if (pull > DISMISS_PX) open = false;
-		else pull = null;
-	}
+		const phone = matchMedia('(max-width: 759px)');
+		const start = (event: TouchEvent) => {
+			const touch = event.touches[0];
+			// A wider screen's sheet stands at the side, and closes by its button or a tap beside it.
+			if (event.touches.length !== 1 || !touch || closing || !phone.matches)
+				return void (finger = null);
+			const { identifier: id, clientX: x, clientY: y } = touch;
+			finger = { id, x, y, pulls: null, samples: [{ y, t: event.timeStamp }] };
+		};
+
+		const move = (event: TouchEvent) => {
+			const touch = finger && [...event.touches].find((t) => t.identifier === finger!.id);
+			if (!finger || !touch || finger.pulls === false) return;
+			const dx = touch.clientX - finger.x;
+			const dy = touch.clientY - finger.y;
+			if (finger.pulls === null) {
+				if (Math.max(Math.abs(dx), Math.abs(dy)) < SLOP_PX) return;
+				const top = !body.contains(event.target as Node) || body.scrollTop <= 0;
+				finger.pulls = dy > Math.abs(dx) && top;
+				if (!finger.pulls) return;
+				// The pull starts from here, so the sheet does not jump by the slop.
+				finger.y = touch.clientY;
+			}
+			event.preventDefault();
+			const t = event.timeStamp;
+			finger.samples = [
+				...finger.samples.filter((s) => t - s.t <= SPEED_MS),
+				{ y: touch.clientY, t }
+			];
+			pull = Math.max(0, touch.clientY - finger.y);
+		};
+
+		const end = (event: TouchEvent) => {
+			if (!finger || [...event.touches].some((t) => t.identifier === finger!.id)) return;
+			const { pulls, samples } = finger;
+			finger = null;
+			if (!pulls || pull === null) return;
+			const last = samples.at(-1)!;
+			const first = samples.find((s) => last.t - s.t <= SPEED_MS) ?? last;
+			const speed = last.t > first.t ? (last.y - first.y) / (last.t - first.t) : 0;
+			// A sheet pulled far enough, or flicked down, slides away from where the finger left it.
+			if (event.type !== 'touchcancel' && (pull > DISMISS_PX || (speed > FLICK && pull > 0)))
+				open = false;
+			else pull = null;
+		};
+
+		const stops = [
+			on(panel, 'touchstart', start, { passive: true }),
+			on(panel, 'touchmove', move, { passive: false }),
+			on(panel, 'touchend', end),
+			on(panel, 'touchcancel', end)
+		];
+		return () => stops.forEach((stop) => stop());
+	});
 </script>
 
 <dialog
@@ -84,22 +146,20 @@
 		if (e.target === dialog) open = false;
 	}}
 >
-	<div class="panel" class:pulled={pull !== null} style:translate={pull ? `0 ${pull}px` : null}>
-		<div
-			class="grip"
-			role="presentation"
-			onpointerdown={grab}
-			onpointermove={drag}
-			onpointerup={release}
-			onpointercancel={release}
-		>
+	<div
+		bind:this={panel}
+		class="panel"
+		class:pulled={pull !== null}
+		style:translate={pull ? `0 ${pull}px` : null}
+	>
+		<div class="grip">
 			<span class="handle" aria-hidden="true"></span>
 			<header>
 				{#if header}{@render header()}{:else}<h2>{title}</h2>{/if}
 				<IconButton icon="close" label="Close" onclick={() => (open = false)} />
 			</header>
 		</div>
-		<div class="body">
+		<div class="body" bind:this={body}>
 			{@render children()}
 		</div>
 	</div>
@@ -170,7 +230,7 @@
 		transition: translate var(--dur) var(--ease-out);
 	}
 
-	/* A finger on the top of the sheet pulls it down, and far enough closes it. */
+	/* A finger on the top of the sheet pulls it down, and never scrolls the page. */
 	.grip {
 		display: flex;
 		flex-direction: column;
