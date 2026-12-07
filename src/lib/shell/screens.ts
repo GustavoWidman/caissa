@@ -18,39 +18,55 @@ export interface Screen {
 	 * of one route are two screens.
 	 */
 	readonly page: string | null;
+	/**
+	 * The keys of the screens this one opens over, its parents: none for a tab's own screen, the
+	 * screen itself for a step within it.
+	 */
+	readonly up: readonly string[];
 }
 
 type Entry = Omit<Screen, 'route' | 'key' | 'step' | 'page'> & { readonly as?: string };
 
-const at = (tab: Tab, depth: number, foot = depth > 0): Entry => ({ tab, depth, foot });
+const root = (tab: Tab, foot = false): Entry => ({ tab, depth: 0, foot, up: [] });
+const over = (tab: Tab, depth: number, ...up: string[]): Entry => ({ tab, depth, foot: true, up });
 
 /** Every screen by its route id. */
 const SCREENS: Readonly<Record<string, Entry>> = {
-	'/': at('home', 0, true),
-	'/play': at('home', 1),
-	'/play/[id]': at('home', 2),
+	'/': root('home', true),
+	'/play': over('home', 1, '/'),
+	'/play/[id]': over('home', 2, '/play'),
 	// Opens a new room and hands over to its lobby at once.
-	'/friend': { ...at('home', 2), as: '/p/[room]' },
-	'/p/[room]': at('home', 2),
-	'/games': at('home', 1),
-	'/review/[id]': at('home', 2),
-	'/puzzles': at('puzzles', 0),
-	'/puzzles/solve': at('puzzles', 1),
-	'/puzzles/analysis': at('puzzles', 2),
-	'/analysis': at('analysis', 0, true),
-	'/more': at('more', 0),
-	'/settings': at('more', 0),
-	'/more/appearance': at('more', 1),
-	'/more/gameplay': at('more', 1),
-	'/more/assists': at('more', 1),
-	'/more/profile': at('more', 1),
-	'/more/data': at('more', 1),
-	'/more/about': at('more', 1),
-	'/account': at('more', 1),
-	'/account/link': at('more', 2),
-	'/account/code': at('more', 2),
-	'/account/conflicts': at('more', 2)
+	'/friend': { ...over('home', 2, '/play'), as: '/p/[room]' },
+	'/p/[room]': over('home', 2, '/play'),
+	'/games': over('home', 1, '/'),
+	'/review/[id]': over('home', 2, '/play/[id]', '/games'),
+	'/puzzles': root('puzzles'),
+	'/puzzles/solve': over('puzzles', 1, '/puzzles'),
+	'/puzzles/analysis': over('puzzles', 2, '/puzzles/solve'),
+	'/analysis': root('analysis', true),
+	'/more': root('more'),
+	'/settings': root('more'),
+	'/more/appearance': over('more', 1, '/more'),
+	'/more/gameplay': over('more', 1, '/more'),
+	'/more/assists': over('more', 1, '/more'),
+	'/more/profile': over('more', 1, '/more'),
+	'/more/data': over('more', 1, '/more'),
+	'/more/about': over('more', 1, '/more'),
+	'/account': over('more', 1, '/more'),
+	'/account/link': over('more', 2, '/account'),
+	'/account/code': over('more', 2, '/account'),
+	'/account/conflicts': over('more', 2, '/account')
 };
+
+/** Each route id with the pattern of the paths it shows, a `[param]` standing for one segment. */
+const PATHS = Object.keys(SCREENS).map(
+	(id) => [id, new RegExp(`^${id.replace(/\[\w+\]/g, '[^/]+')}/?$`)] as const
+);
+
+/** The route id that shows `pathname`, or null for a path no screen shows. */
+export function routeOf(pathname: string): string | null {
+	return PATHS.find(([, path]) => path.test(pathname))?.[0] ?? null;
+}
 
 /**
  * The screen a route shows. A `step` in the query is a step pushed within the screen, as the
@@ -61,7 +77,7 @@ export function screenOf(
 	url?: { readonly pathname: string; readonly searchParams: { has(name: string): boolean } }
 ): Screen {
 	const id = route ?? '';
-	const { as, ...entry } = SCREENS[id] ?? at('home', 0);
+	const { as, ...entry } = SCREENS[id] ?? root('home');
 	const step = url?.searchParams.has('step') ?? false;
 	const shown = as ?? id;
 	return {
@@ -70,7 +86,8 @@ export function screenOf(
 		key: step ? `${shown}+step` : shown,
 		step,
 		depth: entry.depth + (step ? 1 : 0),
-		page: id.includes('[') && !as ? (url?.pathname ?? null) : null
+		page: id.includes('[') && !as ? (url?.pathname ?? null) : null,
+		up: step ? [shown] : entry.up
 	};
 }
 
