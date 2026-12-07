@@ -243,8 +243,9 @@
 		padding-inline: var(--space-2);
 	}
 
+	/* Every other row lifts a little, so a row reads across from its number. */
 	li.odd {
-		background: var(--surface-2);
+		background: var(--zebra);
 	}
 
 	.number {
@@ -263,10 +264,10 @@
 		border: 0;
 		border-radius: var(--radius-sm);
 		background: none;
-		font-weight: var(--weight-medium);
-		font-size: var(--text-md);
+		font-weight: var(--weight-bold);
+		font-size: var(--text-sm);
 		white-space: nowrap;
-		color: var(--text);
+		color: var(--text-muted);
 		transition: var(--transition-control);
 	}
 
@@ -276,8 +277,11 @@
 		}
 	}
 
+	/* The move on the board stands out as a key held down: a lit face on a deeper foot. */
 	.move.current {
 		background: var(--current);
+		box-shadow: inset 0 -3px 0 var(--border-strong);
+		color: var(--text-strong);
 	}
 
 	.empty {
