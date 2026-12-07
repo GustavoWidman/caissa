@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+	import { Tween } from 'svelte/motion';
 	import { scale } from 'svelte/transition';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { duration, easeIn, easeOut } from '#lib/ui/motion.ts';
@@ -24,6 +25,13 @@
 	}
 
 	let { rating, change = null, size = 'md', icon = false }: Props = $props();
+
+	/** The change counts up from nought as it comes in, as the rating counts to its new value. */
+	const counted = new Tween(0, { duration: () => duration('data'), easing: easeOut });
+	$effect.pre(() => {
+		if (change === null) void counted.set(0, { duration: 0 });
+		else void counted.set(change);
+	});
 </script>
 
 <div class="score {size}">
@@ -39,7 +47,7 @@
 			in:scale={{ start: 0.8, duration: duration('base'), easing: easeOut }}
 			out:scale={{ start: 0.8, duration: duration('fast'), easing: easeIn }}
 		>
-			{signed(change)}
+			{signed(Math.round(counted.current))}
 		</span>
 	{/if}
 </div>
@@ -58,8 +66,10 @@
 	}
 
 	.rating {
+		color: var(--text-strong);
+		font-family: var(--font-display);
 		font-size: var(--text-xl);
-		font-weight: var(--weight-bold);
+		font-weight: var(--weight-heavy);
 		line-height: var(--leading-none);
 	}
 
@@ -67,17 +77,26 @@
 		font-size: var(--text-2xl);
 	}
 
+	/* What the latest puzzle did, a chip in the colour of the way it went. */
 	.change {
-		font-size: var(--text-sm);
-		font-weight: var(--weight-bold);
+		align-self: center;
+		padding: var(--space-half) var(--space-2);
+		border-radius: var(--radius-sm);
+		background: var(--surface-3);
 		color: var(--text-muted);
+		font-family: var(--font-display);
+		font-size: var(--text-sm);
+		font-weight: var(--weight-heavy);
+		line-height: var(--leading-snug);
 	}
 
 	.change.up {
+		background: var(--primary-soft);
 		color: var(--primary-text);
 	}
 
 	.change.down {
-		color: var(--danger);
+		background: var(--danger-soft);
+		color: var(--danger-text);
 	}
 </style>

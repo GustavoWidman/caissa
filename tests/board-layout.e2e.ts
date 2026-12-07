@@ -347,7 +347,7 @@ const puzzles: Flow = async (look, { page }) => {
 	await look(page, 'start');
 
 	await drag(page, wrongMove(puzzle.fen, puzzle.moves));
-	await expect(page.getByText('That’s not the move.')).toBeVisible();
+	await expect(page.getByText(/ is incorrect$/)).toBeVisible();
 	await look(page, 'wrong move');
 
 	await page.getByRole('button', { name: 'Retry' }).click();

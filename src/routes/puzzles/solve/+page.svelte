@@ -38,7 +38,7 @@
 	import NavBar from '#lib/ui/NavBar.svelte';
 	import PlayerBar from '#lib/ui/PlayerBar.svelte';
 	import Toolbar, { type Tool } from '#lib/ui/Toolbar.svelte';
-	import { annotationShape } from '#lib/ui/classes.ts';
+	import { markShape, type MoveMark } from '#lib/ui/classes.ts';
 	import { getStore } from '../../store.ts';
 	import Results from '../Results.svelte';
 	import Score, { signed } from '../Score.svelte';
@@ -145,8 +145,20 @@
 				)
 			);
 		}
-		if (lastClass && lastMove) out.push(annotationShape(lastMove[1], lastClass, orientation));
+		if (lastClass && lastMove)
+			out.push(markShape(lastMove[1], lastClass === 'miss' ? 'incorrect' : 'correct', orientation));
 		return out;
+	});
+
+	/** The player's latest move, in the notation the coach names it by. */
+	const playedSan = $derived.by(() => {
+		if (!record) return '';
+		const line = trainer.line;
+		if (trainer.extra) return sanOf(line.at(-2)!, trainer.extra);
+		// The player's moves are the solution's odd ones; the opponent's open it.
+		const at = record.progress - 1 - (record.progress % 2);
+		const uci = record.puzzle.moves[at];
+		return at >= 1 && uci ? sanOf(line[at]!, uci) : '';
 	});
 
 	const rating = $derived(trainer.known ? Math.round(trainer.rating.rating) : null);
@@ -154,54 +166,76 @@
 	const streak = $derived(streakOf(trainer.rating));
 	const side = $derived(solver === 'white' ? 'White' : 'Black');
 
-	const note = $derived.by((): { tone: CoachTone; headline: string; body: string } => {
-		switch (trainer.phase.kind) {
-			case 'loading':
-				return { tone: 'neutral', headline: 'Finding a puzzle…', body: '' };
-			case 'unavailable':
+	const note = $derived.by(
+		(): { tone: CoachTone; headline: string; body: string; mark?: MoveMark | Color } => {
+			switch (trainer.phase.kind) {
+				case 'loading':
+					return { tone: 'neutral', headline: 'Finding a puzzle…', body: '' };
+				case 'unavailable':
+					return {
+						tone: 'warning',
+						headline: 'The puzzles didn’t load.',
+						body: 'Puzzles near your rating download the first time you play them.'
+					};
+				case 'exhausted':
+					return {
+						tone: 'neutral',
+						headline: `You’ve played every puzzle in ${label}.`,
+						body: 'Pick another theme to go on.'
+					};
+			}
+			if (warned)
 				return {
 					tone: 'warning',
-					headline: 'The puzzles didn’t load.',
-					body: 'Puzzles near your rating download the first time you play them.'
+					headline: 'A hint counts as a miss.',
+					body: 'Ask again to see it.'
 				};
-			case 'exhausted':
-				return {
-					tone: 'neutral',
-					headline: `You’ve played every puzzle in ${label}.`,
-					body: 'Pick another theme to go on.'
-				};
-		}
-		if (warned)
-			return {
-				tone: 'warning',
-				headline: 'A hint counts as a miss.',
-				body: 'Ask again to see it.'
-			};
-		if (hinted) {
-			if (trainer.hint === 1) {
-				const role = positionOf(fen).board.getRole(parseSquare(hinted.slice(0, 2))!);
-				return { tone: 'neutral', headline: `Move your ${role ?? 'piece'}.`, body: '' };
+			if (hinted) {
+				if (trainer.hint === 1) {
+					const role = positionOf(fen).board.getRole(parseSquare(hinted.slice(0, 2))!);
+					return { tone: 'neutral', headline: `Move your ${role ?? 'piece'}.`, body: '' };
+				}
+				return { tone: 'neutral', headline: `Play ${sanOf(fen, hinted)}.`, body: '' };
 			}
-			return { tone: 'neutral', headline: `Play ${sanOf(fen, hinted)}.`, body: '' };
+			const after = change === null ? '' : `${signed(change)}, your puzzle rating is ${rating}.`;
+			switch (trainer.feedback) {
+				case 'start':
+					return {
+						tone: 'neutral',
+						headline: 'Your turn',
+						body: `Find the best move for ${side}.`,
+						mark: solver
+					};
+				case 'retry':
+					return {
+						tone: 'neutral',
+						headline: 'Try again',
+						body: `Find the best move for ${side}.`,
+						mark: solver
+					};
+				case 'right':
+					return {
+						tone: 'praise',
+						headline: `${playedSan} is correct`,
+						body: 'Keep going.',
+						mark: 'correct'
+					};
+				case 'wrong':
+					return {
+						tone: 'alarm',
+						headline: `${playedSan} is incorrect`,
+						body: 'Don’t give up. Retry, or see the solution.',
+						mark: 'incorrect'
+					};
+				case 'solved':
+					return record?.result?.win
+						? { tone: 'praise', headline: 'Solved!', body: after, mark: 'correct' }
+						: { tone: 'neutral', headline: 'Puzzle complete', body: after };
+				case 'shown':
+					return { tone: 'neutral', headline: 'Solution shown', body: after };
+			}
 		}
-		const after = change === null ? '' : `${signed(change)}, your puzzle rating is ${rating}.`;
-		switch (trainer.feedback) {
-			case 'start':
-				return { tone: 'neutral', headline: 'Your turn', body: `Find the best move for ${side}.` };
-			case 'retry':
-				return { tone: 'neutral', headline: 'Try again', body: `Find the best move for ${side}.` };
-			case 'right':
-				return { tone: 'praise', headline: 'Best move!', body: 'Keep going.' };
-			case 'wrong':
-				return { tone: 'alarm', headline: 'That’s not the move.', body: '' };
-			case 'solved':
-				return record?.result?.win
-					? { tone: 'praise', headline: 'Solved!', body: after }
-					: { tone: 'neutral', headline: 'Puzzle complete', body: after };
-			case 'shown':
-				return { tone: 'neutral', headline: 'Solution shown', body: after };
-		}
-	});
+	);
 
 	/** The analysis board on the puzzle, from before the opponent's first move to the board. */
 	const analyse = $derived.by(() => {
@@ -335,7 +369,7 @@
 		<Button variant="primary" {size} icon="puzzle" href={hub}>Themes</Button>
 	{:else if choice === 'wrong'}
 		<Button {size} icon="eye" onclick={() => trainer.showSolution()}>Solution</Button>
-		<Button variant="primary" {size} icon="undo" onclick={() => trainer.retry()}>Retry</Button>
+		<Button variant="danger-solid" {size} icon="undo" onclick={() => trainer.retry()}>Retry</Button>
 	{:else if choice === 'done'}
 		<Button {size} icon="analysis" href={analyse}>Analyse</Button>
 		<Button variant="primary" {size} icon="next" onclick={next}>Next puzzle</Button>
@@ -386,7 +420,9 @@
 			headline={note.headline}
 			mover={solver}
 			body={note.body || undefined}
+			mark={note.mark}
 			variant={desktop.current ? 'card' : 'speech'}
+			faceSize={desktop.current ? 48 : 56}
 		/>
 		{#if !desktop.current}{@render about()}{/if}
 	{/snippet}
@@ -395,7 +431,7 @@
 		<Toolbar
 			label="Puzzle controls"
 			{tools}
-			variant={desktop.current ? 'tile' : 'bar'}
+			variant="tile"
 			decision={choice ? decision : undefined}
 			decisionKey={choice ?? undefined}
 		/>
