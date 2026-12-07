@@ -587,6 +587,7 @@
 			movable={session.movable}
 			{lastMove}
 			{lastMoveClass}
+			ending={over ? { result: over, fen: session.liveFen } : null}
 			{shapes}
 			premoves={session.premoves}
 			onpremove={(session.vsBot || session.vsRemote) && settings.current.premoves
