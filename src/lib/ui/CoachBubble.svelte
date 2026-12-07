@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { CAISSA_FACE } from '#lib/bots/faces.ts';
+	import type { Color } from '#lib/chess/types.ts';
 	import type { CoachTone } from '#lib/coach/index.ts';
 	import Face from '#lib/faces/Face.svelte';
 	import type { FaceSpec, Mood } from '#lib/faces/render.ts';
@@ -8,6 +9,7 @@
 	import Bubble from './Bubble.svelte';
 	import ClassBadge from './ClassBadge.svelte';
 	import { MOVE_CLASSES } from './classes.ts';
+	import Notation from './Notation.svelte';
 	import Swap from './Swap.svelte';
 
 	interface Props {
@@ -18,6 +20,8 @@
 		mood?: Mood;
 		tone: CoachTone;
 		headline: string;
+		/** The side whose move the headline names, which colours its figurines. */
+		mover?: Color;
 		body?: string;
 		/** Shows the class badge and colours the headline with it. */
 		moveClass?: MoveClass | null;
@@ -36,6 +40,7 @@
 		mood,
 		tone,
 		headline,
+		mover,
 		body,
 		moveClass,
 		actions,
@@ -55,9 +60,9 @@
 	<div class="note">
 		<p class="headline">
 			{#if variant === 'speech' && moveClass}<ClassBadge {moveClass} size={16} />{/if}
-			<span>{headline}</span>
+			<span><Notation text={headline} color={mover} /></span>
 		</p>
-		{#if body}<p class="body">{body}</p>{/if}
+		{#if body}<p class="body"><Notation text={body} /></p>{/if}
 		{#if actions}<div class="actions">{@render actions()}</div>{/if}
 	</div>
 {/snippet}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Notation from '#lib/ui/Notation.svelte';
 	import type { MoveTyping } from './shortcuts.svelte.ts';
 
 	let { typing }: { typing: MoveTyping } = $props();
@@ -10,11 +11,11 @@
 	<div class="typed" aria-live="polite" aria-label="Typed move">
 		<span class="text">{typing.text}</span>
 		{#if reading?.kind === 'ambiguous'}
-			<span class="note">{reading.options.join(' or ')}</span>
+			<span class="note"><Notation text={reading.options.join(' or ')} /></span>
 		{:else if reading?.kind === 'illegal'}
 			<span class="note bad">No such move</span>
 		{:else if reading?.kind === 'open' && reading.enter}
-			<span class="note">Enter plays {reading.enter.san}</span>
+			<span class="note">Enter plays <Notation text={reading.enter.san} /></span>
 		{/if}
 	</div>
 {/if}
