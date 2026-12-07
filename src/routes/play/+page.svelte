@@ -608,7 +608,7 @@
 
 	.hero-name {
 		font-size: var(--text-2xl);
-		line-height: var(--leading-tight);
+		line-height: 2.25rem;
 	}
 
 	.hero-name .rating {
