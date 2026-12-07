@@ -1,9 +1,11 @@
 import { loadOpeningBook, type OpeningBook } from '#lib/chess/openings.ts';
+import { replay } from '#lib/chess/position.ts';
 import type { Color, Evaluation } from '#lib/chess/types.ts';
 import { createPool } from '#lib/engine/index.ts';
 import { reviewGame, type GameReview } from '#lib/review/index.ts';
-import type { GameId, GameRecord, Store } from '#lib/store/index.ts';
-import { ENGINE_BUILD, REVIEW_DEPTH, analyseGame, covers, type Progress } from './runner.ts';
+import type { GameAnalysis, GameId, GameRecord, Store } from '#lib/store/index.ts';
+import { analysisSaver, covers, storedEvals } from './cache.ts';
+import { REVIEW_DEPTH, analyseGame, type Progress } from './runner.ts';
 
 export type ReviewPhase =
 	| { readonly kind: 'loading' }
@@ -64,13 +66,21 @@ export class ReviewSession {
 			this.phase = { kind: 'ready' };
 			return;
 		}
-		await this.#analyse(store, game);
+		await this.#analyse(store, game, cached);
 	}
 
-	async #analyse(store: Store, game: GameRecord) {
+	/**
+	 * Analyses the positions the cached analysis has no full-depth evaluation of, and stores each
+	 * one found as it lands, so the work done outlives the session.
+	 */
+	async #analyse(store: Store, game: GameRecord, cached: GameAnalysis | undefined) {
 		const total = game.moves.length + 1;
-		this.phase = { kind: 'analysing', done: 0, total };
+		const fens = replay(game.startFen, game.moves);
+		const known = storedEvals(cached, fens);
+		const done = known.filter((evaluation) => evaluation !== null).length;
+		this.phase = { kind: 'analysing', done, total };
 		const signal = this.#controller.signal;
+		const saver = analysisSaver(store, game.id, fens);
 		const pool = await createPool();
 		let latest: Progress | undefined;
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -80,9 +90,11 @@ export class ReviewSession {
 				startFen: game.startFen,
 				moves: game.moves,
 				depth: REVIEW_DEPTH,
+				known,
 				signal,
 				onProgress: (progress) => {
 					latest = progress;
+					saver.save(progress.deep);
 					timer ??= setTimeout(() => {
 						timer = undefined;
 						this.evals = latest!.evals;
@@ -93,12 +105,6 @@ export class ReviewSession {
 			clearTimeout(timer);
 			this.evals = evals;
 			this.phase = { kind: 'ready' };
-			await store.analyses.put({
-				gameId: game.id,
-				engine: ENGINE_BUILD,
-				depth: REVIEW_DEPTH,
-				evals
-			});
 		} catch (error) {
 			clearTimeout(timer);
 			if (!signal.aborted)
@@ -108,6 +114,7 @@ export class ReviewSession {
 				};
 		} finally {
 			pool.dispose();
+			await saver.flush();
 		}
 	}
 

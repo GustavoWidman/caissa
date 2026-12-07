@@ -1,5 +1,6 @@
 import { accuracyOf } from '#lib/analysis/accuracy.ts';
-import { REVIEW_DEPTH, covers } from '#lib/analysis/runner.ts';
+import { covers } from '#lib/analysis/cache.ts';
+import { REVIEW_DEPTH } from '#lib/analysis/runner.ts';
 import type { GameId, GameRecord } from '#lib/store/index.ts';
 import { summarize } from '#lib/ui/games.ts';
 import { getStore } from './store.ts';
