@@ -273,6 +273,14 @@
 		inset 0 -1px 0 light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.1)),
 		inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.08), transparent),
 		inset 0 1px 1px light-dark(rgb(0 0 0 / 0.06), transparent), var(--shadow-1);
+	/* A figure keyed to a side, such as its accuracy: a raised key in that side's colour. */
+	--raised-white: linear-gradient(#ffffff, var(--white-side));
+	--raised-white-shadow:
+		inset 0 -2px 0 rgb(0 0 0 / 0.1), inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.08), transparent),
+		var(--shadow-1);
+	--raised-black: linear-gradient(#4b4844, var(--black-side));
+	--raised-black-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 -2px 0 rgb(0 0 0 / 0.25), var(--shadow-1);
 	/* The well a segmented control's indicator slides in. */
 	--sunken: light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.2));
 	--sunken-shadow: inset 0 1px 2px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.2));
