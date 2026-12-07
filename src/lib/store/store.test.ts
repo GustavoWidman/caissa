@@ -3,7 +3,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { openDB } from 'idb';
 import { describe, expect, it, vi } from 'vitest';
 import { PIECE_SETS } from '#lib/board/themes.ts';
-import type { Uci } from '#lib/chess/types.ts';
+import type { Fen, Uci } from '#lib/chess/types.ts';
 import { OWN_FACES } from '#lib/faces/pick.ts';
 import { played, puzzleAt } from '#lib/puzzles/fixtures.ts';
 import type { PuzzleId } from '#lib/puzzles/index.ts';
@@ -84,6 +84,36 @@ describe('games', () => {
 		const second = newGameId();
 		expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 		expect(second > first).toBe(true);
+	});
+});
+
+describe('analyses', () => {
+	it('stores what each change makes of the stored analysis, and drops it with its game', async () => {
+		const { store } = await device();
+		const id = 'a' as GameId;
+		await store.games.put(game({ id }));
+		const entry = (cp: number) => ({
+			fen: 'f' as Fen,
+			depth: 18,
+			score: { kind: 'cp', cp } as const,
+			lines: []
+		});
+		const seen: unknown[] = [];
+		const add = (cp: number) =>
+			store.analyses.update(id, (stored) => {
+				seen.push(stored?.evals.length);
+				return {
+					gameId: id,
+					engine: 'e',
+					depth: 18,
+					evals: [...(stored?.evals ?? []), entry(cp)]
+				};
+			});
+		await Promise.all([add(1), add(2)]);
+		expect(seen).toEqual([undefined, 1]);
+		expect((await store.analyses.get(id))?.evals).toEqual([entry(1), entry(2)]);
+		await store.games.remove(id);
+		expect(await store.analyses.get(id)).toBeUndefined();
 	});
 });
 

@@ -63,6 +63,23 @@ test('reviews an imported game, then reuses the analysis from the games list', a
 	expect(workers).toEqual([]);
 });
 
+test('an analysis cut short picks up where it stopped', async ({ page }) => {
+	test.setTimeout(240_000);
+	await importGame(page);
+	await openReview(page);
+	const status = page.getByRole('status');
+	const percent = async () => Number(/(\d+)%/.exec(await status.innerText())![1]);
+	await expect(status).toHaveText(/^Analysing [3-9]\d%$/, { timeout: 180_000 });
+	const before = await percent();
+	// Each full-depth result is stored within about a second of landing.
+	await page.waitForTimeout(1_500);
+	await page.reload();
+	await expect(status).toHaveText(/^Analysing \d+%$/);
+	expect(await percent()).toBeGreaterThanOrEqual(before);
+	await expect(status).toHaveCount(0, { timeout: 180_000 });
+	await expect(page.getByLabel('You accuracy')).toHaveText(/^\d+\.\d$/);
+});
+
 test.describe('before the analysis', () => {
 	test.use({ serviceWorkers: 'block' });
 

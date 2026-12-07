@@ -131,7 +131,11 @@ export interface GameAnalysis {
 	/** Engine build and depth, so a stronger pass replaces a weaker one. */
 	readonly engine: string;
 	readonly depth: number;
-	readonly evals: readonly Evaluation[];
+	/**
+	 * One entry per position of the game from the start: its evaluation at `depth`, or null
+	 * where that search has not finished yet.
+	 */
+	readonly evals: readonly (Evaluation | null)[];
 }
 
 /** A room for games against a friend on another device, kept so a reload picks it up. */
@@ -324,7 +328,8 @@ export interface Store {
 	};
 	readonly analyses: {
 		get(id: GameId): Promise<GameAnalysis | undefined>;
-		put(analysis: GameAnalysis): Promise<void>;
+		/** Stores what `change` makes of the stored analysis, read and written at once. */
+		update(id: GameId, change: (stored: GameAnalysis | undefined) => GameAnalysis): Promise<void>;
 	};
 	/** Rooms stay on this device: an export leaves them out, keys and all. */
 	readonly rooms: {

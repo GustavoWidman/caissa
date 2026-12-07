@@ -1,7 +1,6 @@
 import { replay } from '#lib/chess/position.ts';
 import type { Evaluation, Fen, Uci } from '#lib/chess/types.ts';
 import type { EnginePool } from '#lib/engine/index.ts';
-import type { GameAnalysis, GameRecord } from '#lib/store/index.ts';
 
 /** Names the engine in cached analyses, so a new engine build re-analyses old games. */
 export const ENGINE_BUILD = 'stockfish-19-lite';
@@ -19,43 +18,35 @@ export interface Progress {
 	 * none yet. Covers the whole game once the quick pass is done.
 	 */
 	readonly evals: readonly Evaluation[];
-	/** Positions searched to full depth. */
+	/** Each position's full-depth evaluation, or null where it has none yet. */
+	readonly deep: readonly (Evaluation | null)[];
+	/** Positions with a full-depth evaluation. */
 	readonly done: number;
 	readonly total: number;
 }
 
-/** Whether a cached analysis covers this game at least as deep as asked. */
-export function covers(
-	analysis: GameAnalysis | undefined,
-	game: Pick<GameRecord, 'moves'>,
-	depth: number
-): analysis is GameAnalysis {
-	return (
-		analysis !== undefined &&
-		analysis.engine === ENGINE_BUILD &&
-		analysis.depth >= depth &&
-		analysis.evals.length === game.moves.length + 1
-	);
-}
-
 /**
  * Evaluates every position of a game with `REVIEW_LINES` lines. A shallow pass over the whole
- * game runs first, then the full-depth pass, both in move order across the pool. `onProgress`
- * fires as each position finishes. Resolves with one full-depth evaluation per position.
+ * game runs first, then the full-depth pass, both in move order across the pool. A position
+ * with a full-depth evaluation in `known` needs neither. `onProgress` fires at the start and as
+ * each search finishes. Resolves with one full-depth evaluation per position.
  */
 export async function analyseGame(args: {
 	readonly pool: Pick<EnginePool, 'search'>;
 	readonly startFen: Fen;
 	readonly moves: readonly Uci[];
 	readonly depth: number;
+	/** Full-depth evaluations already in hand, by position: null or missing where there is none. */
+	readonly known?: readonly (Evaluation | null)[];
 	readonly signal?: AbortSignal;
 	readonly onProgress?: (progress: Progress) => void;
 }): Promise<Evaluation[]> {
 	const { pool, depth, signal, onProgress } = args;
 	const fens = replay(args.startFen, args.moves);
+	const deep = fens.map((_, i) => args.known?.[i] ?? null);
 	const quick: (Evaluation | undefined)[] = fens.map(() => undefined);
-	const deep: (Evaluation | undefined)[] = fens.map(() => undefined);
-	let done = 0;
+	const missing = fens.flatMap((_, i) => (deep[i] ? [] : [i]));
+	let done = fens.length - missing.length;
 
 	const report = () => {
 		if (!onProgress) return;
@@ -65,7 +56,7 @@ export async function analyseGame(args: {
 			if (!known) break;
 			evals.push(known);
 		}
-		onProgress({ evals, done, total: fens.length });
+		onProgress({ evals, deep: [...deep], done, total: fens.length });
 	};
 
 	const search = async (fen: Fen, searchDepth: number) => {
@@ -77,20 +68,20 @@ export async function analyseGame(args: {
 		return evaluation;
 	};
 
-	const quickPass = fens.map((fen, i) =>
-		search(fen, Math.min(QUICK_DEPTH, depth)).then((evaluation) => {
+	report();
+	const quickPass = missing.map((i) =>
+		search(fens[i]!, Math.min(QUICK_DEPTH, depth)).then((evaluation) => {
 			quick[i] = evaluation;
 			report();
 		})
 	);
-	const deepPass = fens.map((fen, i) =>
-		search(fen, depth).then((evaluation) => {
+	const deepPass = missing.map((i) =>
+		search(fens[i]!, depth).then((evaluation) => {
 			deep[i] = evaluation;
 			done++;
 			report();
-			return evaluation;
 		})
 	);
-	const [, evals] = await Promise.all([Promise.all(quickPass), Promise.all(deepPass)]);
-	return evals;
+	await Promise.all([...quickPass, ...deepPass]);
+	return deep.map((evaluation) => evaluation!);
 }

@@ -449,8 +449,10 @@ function storeOver(first: Db): Store {
 		},
 		analyses: {
 			get: (id) => db.get('analyses', id),
-			async put(analysis) {
-				await db.put('analyses', analysis);
+			async update(id, change) {
+				const tx = db.transaction('analyses', 'readwrite');
+				await tx.store.put(change(await tx.store.get(id)));
+				await tx.done;
 			}
 		},
 		rooms: {

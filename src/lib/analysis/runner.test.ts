@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { START_FEN, replay } from '#lib/chess/position.ts';
 import type { Evaluation, Uci } from '#lib/chess/types.ts';
 import type { EnginePool, SearchRequest } from '#lib/engine/index.ts';
-import type { GameAnalysis, GameId } from '#lib/store/index.ts';
-import { ENGINE_BUILD, REVIEW_LINES, analyseGame, covers, type Progress } from './runner.ts';
+import { REVIEW_LINES, analyseGame, type Progress } from './runner.ts';
 
 const MOVES = 'e2e4 e7e5 g1f3 b8c6'.split(' ') as Uci[];
 
@@ -46,6 +45,29 @@ describe('analyseGame', () => {
 		expect(seen.at(-1)!.evals.every((e: Evaluation) => e.depth === 18)).toBe(true);
 	});
 
+	it('searches only the positions without a full-depth evaluation in hand', async () => {
+		const { pool, requests } = fakePool();
+		const fens = replay(START_FEN, MOVES);
+		const known = fens.map((fen, i) =>
+			i % 2 === 0 ? { fen, depth: 18, score: { kind: 'cp', cp: 0 } as const, lines: [] } : null
+		);
+		const seen: Progress[] = [];
+		const evals = await analyseGame({
+			pool,
+			startFen: START_FEN,
+			moves: MOVES,
+			depth: 18,
+			known,
+			onProgress: (p) => seen.push(p)
+		});
+
+		expect(requests.map((r) => r.fen)).toEqual([fens[1], fens[3], fens[1], fens[3]]);
+		expect(evals.map((e) => e.fen)).toEqual(fens);
+		expect(evals.filter((e, i) => e === known[i])).toHaveLength(3);
+		expect(seen[0]).toMatchObject({ done: 3, total: 5 });
+		expect(seen.at(-1)!.deep.every((e) => e !== null)).toBe(true);
+	});
+
 	it('rejects with the abort reason when cancelled', async () => {
 		const { pool } = fakePool(5);
 		const controller = new AbortController();
@@ -58,32 +80,5 @@ describe('analyseGame', () => {
 		});
 		controller.abort(new Error('left the page'));
 		await expect(run).rejects.toThrow('left the page');
-	});
-});
-
-describe('covers', () => {
-	const analysis = (engine: string, depth: number, positions: number): GameAnalysis => ({
-		gameId: 'g' as GameId,
-		engine,
-		depth,
-		evals: Array.from({ length: positions }, () => ({
-			fen: START_FEN,
-			depth,
-			score: { kind: 'cp', cp: 0 },
-			lines: []
-		}))
-	});
-	const game = { moves: MOVES };
-
-	it('accepts an analysis of the whole game at this depth or deeper', () => {
-		expect(covers(analysis(ENGINE_BUILD, 18, 5), game, 18)).toBe(true);
-		expect(covers(analysis(ENGINE_BUILD, 20, 5), game, 18)).toBe(true);
-	});
-
-	it('refuses a shallower pass, another engine or a game that has moved on', () => {
-		expect(covers(undefined, game, 18)).toBe(false);
-		expect(covers(analysis(ENGINE_BUILD, 16, 5), game, 18)).toBe(false);
-		expect(covers(analysis('stockfish-18', 18, 5), game, 18)).toBe(false);
-		expect(covers(analysis(ENGINE_BUILD, 18, 3), game, 18)).toBe(false);
 	});
 });

@@ -202,7 +202,7 @@
 			store?.analyses.get(gameId as GameId)
 		]);
 		if (!game) return;
-		for (const known of analysis?.evals ?? []) record(known);
+		for (const known of analysis?.evals ?? []) if (known) record(known);
 		const next = treeFrom(game.startFen, game.moves);
 		const line = lineFrom(next, ROOT);
 		const ply = Math.max(
