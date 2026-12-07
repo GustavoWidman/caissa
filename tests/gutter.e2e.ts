@@ -168,10 +168,14 @@ for (const phone of PHONES)
 				await open(page, screen);
 				await expect(page.getByRole('heading', { level: 1 })).toBeAttached();
 				await still(page);
+				// Content that loads after the screen, as Account's does, stands on the gutter once in.
+				await expect
+					.poll(async () => (await breaks(page)).onGutter, `${screen}: something on the gutter`)
+					.toBe(true);
+				await still(page);
 				const found = await breaks(page);
 				expect(found.off, `${screen}: boxes between an edge and the gutter`).toEqual([]);
 				expect(found.headings, `${screen}: headings off the gutter`).toEqual([]);
-				expect(found.onGutter, `${screen}: something on the gutter`).toBe(true);
 				expect(found.cut, `${screen}: content cut at a side`).toEqual([]);
 			}
 			await openGame(page, 'e2e-history-open');
