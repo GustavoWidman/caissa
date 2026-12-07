@@ -49,7 +49,7 @@
 		background: var(--speech);
 		box-shadow: var(--shadow-1);
 		color: var(--on-speech);
-		font-size: var(--text-sm);
+		font-size: var(--text-xs);
 		font-weight: var(--weight-medium);
 		line-height: var(--leading-snug);
 		animation: enter var(--dur) var(--ease-out);
