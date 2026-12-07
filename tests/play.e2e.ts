@@ -469,13 +469,23 @@ test('the result card sets its game ratings midway between the tallies and the a
 		.locator('.class-row')
 		.last()
 		.evaluate((el) => el.getBoundingClientRect().bottom);
-	const rating = await box('tfoot .performance');
+	const rating = await card
+		.locator('tfoot .performance')
+		.first()
+		.evaluate((el) => {
+			const range = document.createRange();
+			range.selectNodeContents(el);
+			const r = range.getBoundingClientRect();
+			return { top: r.top, bottom: r.bottom };
+		});
 	const actions = await box('.actions');
 	const middle = (rating.top + rating.bottom) / 2;
 	expect(
 		Math.abs(middle - (well + actions.top) / 2),
 		'game ratings off the middle'
 	).toBeLessThanOrEqual(2);
+	expect(rating.top - well, 'room over the game ratings').toBeGreaterThanOrEqual(20);
+	expect(actions.top - rating.bottom, 'room under the game ratings').toBeGreaterThanOrEqual(20);
 
 	const avatar = await box('thead .avatar');
 	const accuracy = await box('.accuracy-row .accuracy');
