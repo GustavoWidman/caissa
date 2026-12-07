@@ -328,6 +328,23 @@
 		padding-top: var(--space-2);
 	}
 
+	/*
+	 * On a short phone a game's evaluation row takes its height from the rows round it, so the
+	 * board still runs from edge to edge: the slim rows as tall as a clock, the controls as tall
+	 * as a tool, and the bar close under the board.
+	 */
+	@media (max-height: 700px) {
+		.column.speaking.evaluated {
+			--slim: 2rem;
+			--controls: 3.25rem;
+			--eval-row: calc(18px + var(--space-half));
+		}
+
+		.column.speaking.evaluated .evaluation.under {
+			padding-top: var(--space-half);
+		}
+	}
+
 	.column .board-row {
 		--board-radius: 0;
 		align-self: center;
