@@ -540,6 +540,13 @@
 		gap: var(--space-5);
 	}
 
+	/* A short phone sets the options closer, so they fit over Start without a scroll. */
+	@media (max-height: 700px) {
+		.options {
+			gap: var(--space-4);
+		}
+	}
+
 	.back {
 		display: inline-flex;
 		align-items: center;
