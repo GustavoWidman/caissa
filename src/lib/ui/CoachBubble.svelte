@@ -53,7 +53,7 @@
 		mark,
 		actions,
 		variant = 'card',
-		faceSize = 48
+		faceSize = 40
 	}: Props = $props();
 
 	const moveMark = $derived(mark === 'correct' || mark === 'incorrect' ? mark : null);
