@@ -65,33 +65,41 @@ for (const standalone of [false, true]) {
 				await expectControlsOnScreen(page, safeBottom);
 			});
 
-		test('lets the bot speak over the board and Caissa under it, at once, without moving it', async ({
+		test('lets the bot and Caissa speak over the board, in bubbles of one size, without moving it', async ({
 			page
 		}) => {
 			await startBotGame(page, 'Pip', { preset: 'Friendly' });
 			const board = page.locator('cg-board');
 			await expect(board).toBeVisible();
 			const before = (await board.boundingBox())!;
-			const message = page.locator('[data-region="message"]');
-			const area = (await message.boundingBox())!;
-			// The bot greets as the game opens, in its bar over the board.
-			const top = (await page.locator('[data-region="top"]').boundingBox())!;
-			const line = page.locator('[data-region="top"] .speech .bubble');
-			await expect(line).toBeVisible();
-			const said = (await line.boundingBox())!;
-			expect(said.y).toBeGreaterThanOrEqual(top.y);
-			expect(said.y + said.height).toBeLessThanOrEqual(top.y + top.height);
-			// A hint asked for while it speaks shows in full under the board, beside the bot's line.
+			const speech = page.locator('[data-region="speech"]');
+			const area = (await speech.boundingBox())!;
+			expect(area.y + area.height).toBeLessThanOrEqual(before.y);
+			// The bot greets as the game opens, in a bubble over the board.
+			const bubbles = speech.locator('.bubble');
+			await expect(bubbles).toHaveCount(1);
+			const greeting = (await bubbles.first().boundingBox())!;
+			// A hint asked for while it speaks comes in under the bot's line, or in its place on a
+			// phone with room for one bubble, in a bubble of the same size.
 			await page.getByRole('button', { name: 'Hint' }).click();
-			const note = message.locator('.coach .bubble');
-			await expect(note).toBeVisible();
-			await expect(line).toBeVisible();
+			await expect(
+				speech.getByText(/./).filter({ hasNotText: 'Hi! Which one' }).first()
+			).toBeVisible();
+			await page.waitForTimeout(500);
 			expect(await board.boundingBox()).toEqual(before);
-			expect(await message.boundingBox()).toEqual(area);
-			const told = (await note.boundingBox())!;
-			expect(area.y).toBeGreaterThanOrEqual(before.y + before.height);
-			expect(told.y).toBeGreaterThanOrEqual(area.y);
-			expect(told.y + told.height).toBeLessThanOrEqual(area.y + area.height + 0.5);
+			expect(await speech.boundingBox()).toEqual(area);
+			const shown = await bubbles.evaluateAll((els) =>
+				els.map((el) => {
+					const box = el.getBoundingClientRect();
+					return { y: box.y, width: box.width, height: box.height };
+				})
+			);
+			for (const box of shown) {
+				expect(box.width).toBeCloseTo(greeting.width, 0);
+				expect(box.height).toBeCloseTo(greeting.height, 0);
+				expect(box.y).toBeGreaterThanOrEqual(area.y - 0.5);
+				expect(box.y + box.height).toBeLessThanOrEqual(area.y + area.height + 0.5);
+			}
 			await expectFullWidth(page);
 		});
 

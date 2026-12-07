@@ -13,7 +13,9 @@ import {
 
 /**
  * Every screen built round a board draws the same board in the same place, so going from a game
- * to its review, a puzzle or the analysis board never moves it.
+ * to its review, a puzzle or the analysis board never moves it on a wider screen. On a phone a
+ * game's voices stand over its board, which therefore sits lower than on the other three, which
+ * share one place.
  */
 
 test.use({ serviceWorkers: 'block' });
@@ -69,7 +71,7 @@ async function boards(page: Page): Promise<Record<'review' | 'game' | 'puzzle' |
 }
 
 for (const phone of PHONES)
-	test(`on a ${phone.width}x${phone.height} home screen iPhone, every board screen draws the same board in the same place`, async ({
+	test(`on a ${phone.width}x${phone.height} home screen iPhone, every board screen but a game draws the same board in the same place`, async ({
 		page,
 		isMobile
 	}) => {
@@ -85,11 +87,18 @@ for (const phone of PHONES)
 			if (document.head) add();
 			else document.addEventListener('DOMContentLoaded', add);
 		}, `:root:root { --safe-top: 0px !important; --safe-bottom: ${phone.homeIndicator}px !important; --status-bar: 11px !important; }`);
-		const seen = await boards(page);
-		const { review } = seen;
-		for (const [screen, box] of Object.entries(seen)) expect(box, screen).toEqual(review);
+		const { game, ...others } = await boards(page);
+		const { review } = others;
+		for (const [screen, box] of Object.entries(others)) expect(box, screen).toEqual(review);
 		// A phone tall enough for one keeps the board as wide as the screen.
 		if (phone.height >= 780) expect(review.width).toBe(phone.width);
+
+		// A game's voices speak over its board, so on a phone its board stands lower than the
+		// others', centred the same, and at least as large: as wide as the screen on a tall one.
+		expect(game.y).toBeGreaterThan(review.y);
+		expect(game.x + game.width / 2).toBeCloseTo(review.x + review.width / 2, 0);
+		expect(game.width).toBeGreaterThanOrEqual(review.width);
+		if (phone.height >= 780) expect(game.width).toBe(phone.width);
 
 		// The review's graph stands in the row over the board, tall enough to read and pick a move on.
 		await openReview(page, undefined, 'moves');
