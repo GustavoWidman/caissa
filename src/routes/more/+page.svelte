@@ -3,47 +3,54 @@
 	import Face from '#lib/faces/Face.svelte';
 	import { ownFaceSpec } from '#lib/faces/own.ts';
 	import { settings } from '#lib/store/settings.svelte.ts';
-	import Icon from '#lib/ui/Icon.svelte';
 	import type { IconName } from '#lib/ui/icons.ts';
+	import IconTile, { type Tint } from '#lib/ui/IconTile.svelte';
 	import List from '#lib/ui/List.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
 	import Page from '#lib/ui/Page.svelte';
 
-	const GROUPS: readonly (readonly { title: string; href: string; icon: IconName }[])[] = [
-		[{ title: 'Account', href: resolve('/account'), icon: 'sync' }],
+	const GROUPS: readonly (readonly {
+		title: string;
+		href: string;
+		icon: IconName;
+		tint: Tint;
+	}[])[] = [
+		[{ title: 'Account', href: resolve('/account'), icon: 'sync', tint: 'blue' }],
 		[
-			{ title: 'Appearance', href: resolve('/more/appearance'), icon: 'board' },
-			{ title: 'Gameplay', href: resolve('/more/gameplay'), icon: 'pawn' },
-			{ title: 'Assists in new games', href: resolve('/more/assists'), icon: 'hint' }
+			{ title: 'Appearance', href: resolve('/more/appearance'), icon: 'palette', tint: 'purple' },
+			{ title: 'Gameplay', href: resolve('/more/gameplay'), icon: 'pawn', tint: 'green' },
+			{
+				title: 'Assists in new games',
+				href: resolve('/more/assists'),
+				icon: 'hint',
+				tint: 'yellow'
+			}
 		],
 		[
-			{ title: 'Data', href: resolve('/more/data'), icon: 'data' },
-			{ title: 'About', href: resolve('/more/about'), icon: 'info' }
+			{ title: 'Data', href: resolve('/more/data'), icon: 'data', tint: 'grey' },
+			{ title: 'About', href: resolve('/more/about'), icon: 'info', tint: 'teal' }
 		]
 	];
 </script>
 
 <Page title="More">
 	<div class="groups">
-		<List>
-			<ListRow
-				title="Profile"
-				subtitle={settings.current.playerName}
-				href={resolve('/more/profile')}
-			>
-				{#snippet media()}<Face spec={ownFaceSpec(settings.current.face)} size={36} />{/snippet}
-			</ListRow>
-			{#each GROUPS[0] as row (row.href)}
-				<ListRow title={row.title} href={row.href}>
-					{#snippet media()}<span class="icon"><Icon name={row.icon} /></span>{/snippet}
+		<div class="profile">
+			<List>
+				<ListRow
+					title="Profile"
+					subtitle={settings.current.playerName}
+					href={resolve('/more/profile')}
+				>
+					{#snippet media()}<Face spec={ownFaceSpec(settings.current.face)} size={48} />{/snippet}
 				</ListRow>
-			{/each}
-		</List>
-		{#each GROUPS.slice(1) as group, i (i)}
+			</List>
+		</div>
+		{#each GROUPS as group, i (i)}
 			<List>
 				{#each group as row (row.href)}
 					<ListRow title={row.title} href={row.href}>
-						{#snippet media()}<span class="icon"><Icon name={row.icon} /></span>{/snippet}
+						{#snippet media()}<IconTile icon={row.icon} tint={row.tint} />{/snippet}
 					</ListRow>
 				{/each}
 			</List>
@@ -58,8 +65,15 @@
 		gap: var(--space-5);
 	}
 
-	.icon {
-		display: flex;
-		color: var(--text-muted);
+	/* The profile leads, its face larger than the icons under it, as a phone's settings lead. */
+	.profile {
+		--row-media: 48px;
+		display: contents;
+	}
+
+	.profile :global(.title) {
+		font-family: var(--font-display);
+		font-size: var(--text-lg);
+		font-weight: var(--weight-bold);
 	}
 </style>
