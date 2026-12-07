@@ -68,6 +68,8 @@
 	--hover: color-mix(in srgb, var(--text) 6%, transparent);
 	--pressed: color-mix(in srgb, var(--text) 10%, transparent);
 	--current: color-mix(in srgb, var(--text) 14%, transparent);
+	/* Every other row of a table, lifted a little off the panel. */
+	--zebra: color-mix(in srgb, var(--text) 3%, transparent);
 	/* What is picked among choices: a primary border, this inner ring and a --primary-soft fill. */
 	--ring-selected: inset 0 0 0 2px var(--primary);
 	/* What is picked among pictures, which a fill would not show on: a ring off its edge. */
@@ -99,15 +101,28 @@
 	--scrim: light-dark(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.77));
 	/* A lighter scrim, for a card about what it covers: the end of a game over its board. */
 	--scrim-soft: light-dark(rgb(0 0 0 / 0.22), rgb(0 0 0 / 0.42));
+	/** A popover over the screen: a panel a step lighter than the page in the dark. */
+	--popover: light-dark(#ffffff, #312e2b);
 	/** A speech bubble: white with dark words in both themes, so a voice reads apart from the app's. */
 	--speech: #ffffff;
 	--on-speech: #312e2b;
 	--on-speech-muted: #57534f;
 	--on-speech-faint: #6b6763;
 	--speech-edge: rgb(38 36 33 / 0.16);
-	--clock-active: light-dark(#2e2d2a, #e9e7e2);
-	--on-clock-active: light-dark(#f1efea, #1b1a18);
-	--clock-low: light-dark(#ee6b60, #c4473d);
+	/*
+	 * A clock is a box in its side's colour in both themes: white for White, dark for Black. Low
+	 * time turns either red.
+	 */
+	--clock-white: #ffffff;
+	--on-clock-white: #262421;
+	--on-clock-white-idle: rgb(38 36 33 / 0.72);
+	--clock-white-edge: light-dark(rgb(0 0 0 / 0.1), transparent);
+	--clock-black: #262421;
+	--on-clock-black: #ffffff;
+	--on-clock-black-idle: rgb(255 255 255 / 0.72);
+	--clock-black-edge: light-dark(transparent, rgb(255 255 255 / 0.08));
+	--clock-low: #e02828;
+	--on-clock-low: #ffffff;
 	--eval-white: #f1efea;
 	--eval-black: #3a3835;
 	--on-eval-white: #2a2826;
