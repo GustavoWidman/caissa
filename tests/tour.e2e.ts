@@ -9,6 +9,7 @@ import {
 	loadPosition,
 	moves,
 	open,
+	openGame,
 	openReview,
 	openSolver,
 	play,
@@ -30,29 +31,33 @@ import {
  *   TOUR=/tmp/tour bunx playwright test tests/tour.e2e.ts
  *
  * The phone is the installed app on an iPhone 16 Pro: a 402x812 page under an opaque status
- * bar, with the home indicator's 34 px below.
+ * bar, with the home indicator's 34 px below. `TOUR_PHONE=375x667` shoots it instead as the
+ * smallest phone in use, in a browser tab with no insets.
  */
 const dir = process.env.TOUR;
 test.skip(!dir, 'set TOUR to the folder the screens go to');
 test.setTimeout(120_000);
 
 const INSTALLED = `:root:root { --safe-top: 0px !important; --safe-bottom: 34px !important; --status-bar: 11px !important; }`;
+const [phoneWidth, phoneHeight] = (process.env.TOUR_PHONE ?? '402x812').split('x').map(Number);
+const installed = !process.env.TOUR_PHONE;
 
 for (const theme of ['light', 'dark'] as const)
 	test.describe(theme, () => {
 		test.use({ colorScheme: theme });
 		test.beforeEach(async ({ page }, info) => {
 			if (info.project.name === 'phone') {
-				await page.setViewportSize({ width: 402, height: 812 });
-				await page.addInitScript((css) => {
-					const add = () => {
-						const style = document.createElement('style');
-						style.textContent = css;
-						document.head.append(style);
-					};
-					if (document.head) add();
-					else document.addEventListener('DOMContentLoaded', add);
-				}, INSTALLED);
+				await page.setViewportSize({ width: phoneWidth!, height: phoneHeight! });
+				if (installed)
+					await page.addInitScript((css) => {
+						const add = () => {
+							const style = document.createElement('style');
+							style.textContent = css;
+							document.head.append(style);
+						};
+						if (document.head) add();
+						else document.addEventListener('DOMContentLoaded', add);
+					}, INSTALLED);
 			}
 		});
 
@@ -113,6 +118,16 @@ for (const theme of ['light', 'dark'] as const)
 			await expect(page.getByText(/^Imported 57 games/)).toBeVisible();
 			await open(page, 'home');
 			await shot(page, '02-home-history');
+			await open(page, 'games');
+			await shot(page, '03-games-history');
+			await open(page, 'puzzles');
+			await shot(page, '04-puzzles-history');
+			await openGame(page, 'e2e-history-open');
+			await expect(moves(page).first()).toBeAttached();
+			await shot(page, '13-game-resumed');
+			await open(page, 'solve');
+			await expect(puzzleStage(page)).toHaveAttribute('data-ready', 'true');
+			await shot(page, '30-puzzle-history');
 		});
 
 		test('a game against a bot', async ({ page }) => {
