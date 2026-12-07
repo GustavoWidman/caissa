@@ -35,7 +35,8 @@
 		/**
 		 * The face and the bubble from it: the face before the bubble on a card, beside a board;
 		 * after it on a phone's summary; and over a phone's board, as tall as the area it stands
-		 * in, the face at its foot as large as the area allows and the bubble of a fixed size.
+		 * in, the face as large as the area allows and the bubble of a fixed size, both centred
+		 * in the area's height and on each other.
 		 */
 		variant?: 'card' | 'speech' | 'board';
 		/** The face's size, larger where the coach has the room to lead the screen. */
@@ -135,8 +136,8 @@
 		aria-live="polite"
 	>
 		<Face spec={face} mood={shownMood} size={shownFace} label={name} />
-		<!-- The tail points at the middle of the face, which stands at the bubble's foot. -->
-		<Bubble as="div" tail="start" tailAt="calc(var(--face) / 2 - 0.3125rem)">
+		<!-- The tail points at the middle of the face, which stands centred on the bubble. -->
+		<Bubble as="div" tail="start" tailAt="calc(50% - 0.3125rem)">
 			<div class="scroller" bind:this={scroller} onscroll={measure}>
 				<Swap {key} sequenced>{@render said()}</Swap>
 			</div>
@@ -197,11 +198,11 @@
 	}
 
 	/*
-	 * Over a board: the face at the foot of the area's start, and beside it the bubble, of one
-	 * height for the screen, at the foot as well, nearest the board it speaks of.
+	 * Over a board: the face at the area's start, and beside it the bubble, of one height for the
+	 * screen, the two centred in the area's height as a game's voices are.
 	 */
 	.board {
-		align-items: flex-end;
+		align-items: center;
 		gap: var(--space-2);
 		height: 100%;
 	}
