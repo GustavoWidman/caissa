@@ -1,5 +1,16 @@
-import { expect, test } from '@playwright/test';
-import { botTile, drag, importGame, installed, moves, open, openGame, settled } from './app.ts';
+import { expect, test, type Worker } from '@playwright/test';
+import {
+	botTile,
+	drag,
+	importGame,
+	installed,
+	moves,
+	open,
+	openGame,
+	safeMoves,
+	settled,
+	startBotGame
+} from './app.ts';
 
 /** The model and onnxruntime's WebAssembly: about 13 MB compressed that only these games need. */
 const LAZY = /\/maia\/maia3-5m\.onnx$|ort-wasm-simd-threaded[^/]*\.wasm$/;
@@ -53,6 +64,56 @@ test('the Maia model loads for a game against a Maia bot, and not before', async
 		.poll(() => moves(page).count(), { timeout: 20_000 })
 		.toBeGreaterThanOrEqual(before + 2);
 	// A bot whose Maia fails to load logs the failure and plays from the engine instead.
+	expect(errors.filter((e) => /maia/i.test(e))).toEqual([]);
+});
+
+test('a game against a Maia bot runs at most two engines beside Maia, which stays up', async ({
+	page
+}) => {
+	test.setTimeout(180_000);
+	const engines = new Set<Worker>();
+	let most = 0;
+	let maia = false;
+	page.on('worker', (worker) => {
+		if (worker.url().includes('/_app/immutable/workers/')) maia = true;
+		if (!worker.url().includes('/engine/stockfish')) return;
+		engines.add(worker);
+		most = Math.max(most, engines.size);
+		worker.on('close', () => engines.delete(worker));
+	});
+	const errors: string[] = [];
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	// Friendly turns the coach and the evaluation bar on, which analyse on an engine of their own.
+	await startBotGame(page, 'Saoirse', { colour: 'White', time: 'None', preset: 'Friendly' });
+	const quiet = ['e2e3', 'g1f3', 'b1c3', 'f1e2', 'd2d3', 'c1d2', 'a2a3', 'h2h3', 'a1b1'];
+	const proceed = page.getByRole('button', { name: 'Continue' });
+	for (let reply = 0; reply < 6; reply++) {
+		const before = await moves(page).count();
+		const legal = await safeMoves(page);
+		const uci = quiet.find((move) => legal.includes(move)) ?? legal[0]!;
+		quiet.splice(quiet.indexOf(uci), 1);
+		await drag(page, uci);
+		await expect.poll(() => moves(page).count()).toBe(before + 1);
+		// The coach may stop the game on a poor move; the bot answers once it goes on.
+		await expect
+			.poll(
+				async () => {
+					if (await proceed.isVisible())
+						await proceed.click({ timeout: 1_000 }).catch(() => undefined);
+					return moves(page).count();
+				},
+				{ timeout: 30_000 }
+			)
+			.toBeGreaterThanOrEqual(before + 2);
+		// The player thinks, and the review analyses meanwhile.
+		await page.waitForTimeout(1_000);
+	}
+	expect(maia).toBe(true);
+	expect(most).toBeLessThanOrEqual(2);
+	await expect(page.getByRole('button', { name: 'Stockfish' })).toHaveCount(0);
 	expect(errors.filter((e) => /maia/i.test(e))).toEqual([]);
 });
 
