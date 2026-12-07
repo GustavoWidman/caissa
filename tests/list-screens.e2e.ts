@@ -15,31 +15,36 @@ test('the offline link on the puzzles hub opens the Data screen, where Download 
 test.describe('on a wider screen', () => {
 	test.skip(({ isMobile }) => isMobile, 'the column is for screens beside a sidebar');
 
-	const LISTS = ['home', 'games', 'puzzles', 'more', 'data', 'account', 'link'] as const;
+	/** Lists and settings read in the column; Home and Puzzles lay out cards across the screen. */
+	const SHAPES = {
+		column: ['games', 'more', 'data', 'account', 'link'],
+		wide: ['home', 'puzzles']
+	} as const;
 
 	for (const [width, height] of [
 		[1440, 900],
 		[1280, 800],
 		[1024, 768]
 	] as const)
-		test(`list screens share one column, centred beside the sidebar, at ${width}`, async ({
-			page
-		}) => {
-			await page.setViewportSize({ width, height });
-			const columns = new Set<string>();
-			for (const screen of LISTS) {
-				await open(page, screen);
-				const heading = page.getByRole('heading', { level: 1 }).filter({ visible: true });
-				await expect(heading).toBeVisible();
-				const main = (await page.getByRole('main').boundingBox())!;
-				const column = page.locator('main .page', { has: page.locator('h1') });
-				const content = (await column.boundingBox())!;
-				const gaps = [content.x - main.x, main.x + main.width - content.x - content.width];
-				expect(Math.abs(gaps[0]! - gaps[1]!), `${screen} is centred`).toBeLessThanOrEqual(1);
-				columns.add(`${Math.round(content.x)}-${Math.round(content.width)}`);
-			}
-			expect([...columns]).toHaveLength(1);
-		});
+		for (const [shape, screens] of Object.entries(SHAPES))
+			test(`${shape} screens share one width, centred beside the sidebar, at ${width}`, async ({
+				page
+			}) => {
+				await page.setViewportSize({ width, height });
+				const columns = new Set<string>();
+				for (const screen of screens) {
+					await open(page, screen);
+					const heading = page.getByRole('heading', { level: 1 }).filter({ visible: true });
+					await expect(heading).toBeVisible();
+					const main = (await page.getByRole('main').boundingBox())!;
+					const column = page.locator('main .page', { has: page.locator('h1') });
+					const content = (await column.boundingBox())!;
+					const gaps = [content.x - main.x, main.x + main.width - content.x - content.width];
+					expect(Math.abs(gaps[0]! - gaps[1]!), `${screen} is centred`).toBeLessThanOrEqual(1);
+					columns.add(`${Math.round(content.x)}-${Math.round(content.width)}`);
+				}
+				expect([...columns]).toHaveLength(1);
+			});
 });
 
 test('the headings over tiles line up with the tiles', async ({ page }) => {
