@@ -170,18 +170,18 @@
 	}
 
 	.mark {
-		--tone: var(--result-win);
+		--tone: var(--win);
 		position: absolute;
 		width: 12.5%;
 		height: 12.5%;
 	}
 
 	.loss {
-		--tone: var(--result-loss);
+		--tone: var(--loss);
 	}
 
 	.draw {
-		--tone: var(--result-draw);
+		--tone: var(--draw);
 	}
 
 	/* The square lit in the mark's colour while the mark stands in its middle. */
