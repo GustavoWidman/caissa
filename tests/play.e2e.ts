@@ -151,17 +151,19 @@ test('the result card sums up the game and hands its analysis to the review', as
 		await expect(card.getByRole('rowheader', { name: label })).toBeVisible();
 	await expect(card.getByRole('rowheader', { name: 'Game rating' })).toBeVisible();
 	await expect(card.getByRole('table')).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 });
-	// Each figure shows a placeholder until the analysis is done, then its final value, and the
-	// card holds still meanwhile.
+	// The figures show blank until every position has an evaluation, then all at once, and stay
+	// as they refine; the card holds still meanwhile.
 	await page.waitForTimeout(1_000);
 	const filmed = await page.evaluate(
 		() => (window as unknown as { figureFrames: FigureFrame[] }).figureFrames
 	);
 	const open = filmed.filter((f) => f.texts.length > 0);
-	const final = open.at(-1)!.texts;
-	expect(final.every((text) => text !== '')).toBe(true);
-	for (const frame of open)
-		expect(frame.texts.map((text, i) => (text === '' ? final[i] : text))).toEqual(final);
+	const shown = open.findIndex((f) => f.texts.every((text) => text !== ''));
+	expect(shown).toBeGreaterThanOrEqual(0);
+	for (const frame of open.slice(0, shown))
+		expect(frame.texts.every((text) => text === '')).toBe(true);
+	for (const frame of open.slice(shown))
+		expect(frame.texts.every((text) => text !== '')).toBe(true);
 	const tops = open.flatMap((f) => (f.top === null ? [] : [Math.round(f.top)]));
 	expect(new Set(tops)).toEqual(new Set([tops[0]]));
 

@@ -26,6 +26,14 @@ export class ReviewSession {
 	#book = $state.raw<OpeningBook | null>(null);
 	#controller = new AbortController();
 
+	/**
+	 * Whether every position has an evaluation, so the review's figures stand for the whole
+	 * game. They show from then on, and refine while the analysis runs.
+	 */
+	readonly evaluated: boolean = $derived(
+		this.game !== null && this.evals.length === this.game.moves.length + 1
+	);
+
 	readonly review: GameReview | null = $derived.by(() => {
 		const { game, evals } = this;
 		const book = this.#book;

@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { fade } from 'svelte/transition';
 	import { resolve } from '$app/paths';
 	import { ReviewSession } from '#lib/analysis/session.svelte.ts';
 	import type { Color } from '#lib/chess/types.ts';
@@ -20,7 +19,6 @@
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
 	import { MOVE_CLASSES } from '#lib/ui/classes.ts';
-	import { duration, easeIn } from '#lib/ui/motion.ts';
 	import { getStore } from '../../store.ts';
 
 	interface Props {
@@ -78,8 +76,8 @@
 	let open = $state(true);
 	let ratings = $state.raw<{ before: PlayerRating; after: PlayerRating } | null>(null);
 
-	/** The review once its analysis is done: its figures show only when they are final. */
-	const review = $derived(analysis.phase.kind === 'ready' ? analysis.review : null);
+	/** The review once every position has an evaluation: its figures then refine as it runs. */
+	const review = $derived(analysis.evaluated ? analysis.review : null);
 	const analysing = $derived(
 		analysis.phase.kind === 'loading' || analysis.phase.kind === 'analysing'
 	);
@@ -159,7 +157,7 @@
 			</div>
 		{/if}
 
-		<!-- The figures keep their room while the analysis runs, and show once, final. -->
+		<!-- The figures keep their room until every position has an evaluation, then refine. -->
 		<div class="figures">
 			<table class="sheet" aria-busy={summarised && analysing}>
 				<thead>
@@ -197,7 +195,14 @@
 					<tbody class:pending={!review}>
 						<tr class="accuracy-row">
 							{#each SIDES as color, i (color)}
-								{#if i === 1}<th scope="row">Accuracy</th>{/if}
+								{#if i === 1}
+									<th scope="row" class="accuracy-label">
+										Accuracy
+										<span class="progress" class:done={!analysing} aria-hidden="true">
+											<span style:scale="{progress} 1"></span>
+										</span>
+									</th>
+								{/if}
 								<td>
 									<span class="accuracy {color} tabular" aria-label="{record[color].name} accuracy">
 										{#if review}<span class="settle">
@@ -246,14 +251,6 @@
 					</tfoot>
 				{/if}
 			</table>
-			{#if summarised && !failed && !review}
-				<div class="analysing" out:fade={{ duration: duration('fast'), easing: easeIn }}>
-					<span>Analysing the game</span>
-					<span class="progress" aria-hidden="true">
-						<span style:scale="{progress} 1"></span>
-					</span>
-				</div>
-			{/if}
 		</div>
 		{#if !summarised && !aborted}
 			<p class="short">Too short to measure its accuracy.</p>
@@ -321,7 +318,6 @@
 
 	.figures {
 		--players: 3rem;
-		position: relative;
 	}
 
 	.sheet {
@@ -399,30 +395,34 @@
 		color: var(--danger);
 	}
 
-	/* Until the analysis is done its rows keep their room, and one line stands over them. */
+	/* Until every position has an evaluation the rows keep their room, and only the bar shows. */
 	.pending {
 		visibility: hidden;
 	}
 
-	.analysing {
-		position: absolute;
-		inset: calc(var(--players) + var(--space-3)) 0 0;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: var(--space-3);
-		color: var(--text-muted);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-medium);
+	.pending .progress {
+		visibility: visible;
+	}
+
+	/* While the figures can still change, the bar under their label says how far the analysis is. */
+	.accuracy-label {
+		position: relative;
 	}
 
 	.progress {
-		width: 50%;
+		position: absolute;
+		left: 25%;
+		right: 25%;
+		bottom: var(--space-2);
 		height: 2px;
 		border-radius: 1px;
 		background: var(--surface-3);
 		overflow: hidden;
+		transition: opacity var(--dur-slow) var(--ease);
+	}
+
+	.progress.done {
+		opacity: 0;
 	}
 
 	.progress span {

@@ -201,7 +201,7 @@ test.describe('the result card on a phone', () => {
 		await page.setViewportSize({ width: 375, height: 667 });
 		await resign(page);
 		const card = page.getByRole('dialog', { name: 'Pip won' });
-		await expect(card.getByText('Analysing the game')).toBeVisible();
+		await expect(card.getByRole('table')).toHaveAttribute('aria-busy', 'true');
 		await page.waitForTimeout(600);
 		await expectFits(page);
 		await expect(card.getByRole('table')).toHaveAttribute('aria-busy', 'false', {

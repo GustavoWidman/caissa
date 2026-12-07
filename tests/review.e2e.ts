@@ -25,15 +25,18 @@ test('reviews an imported game, then reuses the analysis from the games list', a
 
 	await expect(page.getByLabel('You accuracy')).toHaveText(/^\d+\.\d$/);
 	await expect(page.getByLabel('Bram accuracy')).toHaveText(/^\d+\.\d$/);
-	// While the analysis ran, each figure showed a placeholder, then its final value.
+	// While the analysis ran, the figures showed placeholders until every position had an
+	// evaluation, then all of them at once, and never a placeholder again as they refined.
 	const filmed = await page.evaluate(
 		() => (window as unknown as { figureFrames: string[][] }).figureFrames
 	);
-	const final = filmed.at(-1)!;
-	const summaries = filmed.filter((texts) => texts.length === final.length);
-	expect(summaries.length).toBeGreaterThan(1);
-	for (const texts of summaries)
-		expect(texts.map((text, i) => (text === '–' ? final[i] : text))).toEqual(final);
+	const summaries = filmed.filter((texts) => texts.length > 0);
+	const shown = summaries.findIndex((texts) => texts.every((text) => text !== '–'));
+	expect(shown).toBeGreaterThan(0);
+	for (const texts of summaries.slice(0, shown))
+		expect(texts.every((text) => text === '–')).toBe(true);
+	for (const texts of summaries.slice(shown))
+		expect(texts.every((text) => text !== '–')).toBe(true);
 	const graph = page.getByRole('slider', { name: 'Evaluation graph' });
 	await expect(graph.locator('path')).toHaveAttribute('d', /^M0,[\d.]+ L/);
 
