@@ -392,7 +392,9 @@ and 16 sockets go a lot less far.
 │   ├── personalities-check.ts # how each bot's personality shows in its moves
 │   ├── humanness-check.ts # how often the bots play the move people played
 │   ├── maia-export.py   # rebuilds static/maia/maia3-5m.onnx from the official checkpoint
-│   ├── lint-style.ts    # no gradients, no raw colours, no big corners, hover only with a mouse
+│   ├── lint-style.ts    # gradients and colours only from tokens, small corners, hover only with a mouse
+│   ├── display-font.ts  # fetches figtree, the display face
+│   ├── ui-icons.ts      # writes the interface icons from phosphor
 │   └── icons.ts         # renders the app icons
 ├── src/
 │   ├── lib/
@@ -412,6 +414,7 @@ and 16 sockets go a lot less far.
 │   │   └── ui/          # the component kit
 │   ├── routes/          # home, play, friend rooms, puzzles, review, analysis, games, settings
 │   └── service-worker/  # precache and offline navigation
+├── static/fonts/        # the display face and its license
 ├── static/pieces/       # the piece sets and their licenses
 ├── static/maia/         # the maia 3 model and its license
 ├── static/lichess-puzzles/ # the puzzle shards and their license

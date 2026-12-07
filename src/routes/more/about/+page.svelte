@@ -30,6 +30,18 @@
 			subtitle: 'Stockfish is GPL-3.0; the piece sets carry their own.',
 			href: '/pieces/LICENSES.md',
 			link: 'Licenses'
+		},
+		{
+			title: 'Figtree',
+			subtitle: 'The display face, by the Figtree Project Authors, under the SIL OFL 1.1.',
+			href: '/fonts/figtree.OFL.txt',
+			link: 'License'
+		},
+		{
+			title: 'Phosphor Icons',
+			subtitle: 'The icons, by Phosphor Icons, under the MIT License.',
+			href: 'https://github.com/phosphor-icons/core/blob/main/LICENSE',
+			link: 'License'
 		}
 	];
 </script>
