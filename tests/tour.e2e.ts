@@ -15,6 +15,7 @@ import {
 	puzzleStage,
 	settled,
 	startBotGame,
+	startLocalGame,
 	squareAt,
 	storeAnalysis,
 	wrongMove
@@ -132,6 +133,21 @@ for (const theme of ['light', 'dark'] as const)
 			await expect(page.getByRole('link', { name: 'Game review' }).first()).toBeVisible();
 			await page.waitForTimeout(4000);
 			await shot(page, '17-game-result');
+		});
+
+		test('the end of a game', async ({ page }) => {
+			// Fool's mate between two people on one device: the kings' squares mark the result.
+			await startLocalGame(page, { time: 'None' });
+			for (const uci of ['f2f3', 'e7e5', 'g2g4', 'd8h4']) await play(page, uci);
+			await expect(page.getByRole('link', { name: 'Game review' }).first()).toBeVisible();
+			await page.waitForTimeout(4000);
+			await shot(page, '18-game-mate');
+			await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+			await shot(page, '18-game-mate-board');
+			await startBotGame(page, 'Pip', { colour: 'White' });
+			await clickTool(page, 'Abort');
+			await expect(page.getByRole('button', { name: 'Rematch' }).first()).toBeVisible();
+			await shot(page, '19-game-aborted');
 		});
 
 		test('a review', async ({ page }) => {
