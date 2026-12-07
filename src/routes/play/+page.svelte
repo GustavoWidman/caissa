@@ -179,7 +179,7 @@
 	{#if b}
 		<span class="tile">
 			<span class="tile-avatar" aria-hidden="true">
-				<Avatar name={b.name} face={faceOf(b)} size={48} />
+				<Avatar name={b.name} face={faceOf(b)} size={56} />
 				{#if checked}
 					<span
 						class="tick"
@@ -261,15 +261,15 @@
 
 			<div class="dock">
 				<div class="bar" aria-label="Selected opponent" role="group">
-					<Swap key={opponent}>{@render greeting('bottom')}</Swap>
+					<Swap key={opponent}>
+						<div class="bar-who">
+							{@render portrait(56)}
+							<div class="bar-says">{@render greeting('start')}</div>
+						</div>
+					</Swap>
 					<div class="bar-row">
 						<div class="picked-one">
-							<Swap key={opponent}>
-								<div class="bar-who">
-									{@render portrait(40)}
-									<p class="bar-name">{@render nameplate()}</p>
-								</div>
-							</Swap>
+							<Swap key={opponent}><p class="bar-name">{@render nameplate()}</p></Swap>
 						</div>
 						<Button variant="primary" size="lg" onclick={() => choose()}>Choose</Button>
 					</div>
@@ -285,7 +285,7 @@
 
 			<Swap key={opponent}>
 				<div class="hero">
-					{@render portrait(64)}
+					{@render portrait(80)}
 					<div class="hero-text">
 						<p class="hero-name">{@render nameplate()}</p>
 						{@render greeting('start')}
@@ -361,13 +361,16 @@
 		gap: var(--space-5);
 	}
 
+	/* An option's name, in the display face over its choices. */
 	.label {
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-medium);
-		color: var(--text-muted);
+		min-height: 1.5rem;
+		color: var(--text-strong);
+		font-family: var(--font-display);
+		font-size: var(--text-md);
+		font-weight: var(--weight-heavy);
 	}
 
 	.opponents {
@@ -417,7 +420,9 @@
 
 	.tile-name,
 	.name {
-		font-weight: var(--weight-bold);
+		color: var(--text-strong);
+		font-family: var(--font-display);
+		font-weight: var(--weight-heavy);
 	}
 
 	.rating {
@@ -486,15 +491,18 @@
 		pointer-events: none;
 	}
 
+	/*
+	 * The picked opponent, on a panel risen from the foot of the screen: their face and what they
+	 * say, their name, and Choose.
+	 */
 	.bar {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2);
-		padding: var(--space-3);
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-lg);
+		gap: var(--space-3);
+		padding: var(--space-4) var(--space-4) calc(var(--space-3) + var(--dock));
+		border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 		background: var(--surface);
-		box-shadow: var(--shadow-2);
+		box-shadow: var(--shadow-up);
 		animation: rise var(--dur-slow) var(--ease);
 	}
 
@@ -524,14 +532,25 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
+		min-height: 3.5rem;
+	}
+
+	.bar-says {
+		flex: 1;
+		min-width: 0;
 	}
 
 	.bar-name {
 		flex: 1;
 		min-width: 0;
 		overflow: hidden;
+		font-size: var(--text-xl);
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	.bar-name .rating {
+		font-size: var(--text-md);
 	}
 
 	.options {
@@ -588,7 +607,16 @@
 	}
 
 	.hero-name {
-		font-size: var(--text-xl);
+		font-size: var(--text-2xl);
+		line-height: var(--leading-tight);
+	}
+
+	.hero-name .rating {
+		font-size: var(--text-lg);
+	}
+
+	.hero :global(.bubble) {
+		font-size: var(--text-sm);
 	}
 
 	/* Holds the custom assists' switches in place while they fade out of the flow. */
@@ -652,6 +680,17 @@
 			display: none;
 		}
 
+		/* The picked opponent's panel runs edge to edge, the foot of the screen its own. */
+		.opponents .dock {
+			margin-inline: calc(-1 * var(--space-4));
+			padding: 0;
+			background: none;
+		}
+
+		.opponents .dock::before {
+			display: none;
+		}
+
 		.grid {
 			--columns: 3;
 		}
@@ -700,7 +739,7 @@
 		}
 
 		.hero-name {
-			font-size: var(--text-lg);
+			font-size: var(--text-2xl);
 		}
 
 		.side {
