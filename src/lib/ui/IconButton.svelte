@@ -16,7 +16,7 @@
 
 	let { icon, label, active = false, size = 'md', href, ...rest }: Props = $props();
 
-	const ICON_SIZE = { sm: 16, md: 20, lg: 24 } as const;
+	const ICON_SIZE = { sm: 18, md: 22, lg: 24 } as const;
 </script>
 
 {#if href}
@@ -84,8 +84,11 @@
 		}
 	}
 
+	/* A press dims the glyph and lays a tint behind it in the frame it lands. */
 	.icon-button:active:not(:disabled) {
+		opacity: 0.8;
 		background: var(--pressed);
+		transition-duration: var(--dur-instant);
 	}
 
 	.icon-button:disabled {
@@ -94,7 +97,7 @@
 	}
 
 	.active {
-		color: var(--text);
+		color: var(--text-strong);
 		background: var(--current);
 	}
 

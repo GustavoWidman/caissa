@@ -271,7 +271,7 @@
 				aria-current={item.current ? 'page' : undefined}
 				onclick={(event) => retap(event, item.href)}
 			>
-				<Icon name={item.icon} />
+				<Icon name={item.icon} size={24} />
 				<span>{item.label}</span>
 			</a>
 		{/each}
@@ -358,13 +358,14 @@
 		min-width: 0;
 		color: var(--text-faint);
 		text-decoration: none;
-		font-size: var(--text-xs);
-		font-weight: var(--weight-medium);
+		font-family: var(--font-display);
+		font-size: var(--text-2xs);
+		font-weight: var(--weight-bold);
 		transition: var(--transition-control);
 	}
 
 	.tab[aria-current='page'] {
-		color: var(--text);
+		color: var(--text-strong);
 	}
 
 	.tab[aria-current='page'] :global(.icon) {

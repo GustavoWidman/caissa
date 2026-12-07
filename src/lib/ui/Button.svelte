@@ -28,6 +28,8 @@
 		children,
 		...rest
 	}: Props = $props();
+
+	const ICON_SIZE = { sm: 16, md: 20, lg: 20, xl: 24 } as const;
 </script>
 
 {#if href}
@@ -38,7 +40,7 @@
 		{href}
 		aria-current={rest['aria-current']}
 	>
-		{#if icon}<Icon name={icon} size={size === 'sm' ? 16 : 20} />{/if}
+		{#if icon}<Icon name={icon} size={ICON_SIZE[size]} />{/if}
 		{@render children()}
 	</a>
 {:else}
@@ -49,12 +51,16 @@
 		type="button"
 		{...rest}
 	>
-		{#if icon}<Icon name={icon} size={size === 'sm' ? 16 : 20} />{/if}
+		{#if icon}<Icon name={icon} size={ICON_SIZE[size]} />{/if}
 		{@render children()}
 	</button>
 {/if}
 
 <style>
+	/*
+	 * A raised control: a gradient under stacked inset shadows. A press swaps the shading in the
+	 * frame it lands, deepening the foot and moving the highlight there, and fades it back after.
+	 */
 	.button {
 		display: inline-flex;
 		align-items: center;
@@ -64,12 +70,18 @@
 		padding: 0 var(--space-4);
 		border: 0;
 		border-radius: var(--radius-md);
-		font-weight: var(--weight-medium);
+		font-family: var(--font-display);
+		font-weight: var(--weight-bold);
 		font-size: var(--text-md);
 		line-height: var(--leading-none);
 		text-decoration: none;
 		white-space: nowrap;
 		transition: var(--transition-control);
+	}
+
+	.button:active:not(:disabled) {
+		opacity: 1;
+		transition-duration: var(--dur-instant);
 	}
 
 	.button:disabled {
@@ -85,13 +97,20 @@
 	.sm {
 		height: 2rem;
 		padding-inline: var(--space-3);
+		border-radius: var(--radius-sm);
 		font-size: var(--text-sm);
 	}
 
 	.lg,
 	.xl {
 		height: 3rem;
+		border-radius: var(--radius-lg);
 		font-size: var(--text-lg);
+	}
+
+	.xl {
+		height: 3.5rem;
+		font-weight: var(--weight-heavy);
 	}
 
 	@media (min-width: 760px) {
@@ -101,54 +120,72 @@
 	}
 
 	.primary {
-		padding-top: 3px;
-		background: var(--primary);
-		border-bottom: 3px solid var(--primary-edge);
+		background: var(--raised-primary);
+		box-shadow: var(--raised-primary-shadow);
 		color: var(--on-primary);
+		text-shadow: var(--raised-text-shadow);
 	}
 
 	@media (hover: hover) {
 		.primary:hover:not(:disabled) {
-			background: var(--primary-hover);
+			background: var(--raised-primary-hover);
+			box-shadow: var(--raised-primary-shadow-hover);
 		}
 	}
 
 	.primary:active:not(:disabled) {
-		padding-top: 4px;
-		border-bottom-width: 2px;
+		background: var(--raised-primary-pressed);
+		box-shadow: var(--raised-primary-shadow-pressed);
 	}
 
 	.secondary,
 	.danger {
-		background: var(--surface-3);
+		background: var(--raised);
+		box-shadow: var(--raised-shadow);
 		color: var(--text);
 	}
 
 	.danger {
-		color: var(--danger);
+		color: var(--danger-text);
 	}
 
 	@media (hover: hover) {
 		.secondary:hover:not(:disabled),
 		.danger:hover:not(:disabled) {
-			background: color-mix(in srgb, var(--surface-3) 88%, var(--text));
+			background: var(--raised-hover);
+		}
+
+		.secondary:hover:not(:disabled) {
+			color: var(--text-strong);
 		}
 	}
 
 	.secondary:active:not(:disabled),
 	.danger:active:not(:disabled) {
-		background: color-mix(in srgb, var(--surface-3) 94%, var(--text));
+		background: var(--raised-pressed);
+		box-shadow: var(--raised-shadow-pressed);
+	}
+
+	.secondary:active:not(:disabled) {
+		color: var(--text-strong);
 	}
 
 	.danger-solid {
-		background: var(--danger);
+		background: var(--raised-danger);
+		box-shadow: var(--raised-danger-shadow);
 		color: var(--on-primary);
+		text-shadow: var(--raised-text-shadow);
 	}
 
 	@media (hover: hover) {
 		.danger-solid:hover:not(:disabled) {
-			background: var(--danger-hover);
+			background: var(--raised-danger-hover);
 		}
+	}
+
+	.danger-solid:active:not(:disabled) {
+		background: var(--raised-danger-pressed);
+		box-shadow: var(--raised-danger-shadow-pressed);
 	}
 
 	.ghost {
@@ -158,12 +195,13 @@
 
 	@media (hover: hover) {
 		.ghost:hover:not(:disabled) {
-			background: var(--surface-2);
+			background: var(--hover);
 			color: var(--text);
 		}
 	}
 
 	.ghost:active:not(:disabled) {
-		background: var(--surface-3);
+		background: var(--pressed);
+		color: var(--text);
 	}
 </style>

@@ -22,7 +22,7 @@
 </script>
 
 <!-- The whole row opens the game: its link's box stretches over the row. -->
-<article class="game">
+<article class="game pressable">
 	<Avatar name={row.opponent.name} face={row.face} size={36} />
 	<div class="who">
 		<span class="name">
@@ -70,8 +70,9 @@
 		}
 	}
 
-	.game:active {
-		background: var(--surface-2);
+	/* The row shows the press, which its link would otherwise dim at once. */
+	.game .open:active {
+		opacity: 1;
 	}
 
 	.who {

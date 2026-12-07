@@ -42,9 +42,10 @@
 		max-width: var(--field-width, none);
 		height: 2.75rem;
 		padding: 0 var(--space-3);
-		border: 1px solid var(--border);
+		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-md);
-		background: var(--surface-2);
+		background: var(--sunken);
+		box-shadow: var(--sunken-shadow);
 		color: var(--text);
 		font-size: var(--text-md);
 		transition: var(--transition-control);

@@ -1,5 +1,5 @@
 <script lang="ts" generics="T extends string">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 
 	interface Choice {
 		readonly value: T;
@@ -26,6 +26,38 @@
 	let { options, value = $bindable(), label, onchange, onactivate, option }: Props = $props();
 
 	let group: HTMLDivElement;
+
+	/** Where the picked option sits in the group, which the indicator covers. */
+	let picked = $state<{ x: number; y: number; width: number; height: number } | null>(null);
+	/** Whether the indicator slides to its next place, rather than jumping there. */
+	let sliding = $state(false);
+
+	/** Puts the indicator over the picked option, sliding there when `slide`. */
+	function place(slide: boolean) {
+		const option = group.querySelector<HTMLElement>(':scope > [aria-checked="true"]');
+		sliding = slide && picked !== null;
+		picked = option
+			? {
+					x: option.offsetLeft,
+					y: option.offsetTop,
+					width: option.offsetWidth,
+					height: option.offsetHeight
+				}
+			: null;
+	}
+
+	// A new pick slides the indicator over; a new layout moves it with the options at once.
+	$effect(() => {
+		void value;
+		void options;
+		untrack(() => place(true));
+	});
+
+	$effect(() => {
+		const observer = new ResizeObserver(() => place(false));
+		observer.observe(group);
+		return () => observer.disconnect();
+	});
 
 	const STEP: Readonly<Record<string, number>> = {
 		ArrowRight: 1,
@@ -79,15 +111,27 @@
 			{#if option}{@render option(choice, checked)}{:else}{choice.label}{/if}
 		</button>
 	{/each}
+	{#if picked}
+		<span
+			class="indicator"
+			class:sliding
+			aria-hidden="true"
+			style:translate="{picked.x}px {picked.y}px"
+			style:width="{picked.width}px"
+			style:height="{picked.height}px"
+		></span>
+	{/if}
 </div>
 
 <style>
 	.choices {
+		position: relative;
 		display: grid;
 		grid-template-columns: repeat(var(--columns, 3), minmax(0, 1fr));
 		gap: var(--choices-gap, var(--space-2));
 	}
 
+	/* A raised tile. */
 	.choice {
 		position: relative;
 		display: flex;
@@ -96,27 +140,76 @@
 		min-width: 0;
 		min-height: 2.75rem;
 		padding: var(--choice-padding, var(--space-2));
-		border: 1px solid var(--border-strong);
+		border: 0;
 		border-radius: var(--radius-md);
-		background: var(--surface);
+		background: var(--raised);
+		box-shadow: var(--raised-shadow);
 		color: var(--text);
+		font-family: var(--font-display);
 		font-size: var(--text-md);
-		font-weight: var(--weight-medium);
+		font-weight: var(--weight-bold);
 		text-align: center;
 		transition: var(--transition-control);
 	}
 
+	/* The press tint, over the tile's own gradient. */
+	.choice::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		background: var(--pressed);
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity var(--dur-fast) var(--ease-out);
+	}
+
 	@media (hover: hover) {
 		.choice:hover {
-			background: var(--surface-2);
+			background: var(--raised-hover);
 		}
 	}
 
-	/* What is picked: the look every picked tile in the app shares. */
+	/*
+	 * A tile in a list that scrolls shows the press once a finger has rested on it a moment, so a
+	 * touch that turns into a scroll never flashes it.
+	 */
+	.choice:active {
+		opacity: 1;
+		box-shadow: var(--raised-shadow-pressed);
+		transition-duration: var(--dur-instant);
+		transition-delay: var(--press-delay);
+	}
+
+	.choice:active::after {
+		opacity: 1;
+		transition-duration: var(--dur-instant);
+		transition-delay: var(--press-delay);
+	}
+
 	.choice[aria-checked='true'] {
-		border-color: var(--primary);
-		box-shadow: var(--ring-selected);
+		color: var(--text-strong);
+	}
+
+	/*
+	 * What is picked: one ring and tint that slides from tile to tile, the look every picked tile
+	 * in the app shares.
+	 */
+	.indicator {
+		position: absolute;
+		top: 0;
+		left: 0;
+		border-radius: var(--radius-md);
 		background: var(--primary-soft);
+		box-shadow: var(--ring-selected);
+		pointer-events: none;
+	}
+
+	.sliding {
+		transition:
+			translate var(--dur) var(--ease-out),
+			width var(--dur) var(--ease-out),
+			height var(--dur) var(--ease-out);
 	}
 
 	.wide {
@@ -126,14 +219,16 @@
 	.group {
 		grid-column: 1 / -1;
 		margin-top: var(--space-3);
+		font-family: var(--font-display);
 		font-size: var(--text-md);
-		font-weight: var(--weight-bold);
-		color: var(--text-muted);
+		font-weight: var(--weight-heavy);
+		color: var(--text-strong);
 	}
 
 	.note {
 		margin-left: var(--space-1);
 		color: var(--text-faint);
+		font-family: var(--font);
 		font-weight: var(--weight-medium);
 	}
 </style>

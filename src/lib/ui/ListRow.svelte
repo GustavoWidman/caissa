@@ -39,7 +39,7 @@
 	const classes = $derived([
 		'row',
 		tone,
-		{ stacked, disabled, plain: !subtitle, 'with-media': media }
+		{ stacked, disabled, plain: !subtitle, 'with-media': media, pressable: href || onclick }
 	]);
 </script>
 

@@ -176,10 +176,6 @@
 		color: var(--text);
 	}
 
-	.tile:active {
-		background: var(--surface-2);
-	}
-
 	.tile-name {
 		display: flex;
 		align-items: center;
