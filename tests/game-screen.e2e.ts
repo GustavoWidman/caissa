@@ -372,6 +372,8 @@ for (const phone of [
 		await expect(page.locator('[data-gutter] [role="meter"]')).toBeVisible();
 		await settled(page);
 		await page.waitForTimeout(400);
+		const evaluated = (await page.locator('[data-region="board"]').boundingBox())!;
+		expect(evaluated.width, 'the board with the evaluation bar on').toBe(phone.width);
 
 		const blocks = await page.locator('[data-gutter]').evaluateAll((regions) =>
 			regions.map((region) => {
