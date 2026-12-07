@@ -25,10 +25,12 @@
 </script>
 
 <span class="clock {color}" class:running class:low role="timer">
-	<svg class="dial" viewBox="0 0 20 20" aria-hidden="true">
-		<circle cx="10" cy="10" r="7.25" />
-		<path class="hand" d="M10 10V5.5" style:rotate="{turn}deg" />
-	</svg>
+	<!-- The hand is an <svg> of its own: a browser runs a turn of a whole <svg> off the main
+	thread, and one of a shape inside an <svg> on it. -->
+	<span class="dial" aria-hidden="true">
+		<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.25" /></svg>
+		<svg class="hand" viewBox="0 0 20 20" style:rotate="{turn}deg"><path d="M10 10V5.5" /></svg>
+	</span>
 	<span class="digits">{formatClock(ms)}</span>
 </span>
 
@@ -89,15 +91,23 @@
 	}
 
 	.dial {
+		position: relative;
 		flex: none;
 		width: 1rem;
 		height: 1rem;
+		opacity: 0;
+		transition: opacity var(--dur-fast) var(--ease-out);
+	}
+
+	.dial svg {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
 		fill: none;
 		stroke: currentColor;
 		stroke-width: 2;
 		stroke-linecap: round;
-		opacity: 0;
-		transition: opacity var(--dur-fast) var(--ease-out);
 	}
 
 	.running .dial {
@@ -105,7 +115,6 @@
 	}
 
 	.hand {
-		transform-origin: 10px 10px;
 		transition: rotate var(--dur-fast) var(--ease-out);
 	}
 </style>
