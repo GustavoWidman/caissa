@@ -97,6 +97,8 @@
 	--selected: light-dark(#ffffff, #575450);
 	--thumb: #ffffff;
 	--scrim: light-dark(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.77));
+	/* A lighter scrim, for a card about what it covers: the end of a game over its board. */
+	--scrim-soft: light-dark(rgb(0 0 0 / 0.22), rgb(0 0 0 / 0.42));
 	/** A speech bubble: white with dark words in both themes, so a voice reads apart from the app's. */
 	--speech: #ffffff;
 	--on-speech: #312e2b;
