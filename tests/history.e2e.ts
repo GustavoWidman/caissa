@@ -1,16 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import {
-	botReplies,
-	botTile,
-	dealt,
-	homeScreenApp,
-	moves,
-	open,
-	play,
-	resign,
-	settled,
-	swipe
-} from './app.ts';
+import { botReplies, botTile, dealt, moves, open, play, resign, settled } from './app.ts';
 
 /**
  * The browser's history holds the screens the player sees, one entry each, however many games
@@ -220,36 +209,56 @@ test.describe('Back in the nav bar', () => {
 	});
 });
 
-/** Swipes from the left edge, clear of a board, two thirds of the way across. */
-async function swipeBack(page: Page) {
-	const edge = await page.evaluate(() => {
-		const board = document.querySelector('.board-frame')?.getBoundingClientRect();
-		if (!board || board.bottom < 120 || board.top > innerHeight - 120) return { x: 6, y: 400 };
-		const below = board.bottom + 24;
-		return { x: 6, y: below < innerHeight - 24 ? below : Math.max(80, board.top - 24) };
+/**
+ * Steps `delta` entries through the history as a swipe from the screen's edge does, which the
+ * browser animates itself and tells the page of, and waits for the screen to land.
+ */
+async function swipeThrough(page: Page, delta: -1 | 1) {
+	await page.evaluate((delta) => {
+		const own = window as unknown as { native?: PropertyDescriptor };
+		own.native = Object.getOwnPropertyDescriptor(PopStateEvent.prototype, 'hasUAVisualTransition');
+		Object.defineProperty(PopStateEvent.prototype, 'hasUAVisualTransition', {
+			configurable: true,
+			get: () => true
+		});
+		history.go(delta);
+	}, delta);
+	await settled(page);
+	await page.evaluate(() => {
+		const { native } = window as unknown as { native?: PropertyDescriptor };
+		if (native) Object.defineProperty(PopStateEvent.prototype, 'hasUAVisualTransition', native);
 	});
-	await swipe(page, [edge, { x: 260, y: edge.y }], { ms: 400 });
 }
 
-test.describe('in the home screen app', () => {
-	test.skip(({ isMobile }) => !isMobile, 'a swipe from the edge is a phone gesture');
-	test.beforeEach(({ page }) => homeScreenApp(page));
-
-	test('a swipe from a game after rematches lands on Play, and another on Home', async ({
-		page
-	}) => {
-		test.setTimeout(120_000);
-		await fromHome(page);
-		for (let i = 0; i < 2; i++) {
-			await resignGame(page);
-			const finished = page.url();
-			await page.getByRole('dialog').getByRole('button', { name: 'Rematch' }).click();
-			await arrived(page, finished);
-		}
-		await swipeBack(page);
-		await expect(page).toHaveURL(/\/play(\?[^/]*)?$/);
-		await settled(page);
-		await swipeBack(page);
-		await expect(page).toHaveURL(/\/$/);
-	});
+test('swipes back and forward from a game after rematches walk Home, Play and the game', async ({
+	page,
+	isMobile
+}) => {
+	test.setTimeout(120_000);
+	const start = await fromHome(page);
+	for (let i = 0; i < 2; i++) {
+		await resignGame(page);
+		const finished = page.url();
+		await page.getByRole('dialog').getByRole('button', { name: 'Rematch' }).click();
+		await arrived(page, finished);
+	}
+	const game = page.url();
+	await swipeThrough(page, -1);
+	await expect(page).toHaveURL(/\/play(\?[^/]*)?$/);
+	await swipeThrough(page, -1);
+	await expect(page).toHaveURL(/\/$/);
+	await swipeThrough(page, 1);
+	await expect(page).toHaveURL(/\/play(\?[^/]*)?$/);
+	await swipeThrough(page, 1);
+	await expect(page).toHaveURL(game);
+	expect(await entries(page)).toBe(start + 2);
+	if (!isMobile) return;
+	// Back in the nav bar of the screen a swipe landed on walks the same entries.
+	const navBack = page.locator('header.navbar').getByRole('button', { name: 'Back' });
+	await navBack.click();
+	await expect(page).toHaveURL(/\/play(\?[^/]*)?$/);
+	await settled(page);
+	await navBack.click();
+	await expect(page).toHaveURL(/\/$/);
+	expect(await entries(page)).toBe(start + 2);
 });
