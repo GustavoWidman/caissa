@@ -39,7 +39,7 @@
 		width: 100%;
 		max-width: calc(var(--page-max, var(--column)) + 2 * var(--gutter));
 		margin-inline: auto;
-		padding: calc(var(--space-4) + var(--status-bar)) var(--space-4) var(--page-foot);
+		padding: calc(var(--space-4) + var(--status-bar)) var(--gutter) var(--page-foot);
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);
