@@ -8,6 +8,7 @@
 	import List from '#lib/ui/List.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
+	import IconTile from '#lib/ui/IconTile.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
 	import Screen from '../more/Screen.svelte';
 	import { accountView, addedText, errorText, passkeyText } from './account.ts';
@@ -150,6 +151,7 @@
 						subtitle="Keep your games, puzzles and settings on all your devices."
 						stacked={view.invite}
 					>
+						{#snippet media()}<IconTile icon="sync" tint="blue" />{/snippet}
 						{#snippet trailing()}
 							<span class="controls">
 								{#if view.invite}{@render inviteField()}{/if}
@@ -169,9 +171,12 @@
 					title="Link this device"
 					subtitle="To an account you already use on another device."
 					href={resolve('/account/link')}
-				/>
+				>
+					{#snippet media()}<IconTile icon="link" tint="teal" />{/snippet}
+				</ListRow>
 			{:else}
 				<ListRow title="Sync">
+					{#snippet media()}<IconTile icon="sync" tint="blue" />{/snippet}
 					{#snippet subtitle()}<span role="status">{view.status}</span>{/snippet}
 					{#snippet trailing()}
 						<Button size="sm" onclick={() => session.syncNow()} disabled={session.syncing}>

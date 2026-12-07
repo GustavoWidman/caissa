@@ -7,6 +7,7 @@
 	import { session } from '#lib/sync/session.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
+	import IconTile from '#lib/ui/IconTile.svelte';
 	import List from '#lib/ui/List.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
 	import { getStore } from '../../store.ts';
@@ -94,6 +95,7 @@
 			title="Games and settings"
 			subtitle={linked ? 'Synced with your other devices.' : 'Kept on this device only.'}
 		>
+			{#snippet media()}<IconTile icon="data" tint="blue" />{/snippet}
 			{#snippet trailing()}
 				<Button size="sm" onclick={exportData} disabled={!store}>Export</Button>
 				<Button size="sm" onclick={() => fileInput.click()} disabled={!store}>Import</Button>
@@ -108,6 +110,7 @@
 		</ListRow>
 		{#if offline.state.kind !== 'unsupported'}
 			<ListRow title="Offline puzzles">
+				{#snippet media()}<IconTile icon="puzzle" tint="orange" />{/snippet}
 				{#snippet subtitle()}<span class="tabular">{offlineNote}</span>{/snippet}
 				{#snippet trailing()}
 					{#if offline.state.kind === 'failed'}
@@ -125,6 +128,7 @@
 			</ListRow>
 		{/if}
 		<ListRow title="Erase all data">
+			{#snippet media()}<IconTile icon="trash" tint="red" />{/snippet}
 			{#snippet trailing()}
 				<Button
 					size="sm"
