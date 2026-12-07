@@ -147,7 +147,7 @@
 		{#if reaction}
 			<div class="said">
 				<span class="face"><Face spec={reaction.face} mood={reaction.mood} size={56} /></span>
-				<Bubble tail="start" fill="surface-2">
+				<Bubble tail="start">
 					<span class="visually-hidden">{bot?.name} says:</span>
 					{reaction.line}
 				</Bubble>

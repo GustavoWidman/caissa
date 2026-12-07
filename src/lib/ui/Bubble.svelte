@@ -11,19 +11,17 @@
 		 * bottom on the start and end.
 		 */
 		tailAt?: string;
-		/** `surface` floats over the screen; `surface-2` sits on a card. */
-		fill?: 'surface' | 'surface-2';
 		/** A `div` holds paragraphs of its own. */
 		as?: 'p' | 'div';
 		children: Snippet;
 	}
 
-	let { tail = 'bottom', tailAt, fill = 'surface', as = 'p', children }: Props = $props();
+	let { tail = 'bottom', tailAt, as = 'p', children }: Props = $props();
 </script>
 
 <svelte:element
 	this={as}
-	class="bubble {tail} {fill}"
+	class="bubble {tail}"
 	style:--tail-at={tailAt}
 	out:fade={{ duration: duration('base'), easing: easeIn }}
 >
@@ -31,29 +29,28 @@
 </svelte:element>
 
 <style>
+	/*
+	 * A voice: white with dark words in both themes, set apart from the app's own panels. It takes
+	 * the light theme's colours, so what it holds reads dark on it. Over a light page a hairline
+	 * edges it.
+	 */
 	.bubble {
 		--tail-at: 0.75rem;
-		--tail-fill: var(--surface);
+		--bubble-edge: var(--border-strong);
+		color-scheme: light;
 		position: relative;
 		width: fit-content;
 		max-width: 100%;
 		padding: var(--space-2) var(--space-3);
-		border: 1px solid var(--border-strong);
+		border: 1px solid var(--bubble-edge);
 		border-radius: var(--radius-lg);
-		background: var(--tail-fill);
-		color: var(--text);
+		background: var(--speech);
+		box-shadow: var(--shadow-1);
+		color: var(--on-speech);
 		font-size: var(--text-sm);
 		font-weight: var(--weight-medium);
 		line-height: var(--leading-snug);
 		animation: enter var(--dur) var(--ease-out);
-	}
-
-	.surface {
-		box-shadow: var(--shadow-2);
-	}
-
-	.surface-2 {
-		--tail-fill: var(--surface-2);
 	}
 
 	.bubble::after {
@@ -61,8 +58,8 @@
 		position: absolute;
 		width: 0.625rem;
 		height: 0.625rem;
-		border: 1px solid var(--border-strong);
-		background: var(--tail-fill);
+		border: 1px solid var(--bubble-edge);
+		background: var(--speech);
 		rotate: 45deg;
 	}
 
