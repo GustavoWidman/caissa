@@ -186,9 +186,7 @@ for (const phone of PHONES)
 			expect(game.onGutter).toBe(true);
 		});
 
-		test.fixme('a review, a puzzle and the analysis board keep the same gutter', async ({
-			page
-		}) => {
+		test('a review, a puzzle and the analysis board keep the same gutter', async ({ page }) => {
 			await asPhone(page, phone);
 			for (const go of [
 				() => openReview(page, 'e2e-history-00'),
