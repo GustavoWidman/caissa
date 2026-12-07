@@ -708,6 +708,7 @@
 		border-radius: 4px;
 		background: var(--white-side);
 		color: var(--black-side);
+		font-family: var(--font-display);
 		font-weight: var(--weight-heavy);
 		text-align: center;
 	}

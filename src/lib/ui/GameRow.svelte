@@ -86,7 +86,9 @@
 	.name {
 		min-width: 0;
 		overflow: hidden;
-		font-weight: var(--weight-medium);
+		color: var(--text-strong);
+		font-family: var(--font-display);
+		font-weight: var(--weight-bold);
 		white-space: nowrap;
 		text-overflow: ellipsis;
 	}

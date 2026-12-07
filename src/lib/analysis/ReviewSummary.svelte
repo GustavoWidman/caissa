@@ -152,6 +152,7 @@
 		padding: var(--space-half) var(--space-2);
 		border-radius: var(--radius-sm);
 		font-size: var(--text-xl);
+		font-family: var(--font-display);
 		font-weight: var(--weight-heavy);
 		text-align: center;
 		line-height: var(--leading-tight);
@@ -228,6 +229,7 @@
 	.rating {
 		width: 2.5rem;
 		text-align: center;
+		font-family: var(--font-display);
 		font-weight: var(--weight-heavy);
 	}
 

@@ -119,7 +119,9 @@
 	}
 
 	.name {
-		font-weight: var(--weight-medium);
+		color: var(--text-strong);
+		font-family: var(--font-display);
+		font-weight: var(--weight-bold);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;

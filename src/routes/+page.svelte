@@ -191,6 +191,7 @@
 		align-items: center;
 		height: calc(var(--text-2xl) * 1.2);
 		font-size: var(--text-2xl);
+		font-family: var(--font-display);
 		font-weight: var(--weight-heavy);
 		line-height: var(--leading-tight);
 	}

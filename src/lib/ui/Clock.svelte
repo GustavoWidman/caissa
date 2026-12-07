@@ -29,8 +29,10 @@
 		height: 2.5rem;
 		padding: 0 var(--space-3);
 		border-radius: var(--radius-md);
+		font-family: var(--font-display);
 		font-size: var(--text-xl);
-		font-weight: var(--weight-medium);
+		font-weight: var(--weight-bold);
+		font-variant-numeric: tabular-nums;
 		background: var(--surface-3);
 		color: var(--text-muted);
 	}

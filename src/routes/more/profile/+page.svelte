@@ -160,6 +160,7 @@
 		display: flex;
 		flex-direction: column;
 		font-size: var(--text-2xl);
+		font-family: var(--font-display);
 		font-weight: var(--weight-heavy);
 		line-height: var(--leading-tight);
 	}
