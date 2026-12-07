@@ -211,6 +211,25 @@ describe('GameSession against a bot', () => {
 		expect(disposed).toBe(1);
 	});
 
+	it('lends the review the bot’s engine once the bot has started it, and starts no other', async () => {
+		const h = harness();
+		let lend: (() => Promise<Engine> | undefined) | undefined;
+		const deps: SessionDeps = {
+			...h.deps,
+			reviewAhead: (_, engine) => {
+				lend = engine;
+				return { update: () => undefined, dispose: () => undefined };
+			}
+		};
+		const session = open(record(), { ...h, deps });
+		expect(lend?.()).toBeUndefined();
+		session.move('e2e4' as Uci);
+		await botMoves();
+		expect(session.record.moves).toHaveLength(2);
+		expect(await lend?.()).toBeDefined();
+		expect(h.engines.count).toBe(1);
+	});
+
 	it('ignores moves out of turn and illegal moves', async () => {
 		const session = open(record(), harness());
 		expect(session.move('e2e5' as Uci)).toBe(false);
