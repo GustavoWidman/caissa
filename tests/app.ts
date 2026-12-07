@@ -69,6 +69,106 @@ export async function installed(page: Page) {
 	await controlled(page);
 }
 
+/**
+ * The phone as the installed home screen app, on an iPhone 16 Pro: a 402x812 page under an
+ * opaque status bar, with the home indicator's 34 px below, and `navigator.standalone` set, as
+ * iOS sets it for a home screen app.
+ */
+export async function homeScreenApp(page: Page) {
+	await page.setViewportSize({ width: 402, height: 812 });
+	await page.addInitScript(() => {
+		Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true });
+	});
+}
+
+/** A point on the page, in CSS pixels from its top left corner. */
+export interface Point {
+	readonly x: number;
+	readonly y: number;
+}
+
+/**
+ * A finger put down on the first point, moved through the others at an even pace over `ms`, a
+ * move each frame, and lifted, unless `lift` is false. The touch events go to what lies under
+ * the first point, as a touch screen sends them. Playwright's touch screen only taps.
+ */
+export async function swipe(
+	page: Page,
+	points: readonly Point[],
+	{ ms = 250, lift = true }: { ms?: number; lift?: boolean } = {}
+) {
+	await page.evaluate(
+		([points, ms, lift]) =>
+			new Promise<void>((done) => {
+				const [first] = points;
+				const target = document.elementFromPoint(first!.x, first!.y) ?? document.body;
+				(window as unknown as { finger: Element }).finger = target;
+				const touch = ({ x, y }: { x: number; y: number }) => ({
+					identifier: 1,
+					target,
+					clientX: x,
+					clientY: y,
+					pageX: x + scrollX,
+					pageY: y + scrollY,
+					screenX: x,
+					screenY: y
+				});
+				const send = (type: string, at: { x: number; y: number }, down: boolean) => {
+					const event = new Event(type, { bubbles: true, cancelable: true, composed: true });
+					const touches = down ? [touch(at)] : [];
+					Object.defineProperties(event, {
+						touches: { value: touches },
+						targetTouches: { value: touches },
+						changedTouches: { value: [touch(at)] }
+					});
+					target.dispatchEvent(event);
+				};
+				// Where the finger is a share `f` of the way along the path.
+				const lengths = points
+					.slice(1)
+					.map((p, i) => Math.hypot(p.x - points[i]!.x, p.y - points[i]!.y));
+				const total = lengths.reduce((a, b) => a + b, 0);
+				const at = (f: number) => {
+					let left = f * total;
+					for (let i = 0; i < lengths.length; i++) {
+						const [a, b, length] = [points[i]!, points[i + 1]!, lengths[i]!];
+						if (left <= length || i === lengths.length - 1) {
+							const t = length ? Math.min(1, left / length) : 1;
+							return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+						}
+						left -= length;
+					}
+					return first!;
+				};
+				send('touchstart', first!, true);
+				const start = performance.now();
+				const step = () => {
+					const f = ms ? Math.min(1, (performance.now() - start) / ms) : 1;
+					send('touchmove', at(f), true);
+					if (f < 1) return requestAnimationFrame(step);
+					if (lift) send('touchend', at(1), false);
+					done();
+				};
+				requestAnimationFrame(step);
+			}),
+		[points, ms, lift] as const
+	);
+}
+
+/** Lifts the finger a `swipe` left down at `point`. */
+export const lift = (page: Page, point: Point) =>
+	page.evaluate(({ x, y }) => {
+		const target = (window as unknown as { finger: Element }).finger;
+		const event = new Event('touchend', { bubbles: true, cancelable: true, composed: true });
+		const touch = { identifier: 1, target, clientX: x, clientY: y, pageX: x, pageY: y };
+		Object.defineProperties(event, {
+			touches: { value: [] },
+			targetTouches: { value: [] },
+			changedTouches: { value: [touch] }
+		});
+		target.dispatchEvent(event);
+	}, point);
+
 /** Another device of the player's: a fresh browser context with this project's device. */
 export async function newDevice(
 	browser: Browser,

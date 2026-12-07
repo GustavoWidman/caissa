@@ -4,13 +4,14 @@
 	import { on } from 'svelte/events';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { afterNavigate, beforeNavigate, onNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, onNavigate, type OnNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { loadPieceSet } from '#lib/board/themes.ts';
 	import { ownFaceSpec } from '#lib/faces/own.ts';
 	import ShortcutsSheet from '#lib/keys/ShortcutsSheet.svelte';
-	import { SCREEN_MOTION, moveOf, screenOf, type Tab } from '#lib/shell/screens.ts';
+	import { SCREEN_MOTION, moveOf, screenOf, type Motion, type Tab } from '#lib/shell/screens.ts';
+	import { followSwipe, swipeMotion, watchSwipeBack } from '#lib/shell/swipe.ts';
 	import Sidebar, { type NavItem } from '#lib/shell/Sidebar.svelte';
 	import UpdateBar from '#lib/shell/UpdateBar.svelte';
 	import { update } from '#lib/shell/update.svelte.ts';
@@ -135,7 +136,8 @@
 	/**
 	 * Every move between screens runs a view transition, drawn as `SCREEN_MOTION` says for the
 	 * move and the layout. A step the browser already animated itself, as Safari does a swipe
-	 * back, and reduced motion, change the screen at once.
+	 * back, and reduced motion, change the screen at once. A swipe back from the screen's edge
+	 * runs one whose frames the finger sets (src/lib/shell/swipe.ts).
 	 *
 	 * The router puts a screen up once its transition is ready, even one that a newer navigation,
 	 * such as a back gesture, overtook while it waited. So each navigation waits for the one before
@@ -149,17 +151,12 @@
 			() => undefined,
 			() => undefined
 		);
-		if (!document.startViewTransition || prefersReducedMotion.current) return before;
-		if (!navigation.from || !navigation.to) return before;
-		if (navigation.type === 'popstate' && animated) return before;
-		const move = moveOf(
-			screenOf(navigation.from.route.id, navigation.from.url),
-			screenOf(navigation.to.route.id, navigation.to.url),
-			navigation.type === 'popstate' && (navigation.delta ?? 0) < 0
-		);
-		if (!move) return before;
+		const swipe = swipeMotion(navigation);
+		if (!document.startViewTransition || swipe === 'restore') return before;
+		const motion = swipe ?? motionOf(navigation);
+		if (!motion) return before;
 		const root = document.documentElement;
-		root.dataset.navigation = SCREEN_MOTION[phone.current ? 'phone' : 'desktop'][move];
+		root.dataset.navigation = motion;
 		return new Promise((ready) => {
 			const transition = document.startViewTransition(async () => {
 				await before;
@@ -167,12 +164,25 @@
 				await navigation.complete;
 			});
 			running = transition;
+			if (swipe) followSwipe(transition);
 			// One that a newer transition skipped leaves the newer one's motion in place.
 			void transition.finished.finally(() => {
 				if (running === transition) delete root.dataset.navigation;
 			});
 		});
 	});
+
+	/** How the screen moves on a navigation, or null to change it at once. */
+	function motionOf(navigation: OnNavigate): Motion | null {
+		if (prefersReducedMotion.current || !navigation.from || !navigation.to) return null;
+		if (navigation.type === 'popstate' && animated) return null;
+		const move = moveOf(
+			screenOf(navigation.from.route.id, navigation.from.url),
+			screenOf(navigation.to.route.id, navigation.to.url),
+			navigation.type === 'popstate' && (navigation.delta ?? 0) < 0
+		);
+		return move && SCREEN_MOTION[phone.current ? 'phone' : 'desktop'][move];
+	}
 
 	afterNavigate(() => void library.refresh());
 
@@ -230,6 +240,7 @@
 	});
 
 	onMount(unlockAudioOnGesture);
+	onMount(watchSwipeBack);
 	onMount(watchKeyboard);
 	// WebKit on iOS applies :active on touch only while a touchstart listener exists.
 	onMount(() => on(document, 'touchstart', () => undefined, { passive: true }));
