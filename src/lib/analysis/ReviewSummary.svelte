@@ -210,6 +210,10 @@
 
 	/* On a short phone the rows close up and the graph gives up height, so it all still shows. */
 	@media (max-width: 759px) and (max-height: 700px) {
+		.counts {
+			line-height: var(--leading-tight);
+		}
+
 		.counts td,
 		.counts th {
 			padding-block: 1px;
