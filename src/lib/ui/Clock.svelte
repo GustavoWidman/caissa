@@ -1,3 +1,9 @@
+<!--
+	@component
+	A player's time: a box in the side's colour, white for White and dark for Black, whichever
+	is to move. The running clock shows a dial whose hand steps with the seconds, and its digits
+	at full strength; the other's sit back. Low time turns the running box red.
+-->
 <script lang="ts">
 	import type { Color } from '#lib/chess/types.ts';
 	import { formatClock } from './format.ts';
@@ -14,36 +20,92 @@
 	let { ms, color, running = false, lowMs = 20_000 }: Props = $props();
 
 	const low = $derived(running && ms <= lowMs);
+	/** The dial's hand steps a quarter turn each time a second goes, with the digits. */
+	const turn = $derived(-Math.floor(ms / 1000) * 90);
 </script>
 
-<span class="clock tabular {color}" class:running class:low role="timer">
-	{formatClock(ms)}
+<span class="clock {color}" class:running class:low role="timer">
+	<svg class="dial" viewBox="0 0 20 20" aria-hidden="true">
+		<circle cx="10" cy="10" r="7.25" />
+		<path class="hand" d="M10 10V5.5" style:rotate="{turn}deg" />
+	</svg>
+	<span class="digits">{formatClock(ms)}</span>
 </span>
 
 <style>
+	/*
+	 * The box's colour is its side's and never changes with the turn, so passing the turn only
+	 * brings the digits forward and starts the dial, in one frame: no frame crosses a grey.
+	 */
 	.clock {
 		display: inline-flex;
 		align-items: center;
-		justify-content: flex-end;
-		min-width: 5.5rem;
-		height: 2.5rem;
-		padding: 0 var(--space-3);
-		border-radius: var(--radius-md);
+		justify-content: space-between;
+		gap: var(--space-1);
+		min-width: 5.75rem;
+		height: 2rem;
+		padding: 0 0.375rem;
+		border-radius: var(--radius-sm);
 		font-family: var(--font-display);
-		font-size: var(--text-xl);
+		font-size: 1.5rem;
 		font-weight: var(--weight-bold);
 		font-variant-numeric: tabular-nums;
-		background: var(--surface-3);
-		color: var(--text-muted);
+		line-height: var(--leading-none);
+		letter-spacing: -0.01em;
 	}
 
-	/* The turn passes in one frame: a fade of face and digits would cross one grey where the digits vanish. */
+	.white {
+		--ink: var(--on-clock-white);
+		background: var(--clock-white);
+		box-shadow: inset 0 0 0 1px var(--clock-white-edge);
+	}
+
+	.black {
+		--ink: var(--on-clock-black);
+		background: var(--clock-black);
+		box-shadow: inset 0 0 0 1px var(--clock-black-edge);
+	}
+
+	.white {
+		color: var(--on-clock-white-idle);
+	}
+
+	.black {
+		color: var(--on-clock-black-idle);
+	}
+
 	.running {
-		background: var(--clock-active);
-		color: var(--on-clock-active);
+		color: var(--ink);
 	}
 
 	.low {
-		color: var(--clock-low);
+		--ink: var(--on-clock-low);
+		background: var(--clock-low);
+		box-shadow: none;
+	}
+
+	.digits {
+		margin-left: auto;
+	}
+
+	.dial {
+		flex: none;
+		width: 1rem;
+		height: 1rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: round;
+		opacity: 0;
+		transition: opacity var(--dur-fast) var(--ease-out);
+	}
+
+	.running .dial {
+		opacity: 1;
+	}
+
+	.hand {
+		transform-origin: 10px 10px;
+		transition: rotate var(--dur-fast) var(--ease-out);
 	}
 </style>
