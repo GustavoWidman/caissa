@@ -76,7 +76,7 @@
 }
 
 .board-frame square.last-move {
-	background-color: rgb(247 222 92 / 0.38);
+	background-color: var(--mark-move);
 }
 
 .board-frame.classed square.last-move {
@@ -84,7 +84,7 @@
 }
 
 .board-frame square.selected {
-	background-color: rgb(247 222 92 / 0.52);
+	background-color: var(--mark-move);
 }
 
 .board-frame square.check {
@@ -220,9 +220,13 @@
 	background-color: var(--arrow-hint);
 }
 
-.board-frame square.highlight.brush-yellow,
-.board-frame square.highlight.brush-best {
+.board-frame square.highlight.brush-yellow {
 	background-color: var(--arrow-best);
+}
+
+/* A hint marks the square of the piece to move. */
+.board-frame square.highlight.brush-best {
+	background-color: var(--mark-hint);
 }
 
 .board-frame .move-badge {
