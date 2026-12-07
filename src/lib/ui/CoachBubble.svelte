@@ -90,8 +90,8 @@
 {/if}
 
 <style>
+	/* A tone or a move class sets --accent; without one the headline takes the text colour where it sits. */
 	.coach {
-		--accent: var(--text);
 		animation: enter var(--dur) var(--ease);
 	}
 
@@ -166,7 +166,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
-		color: color-mix(in srgb, var(--accent) 70%, var(--text));
+		color: color-mix(in srgb, var(--accent, var(--text)) 70%, var(--text));
 		font-size: var(--text-sm);
 		font-weight: var(--weight-medium);
 	}
@@ -174,7 +174,7 @@
 	.headline {
 		font-weight: var(--weight-medium);
 		line-height: var(--leading-snug);
-		color: color-mix(in srgb, var(--accent) 55%, var(--text));
+		color: color-mix(in srgb, var(--accent, var(--text)) 55%, var(--text));
 	}
 
 	.spoken .headline {
