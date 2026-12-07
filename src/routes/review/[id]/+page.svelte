@@ -76,8 +76,6 @@
 	};
 
 	const desktop = new MediaQuery('(min-width: 760px)');
-	/** Whether a phone has the height for the moves under the board as well as the coach whole. */
-	const roomy = new MediaQuery('(min-height: 701px)');
 	const session = new ReviewSession();
 	/** The summary, or move by move: `?step=moves`, a step pushed within the screen. */
 	const mode = $derived(page.url.searchParams.get('step') === 'moves' ? 'moves' : 'summary');
@@ -425,11 +423,6 @@
 	/>
 {/snippet}
 
-<!-- On a phone the graph stands in the row over the board, where it has the same height on any. -->
-{#snippet graphRow()}
-	<div class="row-graph">{@render graph()}</div>
-{/snippet}
-
 <!-- On a phone the moves run under the board, the one on the board in the middle. -->
 {#snippet movesStrip()}
 	<MoveList
@@ -441,7 +434,11 @@
 	/>
 {/snippet}
 
-<!-- A wider screen has the evaluation bar beside the board, and the graph in the card. -->
+<!--
+	A wider screen has the evaluation bar beside the board, and the graph in the card. A phone has
+	the graph on the summary, where a tap on it starts the review there, and gives the room over
+	the board to the coach.
+-->
 {#snippet evalBar()}
 	<EvalBar {score} {orientation} />
 {/snippet}
@@ -474,6 +471,13 @@
 	</div>
 {/snippet}
 
+<!-- The evaluation after the move, in plain figures, for the side ahead. -->
+{#snippet evalText()}
+	{#if score}
+		<span class="eval tabular" title="Evaluation">{signedScore(score)}</span>
+	{/if}
+{/snippet}
+
 {#snippet retryActions()}
 	{#if retry.kind === 'off'}
 		{#if hasBest}
@@ -495,31 +499,31 @@
 	{/if}
 {/snippet}
 
-<!--
-	The coach on the move on the board, and under it the evaluation there and what to do next. On
-	a phone it fills the height under the board, its buttons at the foot.
--->
+<!-- The coach on the move on the board: over a phone's board, or in the card beside a wider one. -->
+{#snippet coach(variant: 'card' | 'board')}
+	<CoachBubble
+		tone={note.note.tone}
+		headline={said.headline}
+		mover={said.mover}
+		body={said.body}
+		moveClass={note.moveClass}
+		{variant}
+		faceSize={48}
+	/>
+{/snippet}
+
+<!-- On a phone, under the moves: the evaluation and what to do next. -->
+{#snippet actionRow()}
+	{@render evalText()}
+	<div class="panel-actions">{@render retryActions()}</div>
+{/snippet}
+
+<!-- The coach in the card, and under it the evaluation there and what to do next. -->
 {#snippet coachPanel()}
 	<div class="coach-panel">
-		<CoachBubble
-			tone={note.note.tone}
-			headline={said.headline}
-			mover={said.mover}
-			body={said.body}
-			moveClass={note.moveClass}
-			variant={desktop.current ? 'card' : 'speech'}
-			faceSize={desktop.current ? 48 : 56}
-		/>
+		{@render coach('card')}
 		<div class="panel-foot">
-			{#if score}
-				<span
-					class="eval tabular"
-					class:black={signedScore(score).includes('−')}
-					title="Evaluation"
-				>
-					{signedScore(score)}
-				</span>
-			{/if}
+			{@render evalText()}
 			<div class="panel-actions">{@render retryActions()}</div>
 		</div>
 	</div>
@@ -541,46 +545,49 @@
 	{/if}
 {/snippet}
 
+{#snippet phoneCoach()}{@render coach('board')}{/snippet}
+
 {#if phase.kind === 'missing'}
 	<p class="missing">
 		This game is not on this device.
 		<Button size="sm" variant="ghost" href={resolve('/games')}>Your games</Button>
 	</p>
 {:else if game && players}
+	{#snippet topBar()}
+		<PlayerBar
+			name={players[top].name}
+			face={players[top].face}
+			rating={ratingOf(game[top])}
+			color={top}
+			fen={view.fen}
+		/>
+	{/snippet}
+	{#snippet ownBar()}
+		<PlayerBar
+			name={players[orientation].name}
+			face={players[orientation].face}
+			rating={ratingOf(game[orientation])}
+			color={orientation}
+			fen={view.fen}
+		/>
+	{/snippet}
+
 	<!--
-		On a phone the move step leaves out the player bars, whom the summary names, to keep the board
-		as wide as the screen and the coach's note whole under it, with its buttons.
+		On a phone the move step leaves out the player bars, whom the summary names: the coach speaks
+		over the board, and under it come the moves, what to do on the move, and the steps.
 	-->
 	<BoardScreen
 		screen="review"
 		phoneBoard={desktop.current || mode === 'moves'}
-		phoneBars={false}
+		opponent={desktop.current ? topBar : undefined}
+		own={desktop.current ? ownBar : undefined}
 		evaluation={desktop.current ? evalBar : undefined}
-		over={graphRow}
-		strip={roomy.current ? movesStrip : undefined}
+		speech={phoneCoach}
+		strip={movesStrip}
+		actions={actionRow}
 		message={desktop.current && mode === 'summary' ? undefined : message}
 		--desk-message="13.5rem"
-		--phone-message="9.5rem"
 	>
-		{#snippet opponent()}
-			<PlayerBar
-				name={players[top].name}
-				face={players[top].face}
-				rating={ratingOf(game[top])}
-				color={top}
-				fen={view.fen}
-			/>
-		{/snippet}
-		{#snippet own()}
-			<PlayerBar
-				name={players[orientation].name}
-				face={players[orientation].face}
-				rating={ratingOf(game[orientation])}
-				color={orientation}
-				fen={view.fen}
-			/>
-		{/snippet}
-
 		{#snippet board()}
 			<Board
 				fen={view.fen}
@@ -595,13 +602,15 @@
 		{/snippet}
 
 		{#snippet controls()}
-			<Toolbar
-				label="Review controls"
-				tools={steps}
-				variant="tile"
-				decision={mode === 'summary' ? startChoice : undefined}
-				decisionKey="summary"
-			/>
+			<div class="steps" class:keys={!desktop.current && mode === 'moves'}>
+				<Toolbar
+					label="Review controls"
+					tools={steps}
+					variant={desktop.current || mode === 'summary' ? 'tile' : 'bar'}
+					decision={mode === 'summary' ? startChoice : undefined}
+					decisionKey="summary"
+				/>
+			</div>
 		{/snippet}
 
 		{#snippet head()}
@@ -677,21 +686,12 @@
 		}
 	}
 
-	/*
-	 * The coach over the evaluation and the buttons. On a phone it fills the height under the
-	 * board, a little way down from it, with its buttons at the foot and clear of Read more.
-	 */
+	/* The coach over the evaluation and the buttons. */
 	.coach-panel {
 		flex: 1 0 auto;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
-	}
-
-	@media (max-width: 759px) {
-		.coach-panel {
-			padding: var(--space-1) 0;
-		}
 	}
 
 	.panel-foot {
@@ -701,7 +701,6 @@
 		gap: var(--space-2);
 		min-height: var(--touch-target);
 		margin-top: auto;
-		padding-inline-end: var(--more-room, 0px);
 	}
 
 	.panel-actions {
@@ -711,32 +710,23 @@
 		gap: var(--space-2);
 	}
 
-	/* The evaluation after the move: a chip in the colour of the side ahead. */
+	/* The evaluation after the move, in figures as bold as the buttons' labels beside it. */
 	.eval {
 		flex: none;
-		min-width: 3.5rem;
-		padding: var(--space-1) var(--space-2);
-		border-radius: var(--radius-sm);
-		background: var(--raised-white);
-		box-shadow: var(--raised-white-shadow);
-		color: var(--black-side);
+		color: var(--text-strong);
 		font-family: var(--font-display);
-		font-size: var(--text-sm);
+		font-size: var(--text-lg);
 		font-weight: var(--weight-heavy);
 		line-height: var(--leading-tight);
-		text-align: center;
 	}
 
-	.eval.black {
-		background: var(--raised-black);
-		box-shadow: var(--raised-black-shadow);
-		color: var(--white-side);
+	.steps {
+		display: contents;
 	}
 
-	.row-graph {
-		--graph-height: 100%;
-		height: 100%;
-		padding: var(--space-1) var(--space-3);
+	/* A phone's steps, under the row of what to do, are as tall as the row leaves them. */
+	.keys :global(.tool) {
+		min-height: 0;
 	}
 
 	.summary-pane {

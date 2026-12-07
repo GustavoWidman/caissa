@@ -5,25 +5,20 @@
 	offers moves the board or the controls.
 
 	On a phone, top to bottom, under the nav bar or the status bar:
-	- the row over the board, `--bar` tall on every screen: the upper player's bar (`opponent`),
-	  or else the evaluation bar, or else `over`;
+	- `speech`: who speaks, over the board, taking the height the rows leave, at least a small
+	  bubble's and the room over it: a game's voices, the coach, or the engine's lines;
+	- `opponent`: a slim row over the board, such as the upper player's;
 	- `board`: a square as wide as the screen, or as the height left allows;
-	- `evaluation`, when the upper player's bar takes the row over the board: its row;
-	- `own`: the lower player's bar;
-	- `strip`: one row under the board, such as the moves;
-	- `message`: whatever the height left is, at least `--phone-message`, holding what is said
-	  (the coach, a notice, a prompt). What runs longer shows its first lines fading out, with Read more
-	  under them, which opens it whole over the foot of the board, and Show less, which closes it.
-	  Content as wide as the area keeps `--more-room` free at its end for that button;
-	- `controls`: the toolbar, or the choice that stands in for it, `--controls` tall;
-	then the home indicator, or the tab bar on a tab's screen. Without `phoneBoard`, only the
-	message area and the controls.
-
-	With `speech`, a game's phone layout, the voices stand over the board instead of a message
-	area under it: `speech`, taking the height the rows leave, at least a small bubble's and the
-	room over it; the upper
-	player's slim row; the board; the evaluation, when shown; the lower player's slim row; the
-	strip; and the controls. Every block but the board keeps to one side gutter, `--gutter`.
+	- `evaluation`: its row, when shown;
+	- `own`: a slim row under the board, such as the lower player's;
+	- `strip`: one row, such as the moves;
+	- `actions`: a row of what to do on the move on the board, such as a review's Best and
+	  Retry, in place of `own`, taking its height and some of the controls';
+	- `controls`: the toolbar, or the choice that stands in for it;
+	then the home indicator, or the tab bar on a tab's screen. Every block but the board keeps to
+	one side gutter, `--gutter`. The rows under the board come to the same height on every screen,
+	so every board screen at the same size draws the same board in the same place. Without
+	`phoneBoard`, only the message area, as tall as the screen leaves, and the controls.
 
 	On a wider screen the board stands between the two bars, with room over the upper bar and a
 	gutter to its left for the evaluation bar. Beside it a card as
@@ -32,15 +27,10 @@
 	`--desk-message` and `--desk-controls`, set by the screen. With `messageFirst` the message
 	stands under the head, over the panel. Without `message` the panel takes its height as well,
 	as a review's summary does.
-
-	On a phone the board's size comes from the height left once the tallest set of rows any screen
-	has is set aside, so every board screen at the same size draws the same board in the same place;
-	a game's, with its voices over it, stands lower.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import Icon from '#lib/ui/Icon.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import { screenBack } from '#lib/ui/back.svelte.ts';
 
@@ -49,26 +39,30 @@
 		screen: 'game' | 'review' | 'puzzle' | 'analysis';
 		/** Whether a nav bar stands over the screen on a phone. */
 		nav?: boolean;
-		/** Whether a phone shows the player bars; a wider screen always keeps their rows. */
-		phoneBars?: boolean;
 		/**
-		 * Whether a phone shows the board, with its bars, evaluation and strip. Without it the
-		 * message area takes the height over the controls, as a review's summary does.
+		 * Whether a phone shows the board, with its rows. Without it the message area takes the
+		 * height over the controls, as a review's summary does.
 		 */
 		phoneBoard?: boolean;
+		/** The upper player's bar, or on a phone any slim row over the board. */
 		opponent?: Snippet;
+		/** The lower player's bar, or on a phone any slim row under the board. */
 		own?: Snippet;
 		/** The evaluation bar, when the screen shows one. */
 		evaluation?: Snippet;
-		/** A phone's row over the board, when neither a player's bar nor the evaluation takes it. */
-		over?: Snippet;
 		board: Snippet;
 		/** A phone's row under the lower bar. */
 		strip?: Snippet;
-		/** What is said. Every phone layout has the area; a wider one only with this. */
+		/** A phone's row of what to do on the move on the board, in place of `own`. */
+		actions?: Snippet;
+		/** What is said: a wider screen's message area, or a phone's without a board. */
 		message?: Snippet;
-		controls: Snippet;
-		/** Who speaks, over a phone's board, in place of the message area under it. */
+		/**
+		 * The toolbar. A phone's board screen under the tab bar has none: the tab bar stands where
+		 * it would, as tall.
+		 */
+		controls?: Snippet;
+		/** Who speaks, over a phone's board. */
 		speech?: Snippet;
 		/** Whether a wider screen's message stands under the head, over the panel. */
 		messageFirst?: boolean;
@@ -83,14 +77,13 @@
 	let {
 		screen,
 		nav = true,
-		phoneBars = true,
 		phoneBoard = true,
 		opponent,
 		own,
 		evaluation,
-		over,
 		board,
 		strip,
+		actions,
 		message,
 		controls,
 		speech,
@@ -101,25 +94,6 @@
 	}: Props = $props();
 
 	const wide = new MediaQuery('(min-width: 760px)');
-
-	/** The phone's message area, what it holds, and the board over it. */
-	let area = $state(0);
-	let said = $state(0);
-	let boardHeight = $state(0);
-	/** Whether what is said runs longer than the message area, which then shows More. */
-	const long = $derived(said > area + 1);
-	/** The room under what is said, opened, for Show less: `.room`'s height. */
-	const ROOM = 36;
-	/** Whether all of it shows, over the foot of the board. */
-	let open = $state(false);
-	/** How tall it opens: whole, or as much as three quarters of the board leaves room for. */
-	const openHeight = $derived(Math.min(said + ROOM, area + 0.75 * boardHeight));
-
-	// What is said next starts closed.
-	$effect(() => {
-		void said;
-		open = false;
-	});
 </script>
 
 <div class="board-screen {screen}" data-board-screen={screen} {...data}>
@@ -151,70 +125,32 @@
 				{#if message && !messageFirst}
 					<div class="message" data-region="message">{@render message()}</div>
 				{/if}
-				<div class="controls" data-region="controls">{@render controls()}</div>
+				<div class="controls" data-region="controls">{@render controls?.()}</div>
 			</aside>
 		</div>
-	{:else if speech}
+	{:else if phoneBoard}
 		<div class="column speaking" class:nav class:evaluated={!!evaluation}>
-			<div class="speech" data-region="speech" data-gutter>{@render speech()}</div>
-			<div class="slim" data-region="opponent" data-gutter>{@render opponent?.()}</div>
+			<div class="speech" data-region="speech" data-gutter>{@render speech?.()}</div>
+			{#if opponent}
+				<div class="slim" data-region="opponent" data-gutter>{@render opponent()}</div>
+			{/if}
 			<div class="board-row" data-region="board">{@render board()}</div>
 			{#if evaluation}
 				<div class="evaluation under" data-gutter>{@render evaluation()}</div>
 			{/if}
-			<div class="slim" data-region="own" data-gutter>{@render own?.()}</div>
+			{#if own}<div class="slim" data-region="own" data-gutter>{@render own()}</div>{/if}
 			{#if strip}<div class="strip" data-region="strip" data-gutter>{@render strip()}</div>{/if}
-			<div class="controls" data-region="controls" data-gutter>{@render controls()}</div>
+			{#if actions}
+				<div class="actions" data-region="actions" data-gutter>{@render actions()}</div>
+			{/if}
+			{#if controls}
+				<div class="controls" data-region="controls" data-gutter>{@render controls()}</div>
+			{/if}
 		</div>
 	{:else}
 		<div class="column" class:nav>
-			{#if phoneBoard}
-				<div class="over" data-region="top">
-					{#if phoneBars && opponent}
-						<div class="bar" data-region="opponent">{@render opponent()}</div>
-					{:else if evaluation}
-						<div class="evaluation">{@render evaluation()}</div>
-					{:else}
-						{@render over?.()}
-					{/if}
-				</div>
-				<div class="board-row" data-region="board" bind:clientHeight={boardHeight}>
-					{@render board()}
-				</div>
-				{#if evaluation && phoneBars && opponent}
-					<div class="evaluation under">{@render evaluation()}</div>
-				{/if}
-				{#if phoneBars && own}
-					<div class="bar" data-region="own">{@render own()}</div>
-				{/if}
-				{#if strip}<div class="strip" data-region="strip">{@render strip()}</div>{/if}
-			{/if}
-			<div class="message" data-region="message" bind:clientHeight={area}>
-				<div
-					class="said"
-					class:open
-					class:fade-foot={long && !open}
-					style:height={open ? `${openHeight}px` : '100%'}
-				>
-					<div class="saying" class:long bind:clientHeight={said}>
-						{@render message?.()}
-					</div>
-					{#if open}<div class="room"></div>{/if}
-				</div>
-				{#if long}
-					<button
-						type="button"
-						class="more hit-area"
-						aria-expanded={open}
-						aria-label={open ? 'Show less' : 'Read more'}
-						title={open ? 'Show less' : 'Read more'}
-						onclick={() => (open = !open)}
-					>
-						<span class="turn" class:up={open}><Icon name="chevron" size={16} /></span>
-					</button>
-				{/if}
-			</div>
-			<div class="controls" data-region="controls">{@render controls()}</div>
+			<div class="message" data-region="message">{@render message?.()}</div>
+			<div class="controls" data-region="controls">{@render controls?.()}</div>
 		</div>
 	{/if}
 </div>
@@ -267,17 +203,12 @@
 	 * bar above, the home indicator or the tab bar below.
 	 */
 	.column {
-		--strip: 3rem;
 		--controls: 4.25rem;
-		--message-min: var(--phone-message, 5rem);
-		/* The least height of the message area that the board's size sets aside. */
-		--message-floor: 5rem;
 		--eval-row: calc(18px + var(--space-2));
 		--above: var(--status-bar);
 		--below: calc(var(--tabbar-height) + var(--safe-bottom));
-		--rows: calc(2 * var(--bar) + var(--strip) + var(--controls) + var(--message-floor));
 		/*
-		 * Under a tab's screen the tab bar takes the room of the lower player's bar, which the one
+		 * Under a tab's screen the tab bar stands where the controls would, as tall, which the one
 		 * board screen that is a tab has none of, so every board screen sets aside the same height.
 		 */
 		--size: min(100cqw, var(--app-height) - var(--above) - var(--safe-bottom) - var(--rows));
@@ -299,23 +230,6 @@
 	}
 
 	.column > * {
-		flex: none;
-	}
-
-	.column .bar {
-		height: var(--bar);
-		padding: 0 var(--space-3);
-	}
-
-	/* The row over the board, the same height whatever stands in it, so the board never moves. */
-	.column .over {
-		display: flex;
-		flex-direction: column;
-		justify-content: center;
-		height: var(--bar);
-	}
-
-	.column .over > * {
 		flex: none;
 	}
 
@@ -358,85 +272,10 @@
 		padding-inline: var(--space-1);
 	}
 
-	/*
-	 * What is said stands in a box of its own over the message area's foot: the area's height,
-	 * or, opened, taller, over the foot of the board.
-	 */
+	/* Without a board, what is said takes the height over the controls. */
 	.column .message {
 		flex: 1 1 0;
-		overflow: visible;
-	}
-
-	.said {
-		position: absolute;
-		inset: auto 0 0;
-		z-index: var(--z-speech);
-		display: flex;
-		flex-direction: column;
-		overflow: hidden;
-		background: var(--bg);
-		transition: height var(--dur) var(--ease-out);
-	}
-
-	.said.open {
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		border-top: 1px solid var(--border);
-		box-shadow: var(--shadow-2);
-	}
-
-	.saying {
-		flex: 1 0 auto;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
 		padding: var(--space-1) var(--space-3);
-	}
-
-	/*
-	 * What runs longer has the room the button for the rest takes at its end, which what is said
-	 * keeps clear where it does not leave that column free, as text the width of the area does.
-	 */
-	.saying.long {
-		--more-room: calc(2.5rem + var(--space-2));
-	}
-
-	/* Opened, it ends with room for Show less under the last line. */
-	.room {
-		flex: none;
-		height: calc(1.75rem + 2 * var(--space-1));
-	}
-
-	/*
-	 * Under the speaker's face, in the column the face keeps clear of the words, so it covers
-	 * neither. Drawn small, it takes a finger's size on a touch screen.
-	 */
-	.more {
-		position: absolute;
-		right: var(--space-3);
-		bottom: var(--space-1);
-		z-index: var(--z-speech);
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 2.5rem;
-		height: 1.75rem;
-		padding: 0;
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius-full);
-		background: var(--surface-2);
-		color: var(--text);
-		cursor: pointer;
-	}
-
-	.turn {
-		display: flex;
-		rotate: 90deg;
-		transition: rotate var(--dur) var(--ease-out);
-	}
-
-	.turn.up {
-		rotate: -90deg;
 	}
 
 	.column .controls {
@@ -445,7 +284,7 @@
 	}
 
 	/*
-	 * A game's phone layout: rows of fixed heights round the board, and the voices over them
+	 * A phone's board screen: rows of fixed heights round the board, and the voices over them
 	 * taking what is left. The board is as wide as the screen while the rows and one bubble fit
 	 * under the nav bar; a taller screen gives the rest to the voices, for a second bubble.
 	 */
@@ -493,6 +332,25 @@
 
 	.speaking .controls {
 		padding-block: 0;
+	}
+
+	/*
+	 * A row of what to do on the move takes the slim row's height and what the controls give up
+	 * for it, so the rows under the board come to the same height on every screen.
+	 */
+	.speaking:has(> .actions) {
+		--keys: 3rem;
+	}
+
+	.speaking .actions {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		height: calc(var(--slim) + var(--controls) - var(--keys));
+	}
+
+	.speaking .actions + .controls {
+		height: var(--keys);
 	}
 
 	/*

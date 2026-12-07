@@ -21,7 +21,8 @@ import {
 
 /**
  * Every board screen holds its layout still: from one state to the next the board, the player
- * bars, the message area and the controls keep the same box, and on a phone nothing scrolls.
+ * bars, the message area and the controls keep the same box, and on a phone, where each speaks
+ * over its board and has rows of its own under it, those too, and nothing scrolls.
  *
  * With `BOARD_LAYOUT_OUT=<dir>` set, each test writes every box it measured to
  * `<dir>/<project>-<screen>-<width>x<height>.json`.
@@ -34,6 +35,7 @@ const REGIONS = [
 	'board',
 	'own',
 	'strip',
+	'actions',
 	'message',
 	'controls',
 	'side'
@@ -93,10 +95,13 @@ const SCREENS = {
 		title: 'a review',
 		root: 'review',
 		states: ['summary while analysing', 'summary', 'first move', 'mistake', 'retry'],
-		// On a phone the summary has no board.
+		// On a phone the summary has no board; move by move the coach speaks over it.
 		phone: [
 			{ states: ['summary while analysing', 'summary'], shows: ['controls'] },
-			{ states: ['first move', 'mistake', 'retry'], shows: SHOWN }
+			{
+				states: ['first move', 'mistake', 'retry'],
+				shows: ['speech', 'board', 'strip', 'actions', 'controls']
+			}
 		],
 		// On a wider screen the summary fills the card, which has a message area move by move.
 		desktop: [
@@ -110,12 +115,25 @@ const SCREENS = {
 	puzzles: {
 		title: 'the puzzles',
 		root: 'puzzle',
-		states: ['start', 'wrong move', 'solved']
+		states: ['start', 'wrong move', 'solved'],
+		phone: [
+			{
+				states: ['start', 'wrong move', 'solved'],
+				shows: ['speech', 'board', 'own', 'strip', 'controls']
+			}
+		]
 	},
 	analysis: {
 		title: 'the analysis board',
 		root: 'analysis',
-		states: ['engine on', 'engine off', 'after a few moves']
+		states: ['engine on', 'engine off', 'after a few moves'],
+		// The analysis tab's phone has the tab bar where the controls would be.
+		phone: [
+			{
+				states: ['engine on', 'engine off', 'after a few moves'],
+				shows: ['speech', 'opponent', 'board', 'own', 'strip']
+			}
+		]
 	}
 } satisfies Record<string, Screen>;
 
@@ -377,14 +395,17 @@ const analysis: Flow = async (look, { page }) => {
 	await expect(depth).toBeVisible();
 	await look(page, 'engine on');
 
-	const engine = page.getByText('Engine', { exact: true });
+	const engine = page
+		.getByText('Engine', { exact: true })
+		.or(page.getByRole('button', { name: /^Turn the engine (on|off)$/ }));
 	await engine.click();
 	await expect(meter).toHaveCount(0);
 	await look(page, 'engine off');
 
 	await engine.click();
 	await expect(meter).toHaveCount(1);
-	const list = page.getByLabel('Moves');
+	// The line's moves: under a phone's board, in the card beside a wider one.
+	const list = page.locator('[data-region="strip"] .move-list, .tree').filter({ visible: true });
 	for (const [uci, san] of [
 		['e2e4', 'e4'],
 		['e7e5', 'e5'],
