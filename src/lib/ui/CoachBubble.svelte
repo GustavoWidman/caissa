@@ -34,9 +34,10 @@
 		actions?: Snippet;
 		/**
 		 * The face and the bubble from it: the face before the bubble on a card, beside a board;
-		 * after it in a phone's message area, where the column under it stays free for Read more.
+		 * after it on a phone's summary; and over a phone's board, as tall as the area it stands
+		 * in, the face at its foot as large as the area allows and the bubble of a fixed size.
 		 */
-		variant?: 'card' | 'speech';
+		variant?: 'card' | 'speech' | 'board';
 		/** The face's size, larger where the coach has the room to lead the screen. */
 		faceSize?: number;
 	}
@@ -62,6 +63,48 @@
 		moveMark ? MOVE_MARKS[moveMark].color : moveClass ? MOVE_CLASSES[moveClass].color : undefined
 	);
 	const shownMood = $derived(mood ?? (tone === 'praise' ? 'pleased' : 'neutral'));
+	const key = $derived(`${headline}\n${body ?? ''}\n${mark ?? ''}`);
+
+	/** Over a board: the area's size, which sets the face's, as a game's speech area does. */
+	const FACE = 96;
+	const FACE_SHARE = 0.235;
+	let height = $state(0);
+	let width = $state(0);
+	const boardFace = $derived(
+		Math.round(Math.min(FACE, height || FACE, (width || 400) * FACE_SHARE))
+	);
+	const shownFace = $derived(variant === 'board' ? boardFace : faceSize);
+
+	/**
+	 * A note longer than its bubble scrolls inside it, and a thumb at the bubble's edge shows how
+	 * much more there is and where the reader is in it, in place of a fade that would hide words.
+	 */
+	let scroller = $state<HTMLElement>();
+	let thumb = $state<{ size: number; at: number } | null>(null);
+
+	function measure() {
+		if (!scroller) return;
+		const { scrollHeight, clientHeight, scrollTop } = scroller;
+		if (scrollHeight <= clientHeight + 1) return void (thumb = null);
+		const size = Math.max(0.2, clientHeight / scrollHeight);
+		thumb = { size, at: (scrollTop / (scrollHeight - clientHeight)) * (1 - size) };
+	}
+
+	// A new note starts at its top, and is measured as it settles in.
+	$effect(() => {
+		void key;
+		const el = scroller;
+		if (!el) return;
+		el.scrollTop = 0;
+		const observer = new ResizeObserver(measure);
+		observer.observe(el);
+		for (const child of el.children) observer.observe(child);
+		const settle = setTimeout(measure, 400);
+		return () => {
+			observer.disconnect();
+			clearTimeout(settle);
+		};
+	});
 </script>
 
 {#snippet said()}
@@ -82,22 +125,45 @@
 {/snippet}
 
 <!-- A new note rises in over the last as it fades. -->
-<div
-	class="coach {variant} {tone}"
-	style:--accent={accent}
-	style:--face={`${faceSize}px`}
-	aria-live="polite"
->
-	<Face spec={face} mood={shownMood} size={faceSize} label={name} />
-	<!-- The tail points at the middle of the face, measured from the bubble's foot. -->
-	<Bubble
-		as="div"
-		tail={variant === 'card' ? 'start' : 'end'}
-		tailAt="max(0.75rem, 100% - var(--face) / 2 - 0.3125rem)"
+{#if variant === 'board'}
+	<div
+		class="coach board {tone}"
+		style:--accent={accent}
+		style:--face={`${shownFace}px`}
+		bind:clientHeight={height}
+		bind:clientWidth={width}
+		aria-live="polite"
 	>
-		<Swap key={`${headline}\n${body ?? ''}\n${mark ?? ''}`} sequenced>{@render said()}</Swap>
-	</Bubble>
-</div>
+		<Face spec={face} mood={shownMood} size={shownFace} label={name} />
+		<!-- The tail points at the middle of the face, which stands at the bubble's foot. -->
+		<Bubble as="div" tail="start" tailAt="calc(var(--face) / 2 - 0.3125rem)">
+			<div class="scroller" bind:this={scroller} onscroll={measure}>
+				<Swap {key} sequenced>{@render said()}</Swap>
+			</div>
+			{#if thumb}
+				<span class="thumb" aria-hidden="true" style:--size={thumb.size} style:--at={thumb.at}
+				></span>
+			{/if}
+		</Bubble>
+	</div>
+{:else}
+	<div
+		class="coach {variant} {tone}"
+		style:--accent={accent}
+		style:--face={`${faceSize}px`}
+		aria-live="polite"
+	>
+		<Face spec={face} mood={shownMood} size={faceSize} label={name} />
+		<!-- The tail points at the middle of the face, measured from the bubble's foot. -->
+		<Bubble
+			as="div"
+			tail={variant === 'card' ? 'start' : 'end'}
+			tailAt="max(0.75rem, 100% - var(--face) / 2 - 0.3125rem)"
+		>
+			<Swap {key} sequenced>{@render said()}</Swap>
+		</Bubble>
+	</div>
+{/if}
 
 <style>
 	/* A tone, a move class or a mark sets --accent; without one the headline takes the ink. */
@@ -128,6 +194,49 @@
 
 	.coach :global(.face) {
 		flex: none;
+	}
+
+	/*
+	 * Over a board: the face at the foot of the area's start, and beside it the bubble, of one
+	 * height for the screen, at the foot as well, nearest the board it speaks of.
+	 */
+	.board {
+		align-items: flex-end;
+		gap: var(--space-2);
+		height: 100%;
+	}
+
+	.board :global(.bubble) {
+		display: flex;
+		height: min(100%, 8rem);
+		padding: 0;
+	}
+
+	.scroller {
+		flex: 1;
+		min-width: 0;
+		padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3);
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: none;
+	}
+
+	.scroller::-webkit-scrollbar {
+		display: none;
+	}
+
+	/* How much of the note shows and where, along the bubble's end, inside its rounded corners. */
+	.thumb {
+		--track: calc(100% - 2 * var(--space-3));
+		position: absolute;
+		top: calc(var(--space-3) + var(--at) * var(--track));
+		right: var(--space-1);
+		width: 3px;
+		height: calc(var(--size) * var(--track));
+		border-radius: var(--radius-full);
+		background: var(--on-speech-faint);
+		opacity: 0.55;
+		animation: enter var(--dur) var(--ease-out);
 	}
 
 	.praise {
