@@ -12,15 +12,15 @@
 	- `own`: the lower player's bar;
 	- `strip`: one row under the board, such as the moves;
 	- `message`: whatever the height left is, at least `--phone-message`, holding what is said
-	  (the coach, the bot, a prompt). What runs longer shows its first lines fading out, with Read more
+	  (the coach, a notice, a prompt). What runs longer shows its first lines fading out, with Read more
 	  under them, which opens it whole over the foot of the board, and Show less, which closes it.
 	  Content as wide as the area keeps `--more-room` free at its end for that button;
 	- `controls`: the toolbar, or the choice that stands in for it, `--controls` tall;
 	then the home indicator, or the tab bar on a tab's screen. Without `phoneBoard`, only the
 	message area and the controls.
 
-	On a wider screen the board stands between the two bars, with room over the upper bar for
-	what the opponent says and a gutter to its left for the evaluation bar. Beside it a card as
+	On a wider screen the board stands between the two bars, with room over the upper bar and a
+	gutter to its left for the evaluation bar. Beside it a card as
 	tall as the screen allows holds Back, when the screen's nav bar offers one, and `head`, then
 	`panel` filling the height left, then `message` and `controls`, each of a fixed height:
 	`--desk-message` and `--desk-controls`, set by the screen. Without `message` the panel takes
@@ -395,8 +395,8 @@
 	}
 
 	/*
-	 * Wider. The board between its bars, room over the top bar for what the opponent says, a
-	 * gutter either side for an evaluation bar, and beside it all the card, as tall.
+	 * Wider. The board between its bars, room over the top bar, a gutter either side for an
+	 * evaluation bar, and beside it all the card, as tall.
 	 */
 	.stage {
 		--pad: var(--space-5);
@@ -414,7 +414,7 @@
 		/* The left margin, with room for the evaluation bar. */
 		--gutter: calc(var(--inline) + var(--eval-gutter));
 		--column: calc(var(--size) + 2 * var(--bar) + 2 * var(--space-2));
-		/* The height under the room for what the opponent says, which the card fills. */
+		/* The height under the room over the top bar, which the card fills. */
 		--tall: calc(var(--app-height) - 2 * var(--pad) - var(--say));
 		--size: min(
 			var(--room) - var(--side) - var(--gap) - var(--gutter) - var(--inline),

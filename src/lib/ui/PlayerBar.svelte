@@ -7,6 +7,7 @@
 	import Avatar from './Avatar.svelte';
 	import type { IconName } from './icons.ts';
 	import { materialOf } from './material.ts';
+	import Speech from './Speech.svelte';
 
 	interface Props {
 		name: string;
@@ -33,6 +34,11 @@
 		badge?: Snippet;
 		/** Usually a Clock. */
 		clock?: Snippet;
+		/**
+		 * What this player says, for one who speaks: a bubble over the name and rating, between
+		 * the face and the clock, for a few seconds.
+		 */
+		speech?: string | null;
 	}
 
 	let {
@@ -47,7 +53,8 @@
 		active = false,
 		status,
 		badge,
-		clock
+		clock,
+		speech
 	}: Props = $props();
 
 	const material = $derived(materialOf(fen));
@@ -78,6 +85,7 @@
 				{#if lead > 0}<span class="lead tabular">+{lead}</span>{/if}
 			</div>
 		{/if}
+		{#if speech !== undefined}<Speech line={speech} />{/if}
 	</div>
 	{#if clock}<div class="clock-slot">{@render clock()}</div>{/if}
 </div>
@@ -91,7 +99,11 @@
 		min-width: 0;
 	}
 
+	/* Positioned, for the bubble that covers it while the player speaks. */
 	.info {
+		position: relative;
+		align-self: stretch;
+		justify-content: center;
 		flex: 1;
 		min-width: 0;
 		display: flex;

@@ -40,10 +40,8 @@
 	import OpeningName from '#lib/ui/OpeningName.svelte';
 	import PlayerBar from '#lib/ui/PlayerBar.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
-	import Speech from '#lib/ui/Speech.svelte';
 	import Toggle from '#lib/ui/Toggle.svelte';
 	import Toolbar, { type Tool } from '#lib/ui/Toolbar.svelte';
-	import Avatar from '#lib/ui/Avatar.svelte';
 	import { annotationShape } from '#lib/ui/classes.ts';
 	import { termRows } from '../../p/lobby.ts';
 	import { launch } from '../handoff.ts';
@@ -87,16 +85,6 @@
 
 	const record = $derived(session.record);
 	const phase = $derived(session.phase);
-	/**
-	 * Whether a note shows in Caissa's place. On a phone the bot's line then waits rather than
-	 * sitting under it, so the message area holds one note, whole.
-	 */
-	const noted = $derived(
-		phase.kind === 'coach' ||
-			session.hint?.fen === session.liveFen ||
-			!!session.notice ||
-			!!session.coachNote
-	);
 	const over = $derived(phase.kind === 'over' ? phase.result : null);
 
 	const sans = $derived(record.moves.map((uci, i) => sanOf(session.fens[i]!, uci)));
@@ -297,9 +285,16 @@
 	}
 
 	const reopened = untrack(() => (rematched?.id === record.id ? rematched.line : null));
-	/** What the bot says: on a rematch, its line for meeting again in place of its greeting. */
+	/**
+	 * What the bot says: on a rematch, its line for meeting again in place of its greeting. The
+	 * result card says its last line, so it is quiet once the game is over.
+	 */
 	const said = $derived(
-		reopened && session.speech === session.bot?.lines.greet ? reopened : session.speech
+		over
+			? null
+			: reopened && session.speech === session.bot?.lines.greet
+				? reopened
+				: session.speech
 	);
 
 	const typing = new MoveTyping(
@@ -391,6 +386,7 @@
 		face={p.face}
 		mood={p.mood}
 		status={p.status}
+		speech={p.isBot ? said : undefined}
 		{color}
 		fen={session.fen}
 		active={!over && session.ply === record.moves.length && session.fen.split(' ')[1] === color[0]}
@@ -410,19 +406,6 @@
 			{/if}
 		{/snippet}
 	</PlayerBar>
-{/snippet}
-
-<!--
-	The bot speaks in the message area, its face beside the line. The result card says its last
-	line, so the bubble stays quiet once it opens.
--->
-{#snippet speech()}
-	<Speech line={over && !endedBefore ? null : said} placement="inline" {speaker} />
-{/snippet}
-
-{#snippet speaker()}
-	{@const p = player(session.botColor ?? other(home))}
-	<Avatar name={p.name} face={p.face} mood={p.mood} size={32} />
 {/snippet}
 
 {#snippet evaluation()}
@@ -636,8 +619,8 @@
 	{/snippet}
 
 	<!--
-		What is said stands at the top: the result once the game is over, else Caissa's note and,
-		on a phone, the bot's line under it. What asks for an answer stands at the foot.
+		What is said stands at the top: the result once the game is over, else Caissa's note. What
+		asks for an answer stands at the foot. The bot speaks in its own bar.
 	-->
 	{#snippet message()}
 		<div class="voices">
@@ -648,7 +631,6 @@
 				</p>
 			{:else}
 				{@render coach(desktop.current, desktop.current ? 'card' : 'speech')}
-				{#if session.bot && (desktop.current || !noted)}{@render speech()}{/if}
 			{/if}
 		</div>
 		<div class="asks">
