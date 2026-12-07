@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
-	import { fade, fly } from 'svelte/transition';
+	import { onMount } from 'svelte';
+	import { fade } from 'svelte/transition';
 	import { MediaQuery, SvelteMap } from 'svelte/reactivity';
 	import type { DrawShape } from '@lichess-org/chessground/draw';
 	import type { Key } from '@lichess-org/chessground/types';
@@ -44,7 +44,8 @@
 	import EvalBar from '#lib/ui/EvalBar.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
-	import { duration, easeIn, easeOut, glide, leave } from '#lib/ui/motion.ts';
+	import { duration, easeIn, easeOut } from '#lib/ui/motion.ts';
+	import MoveList from '#lib/ui/MoveList.svelte';
 	import OpeningName from '#lib/ui/OpeningName.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import Sheet from '#lib/ui/Sheet.svelte';
@@ -84,12 +85,6 @@
 	let orientation = $state<Color>('white');
 	let drawMode = $state(false);
 	let engineOn = $state(true);
-	// On a phone what follows the engine's lines glides to where their coming or going leaves it.
-	$effect.pre(() => {
-		void engineOn;
-		const following = document.querySelectorAll('[data-region=message] > :not(.engine)');
-		void tick().then(glide(following));
-	});
 	let lineCount = $state<'1' | '2' | '3'>('2');
 	let aids = $state<Record<Aid, boolean>>({
 		annotations: true,
@@ -100,6 +95,7 @@
 	});
 	let aidsOpen = $state(false);
 	let menuOpen = $state(false);
+	let treeOpen = $state(false);
 	let loadOpen = $state(false);
 	let loadText = $state('');
 	let loadError = $state('');
@@ -230,6 +226,13 @@
 	}
 
 	const lineEnd = $derived(lineFrom(tree, selected).at(-1)!.id);
+	/** The line through the move on the board to its end, for a phone's strip of moves. */
+	const stripLine = $derived(pathTo(tree, lineEnd));
+	const stripPly = $derived(stripLine.findIndex((n) => n.id === selected));
+	const stripMoves = $derived(
+		stripLine.slice(1).map((n) => ({ san: n.move!.san, class: classOf(n) }))
+	);
+	const rootFields = $derived(rootOf(tree).fen.split(' '));
 	/** Whether any move has been played, so the opening has a line to name. */
 	const played = $derived(rootOf(tree).children.length > 0);
 
@@ -329,6 +332,18 @@
 		{ icon: 'more', label: 'More', onclick: () => (menuOpen = true) }
 	]);
 	const deskTools: Tool[] = [{ icon: 'eye', label: 'Aids', onclick: () => (aidsOpen = true) }];
+
+	/**
+	 * On a phone the tab's own board has the tab bar where a toolbar would be, so the switch for
+	 * the engine and More stand in its nav bar; a board pushed over a tab has the toolbar.
+	 */
+	const tabbed = $derived(!parent && !desktop.current);
+
+	/** Runs one of More's choices, closing it first. */
+	const fromMenu = (run: () => void) => () => {
+		menuOpen = false;
+		run();
+	};
 </script>
 
 <svelte:head><title>Analysis · caissa</title></svelte:head>
@@ -373,14 +388,6 @@
 	</span>
 {/snippet}
 
-<!-- The engine's name, which the toolbar over its lines carries with the depth it has reached. -->
-{#snippet engineName()}
-	<span class="engine-name">
-		<Icon name="bolt" size={16} fill />
-		<span>Stockfish 19</span>
-	</span>
-{/snippet}
-
 <!-- Each line keeps to one row, and shows only the moves that fit it whole. -->
 {#snippet engineLines()}
 	<ol class="lines" aria-label="Engine lines">
@@ -412,6 +419,71 @@
 	</div>
 {/snippet}
 
+{#snippet nodeActions()}
+	<div class="node-actions">
+		<Button
+			size="sm"
+			variant="ghost"
+			onclick={() => (tree = promote(tree, selected))}
+			disabled={!node.move || isMainline(tree, selected)}
+		>
+			Promote
+		</Button>
+		<Button size="sm" variant="ghost" icon="trash" onclick={removeSelected} disabled={!node.move}>
+			Delete
+		</Button>
+	</div>
+{/snippet}
+
+<!-- On a phone the engine speaks over the board: its lines, or that it is off. -->
+{#snippet engineSpeech()}
+	<div class="engine" style:--count={lineCount}>
+		{#if engineOn}
+			{@render engineLines()}
+		{:else}
+			<p class="off" in:fade={{ duration: duration('base'), easing: easeOut }}>Engine off</p>
+		{/if}
+	</div>
+{/snippet}
+
+<!-- On a phone, over the board: the evaluation bar. -->
+{#snippet phoneTop()}{@render evalRow()}{/snippet}
+
+<!-- On a phone, under the board: the opening the line has reached, and the engine's depth. -->
+{#snippet phoneOpening()}
+	<div class="opening-row">
+		{#if played}<OpeningName fens={line} />{:else}<span class="start">Starting position</span>{/if}
+		{@render depth()}
+	</div>
+{/snippet}
+
+<!-- On a phone the line's moves, the one on the board in the middle, stepped with the arrows. -->
+{#snippet phoneStrip()}
+	<IconButton
+		icon="prev"
+		label="Previous move"
+		size="lg"
+		onclick={() => step(-1)}
+		disabled={!node.move}
+		data-repeat
+	/>
+	<MoveList
+		moves={stripMoves}
+		ply={stripPly}
+		onjump={(p) => (selected = stripLine[p]!.id)}
+		firstColor={rootFields[1] === 'b' ? 'black' : 'white'}
+		firstMoveNumber={Number(rootFields[5])}
+	/>
+	<IconButton
+		icon="next"
+		label="Next move"
+		size="lg"
+		onclick={() => step(1)}
+		disabled={!node.children.length}
+		data-repeat
+	/>
+{/snippet}
+
 <!-- On a phone the row stays while the engine is off, so the board keeps its place. -->
 {#snippet evalRow()}
 	{#if engineOn}
@@ -426,10 +498,35 @@
 {/snippet}
 
 {#if parent || !desktop.current}
-	<NavBar title="Analysis" {parent} />
+	<NavBar title="Analysis" {parent}>
+		{#snippet actions()}
+			{#if tabbed}
+				<IconButton
+					icon="bolt"
+					label={engineOn ? 'Turn the engine off' : 'Turn the engine on'}
+					size="lg"
+					active={engineOn}
+					onclick={() => (engineOn = !engineOn)}
+				/>
+				<IconButton icon="more" label="More" size="lg" onclick={() => (menuOpen = true)} />
+			{/if}
+		{/snippet}
+	</NavBar>
 {/if}
 
-<BoardScreen screen="analysis" phoneBars={false} evaluation={evalRow}>
+<!--
+	On a phone the engine's lines stand over the board and its evaluation bar right over it; under
+	it come the opening, the line's moves and the tools. The whole tree of moves is in a sheet.
+-->
+<BoardScreen
+	screen="analysis"
+	evaluation={desktop.current ? evalRow : undefined}
+	opponent={desktop.current ? deskOpening : phoneTop}
+	own={desktop.current ? deskSteps : phoneOpening}
+	speech={engineSpeech}
+	strip={phoneStrip}
+	controls={tabbed ? undefined : toolbar}
+>
 	{#snippet board()}
 		<Board
 			fen={node.fen}
@@ -445,62 +542,12 @@
 		<TypedMove {typing} />
 	{/snippet}
 
-	<!-- On a wider screen the bar over the board names the opening, the bar under it steps. -->
-	{#snippet opponent()}
-		{#if played}<OpeningName fens={line} />{/if}
-	{/snippet}
-
-	{#snippet own()}
-		<div class="steps">
-			{@render steps()}
-			<span class="spacer"></span>
-			<IconButton icon="flip" label="Flip board" onclick={flip} />
-			<IconButton
-				icon="pencil"
-				label="Draw arrows"
-				active={drawMode}
-				onclick={() => (drawMode = !drawMode)}
-			/>
-		</div>
-	{/snippet}
-
-	{#snippet strip()}
-		<div class="steps">{@render steps()}</div>
-	{/snippet}
-
 	{#snippet message()}
-		{#if desktop.current}
-			<div class="engine-head" role="group" aria-label="Engine controls">
-				<Toggle label="Engine" bind:checked={engineOn} />
-				{@render depth()}
-			</div>
-			{@render engineLines()}
-		{:else}
-			{#if engineOn}
-				<div
-					class="engine"
-					style:--count={lineCount}
-					in:fly={{ y: -8, duration: duration('base'), easing: easeOut }}
-					out:leave
-				>
-					<div class="engine-bar">
-						{@render engineName()}
-						{@render depth()}
-					</div>
-					{@render engineLines()}
-				</div>
-			{/if}
-			{#if played}<OpeningName fens={line} />{/if}
-			{@render moveTree()}
-		{/if}
-	{/snippet}
-
-	{#snippet controls()}
-		<Toolbar
-			label="Analysis controls"
-			tools={desktop.current ? deskTools : tools}
-			variant={desktop.current ? 'tile' : 'bar'}
-		/>
+		<div class="engine-head" role="group" aria-label="Engine controls">
+			<Toggle label="Engine" bind:checked={engineOn} />
+			{@render depth()}
+		</div>
+		{@render engineLines()}
 	{/snippet}
 
 	{#snippet head()}
@@ -513,21 +560,46 @@
 
 	{#snippet panel()}
 		{@render moveTree()}
-		<div class="node-actions">
-			<Button
-				size="sm"
-				variant="ghost"
-				onclick={() => (tree = promote(tree, selected))}
-				disabled={!node.move || isMainline(tree, selected)}
-			>
-				Promote
-			</Button>
-			<Button size="sm" variant="ghost" icon="trash" onclick={removeSelected} disabled={!node.move}>
-				Delete
-			</Button>
-		</div>
+		{@render nodeActions()}
 	{/snippet}
 </BoardScreen>
+
+{#snippet toolbar()}
+	<Toolbar
+		label="Analysis controls"
+		tools={desktop.current ? deskTools : tools}
+		variant={desktop.current ? 'tile' : 'bar'}
+	/>
+{/snippet}
+
+<!-- On a wider screen the bar over the board names the opening, the bar under it steps. -->
+{#snippet deskOpening()}
+	{#if played}<OpeningName fens={line} />{/if}
+{/snippet}
+
+{#snippet deskSteps()}
+	<div class="steps">
+		{@render steps()}
+		<span class="spacer"></span>
+		<IconButton icon="flip" label="Flip board" onclick={flip} />
+		<IconButton
+			icon="pencil"
+			label="Draw arrows"
+			active={drawMode}
+			onclick={() => (drawMode = !drawMode)}
+		/>
+	</div>
+{/snippet}
+
+<!-- On a phone the whole tree of moves, with its variations, is a sheet away. -->
+{#if !desktop.current}
+	<Sheet bind:open={treeOpen} title="Moves">
+		<div class="tree-sheet">
+			{@render moveTree()}
+			{@render nodeActions()}
+		</div>
+	</Sheet>
+{/if}
 
 <Sheet bind:open={aidsOpen} title="Aids">
 	<div class="line-count">
@@ -539,38 +611,27 @@
 	{/each}
 </Sheet>
 
+<!-- Under the tab bar the toolbar's choices are here too. -->
 <Sheet bind:open={menuOpen} title="Analysis">
 	<div class="menu">
+		{#if tabbed}
+			<Button size="lg" icon="flip" onclick={fromMenu(flip)}>Flip board</Button>
+			<Button size="lg" icon="pencil" onclick={fromMenu(() => (drawMode = !drawMode))}>
+				{drawMode ? 'Stop drawing' : 'Draw arrows'}
+			</Button>
+			<Button size="lg" icon="eye" onclick={fromMenu(() => (aidsOpen = true))}>Aids</Button>
+		{/if}
+		<Button size="lg" icon="games" onclick={fromMenu(() => (treeOpen = true))}>Moves</Button>
 		<Button size="lg" icon="upload" onclick={openLoad}>Load</Button>
+		<Button size="lg" icon="download" onclick={fromMenu(exportPgn)}>Download PGN</Button>
 		<Button
 			size="lg"
-			icon="download"
-			onclick={() => {
-				menuOpen = false;
-				exportPgn();
-			}}
-		>
-			Download PGN
-		</Button>
-		<Button
-			size="lg"
-			onclick={() => {
-				menuOpen = false;
-				tree = promote(tree, selected);
-			}}
+			onclick={fromMenu(() => (tree = promote(tree, selected)))}
 			disabled={!node.move || isMainline(tree, selected)}
 		>
 			Promote
 		</Button>
-		<Button
-			size="lg"
-			icon="trash"
-			onclick={() => {
-				menuOpen = false;
-				removeSelected();
-			}}
-			disabled={!node.move}
-		>
+		<Button size="lg" icon="trash" onclick={fromMenu(removeSelected)} disabled={!node.move}>
 			Delete
 		</Button>
 	</div>
@@ -652,45 +713,73 @@
 		gap: var(--space-1);
 	}
 
-	/* On a phone the lines and the moves keep clear of the button that opens the rest. */
+	/*
+	 * Over a phone's board, the engine's lines at the foot of the area, nearest the board. Lines
+	 * the area has no room for scroll inside it.
+	 */
 	.engine {
-		flex: none;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-1);
-		padding-inline-end: var(--more-room, 0px);
+		justify-content: flex-end;
+		height: 100%;
+		padding-bottom: var(--space-1);
 	}
 
 	.engine .lines {
-		--row: 1.5rem;
-		height: calc(var(--count) * var(--row));
+		--row: 1.75rem;
+		flex: 0 1 auto;
+		max-height: calc(var(--count) * var(--row));
+		min-height: var(--row);
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
-	/*
-	 * The engine's toolbar over its lines: a raised strip holding the switch, or on a phone, where
-	 * the toolbar under the board has the switch, the engine's name, and the depth it has reached.
-	 */
-	.engine-head,
-	.engine-bar {
+	.off {
+		align-self: center;
+		margin-block: auto;
+		color: var(--text-faint);
+		font-size: var(--text-sm);
+	}
+
+	/* The opening the line has reached, in the slim row under a phone's board. */
+	.opening-row {
+		display: flex;
+		align-items: center;
+		min-width: 0;
+		color: var(--text-muted);
+		font-size: var(--text-sm);
+	}
+
+	.opening-row :global(.opening),
+	.start {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.start {
+		color: var(--text-faint);
+	}
+
+	.tree-sheet {
+		display: flex;
+		flex-direction: column;
+		height: min(24rem, 60dvh);
+		padding-bottom: var(--space-3);
+	}
+
+	/* The engine's toolbar over its lines: a raised strip holding the switch. */
+	.engine-head {
+		--row: 2.75rem;
 		flex: none;
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
-		border-radius: var(--radius-md);
-		background: var(--raised);
-		box-shadow: var(--raised-shadow);
-	}
-
-	.engine-head {
-		--row: 2.75rem;
 		height: var(--row);
 		margin-bottom: var(--space-2);
 		padding: 0 var(--space-3);
-	}
-
-	.engine-bar {
-		height: 1.75rem;
-		padding: 0 var(--space-2);
+		border-radius: var(--radius-md);
+		background: var(--raised);
+		box-shadow: var(--raised-shadow);
 	}
 
 	.engine-head :global(.toggle) {
@@ -701,23 +790,7 @@
 		font-weight: var(--weight-bold);
 	}
 
-	.engine-name {
-		flex: 1;
-		display: flex;
-		align-items: center;
-		gap: var(--space-1);
-		min-width: 0;
-		color: var(--text-strong);
-		font-family: var(--font-display);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-bold);
-	}
-
-	.engine-name :global(.icon) {
-		color: var(--primary);
-	}
-
-	/* The depth reached, a figure in a chip at the toolbar's end. */
+	/* The depth reached, a figure in a chip at the end of its row. */
 	.depth {
 		flex: none;
 		color: var(--text-muted);
@@ -810,7 +883,6 @@
 		display: flex;
 		flex-direction: column;
 		min-height: 3rem;
-		padding-inline-end: var(--more-room, 0px);
 	}
 
 	.moves :global(.tree) {

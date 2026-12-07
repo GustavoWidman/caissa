@@ -242,7 +242,7 @@ test.describe('the summary shows in full, with nothing to scroll', () => {
 test.describe('on a small phone', () => {
 	test.use({ viewport: { width: 375, height: 667 } });
 
-	test('the coach and its buttons show in full, with nothing to scroll', async ({
+	test('the coach’s buttons show in full in the row under the moves, with nothing to scroll', async ({
 		page,
 		isMobile
 	}) => {
@@ -258,13 +258,16 @@ test.describe('on a small phone', () => {
 			await expect(coach).not.toHaveText(before);
 		}
 		await page.waitForTimeout(500);
-		expect(await fits(page, '[data-region="message"]')).toBe(true);
-		expect(await inside(page, retry, '[data-region="message"]')).toBe(true);
+		expect(await fits(page, '[data-region="actions"]')).toBe(true);
+		expect(await inside(page, retry, '[data-region="actions"]')).toBe(true);
 		await retry.click();
 		await page.getByRole('button', { name: 'Cancel' }).click();
 		await page.waitForTimeout(500);
-		expect(await fits(page, '[data-region="message"]')).toBe(true);
-		expect(await inside(page, retry, '[data-region="message"]')).toBe(true);
+		expect(await fits(page, '[data-region="actions"]')).toBe(true);
+		expect(await inside(page, retry, '[data-region="actions"]')).toBe(true);
+		expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(
+			true
+		);
 	});
 });
 

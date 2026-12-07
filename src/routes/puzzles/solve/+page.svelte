@@ -35,6 +35,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import CoachBubble from '#lib/ui/CoachBubble.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import MoveList from '#lib/ui/MoveList.svelte';
 	import NavBar from '#lib/ui/NavBar.svelte';
 	import PlayerBar from '#lib/ui/PlayerBar.svelte';
 	import Toolbar, { type Tool } from '#lib/ui/Toolbar.svelte';
@@ -149,6 +150,15 @@
 			out.push(markShape(lastMove[1], lastClass === 'miss' ? 'incorrect' : 'correct', orientation));
 		return out;
 	});
+
+	/** The moves played from the puzzle's position, the opponent's first, for a phone's strip. */
+	const lineMoves = $derived.by(() => {
+		if (!record) return [];
+		const ucis = [...record.puzzle.moves.slice(0, record.progress)];
+		if (trainer.extra) ucis.push(trainer.extra);
+		return ucis.map((uci, i) => ({ san: sanOf(trainer.line[i]!, uci) }));
+	});
+	const startFields = $derived((puzzle?.fen ?? START_FEN).split(' '));
 
 	/** The player's latest move, in the notation the coach names it by. */
 	const playedSan = $derived.by(() => {
@@ -376,17 +386,59 @@
 	{/if}
 {/snippet}
 
-<!-- The puzzle on the board, and whether it waits for the player's move, for the end-to-end tests. -->
+{#snippet topBar()}{@render bar(orientation === 'white' ? 'black' : 'white')}{/snippet}
+{#snippet ownBar()}{@render bar(orientation)}{/snippet}
+
+<!-- On a phone, under the board: the player's standing, their rating and the latest results. -->
+{#snippet standingRow()}
+	<div class="standing-row">
+		<Results records={trainer.records} {streak} />
+		<Score {rating} {change} icon />
+	</div>
+{/snippet}
+
+<!-- The moves played from the puzzle's position, the one on the board in the middle. -->
+{#snippet movesStrip()}
+	<div class="moves" inert>
+		<MoveList
+			moves={lineMoves}
+			ply={lineMoves.length}
+			firstColor={startFields[1] === 'b' ? 'black' : 'white'}
+			firstMoveNumber={Number(startFields[5])}
+		/>
+	</div>
+{/snippet}
+
+{#snippet coach(variant: 'card' | 'board')}
+	<CoachBubble
+		tone={note.tone}
+		headline={note.headline}
+		mover={solver}
+		body={note.body || undefined}
+		mark={note.mark}
+		{variant}
+		faceSize={48}
+		actions={variant === 'board' && done ? about : undefined}
+	/>
+{/snippet}
+
+{#snippet phoneCoach()}{@render coach('board')}{/snippet}
+
+<!--
+	The puzzle on the board, and whether it waits for the player's move, for the end-to-end tests.
+	On a phone the coach speaks over the board, and under it come the player's standing, the moves
+	and the tools.
+-->
 <BoardScreen
 	screen="puzzle"
-	phoneBars={false}
 	data-puzzle={puzzle?.id}
 	data-ready={trainer.canMove}
+	opponent={desktop.current ? topBar : undefined}
+	own={desktop.current ? ownBar : standingRow}
+	speech={phoneCoach}
+	strip={movesStrip}
 	--desk-controls="4.75rem"
 >
-	{#snippet opponent()}{@render bar(orientation === 'white' ? 'black' : 'white')}{/snippet}
-	{#snippet own()}{@render bar(orientation)}{/snippet}
-
 	{#snippet board()}
 		<div class="board" class:empty={!puzzle}>
 			<!-- A board of its own for each puzzle, which shows in place rather than moving from the last. -->
@@ -407,25 +459,7 @@
 		</div>
 	{/snippet}
 
-	{#snippet over()}
-		<div class="strip">
-			<Results records={trainer.records} {streak} />
-			<Score {rating} {change} icon />
-		</div>
-	{/snippet}
-
-	{#snippet message()}
-		<CoachBubble
-			tone={note.tone}
-			headline={note.headline}
-			mover={solver}
-			body={note.body || undefined}
-			mark={note.mark}
-			variant={desktop.current ? 'card' : 'speech'}
-			faceSize={desktop.current ? 48 : 56}
-		/>
-		{#if !desktop.current}{@render about()}{/if}
-	{/snippet}
+	{#snippet message()}{@render coach('card')}{/snippet}
 
 	{#snippet controls()}
 		<Toolbar
@@ -469,14 +503,20 @@
 		visibility: hidden;
 	}
 
-	.strip {
+	.standing-row {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-3);
+		min-width: 0;
+	}
+
+	.moves {
+		display: flex;
+		align-items: center;
 		width: 100%;
 		min-width: 0;
-		padding-inline: var(--space-3);
+		height: 100%;
 	}
 
 	.about {

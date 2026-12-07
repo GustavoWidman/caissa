@@ -1,13 +1,38 @@
-import { expect, test, type Page } from '@playwright/test';
-import { clickMove, drag, loadPosition, open } from './app.ts';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { clickMove, clickTool, drag, loadPosition, open } from './app.ts';
+
+/**
+ * The engine's switch: in the card beside a wider board, and in the nav bar over the analysis
+ * tab's board on a phone, where the tab bar stands in the toolbar's place.
+ */
+const engineSwitch = (page: Page) =>
+	page
+		.getByText('Engine', { exact: true })
+		.or(page.getByRole('button', { name: /^Turn the engine (on|off)$/ }));
+
+/**
+ * The whole tree of moves: in the card beside a wider board, and on a phone in a sheet from More,
+ * which `run` is given open, and which closes after.
+ */
+async function inTree(page: Page, run: (tree: Locator) => Promise<void>) {
+	const tree = page.locator('.tree').filter({ visible: true });
+	const phone = (await tree.count()) === 0;
+	if (phone) await clickTool(page, 'Moves');
+	await run(tree);
+	if (phone) {
+		await page.keyboard.press('Escape');
+		await expect(page.locator('dialog[open]')).toHaveCount(0);
+	}
+}
 
 test('steps through a pasted PGN, shows engine lines and branches a variation', async ({
 	page
 }) => {
 	await loadPosition(page, '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *');
 
-	const moves = page.getByLabel('Moves');
-	await expect(moves.getByRole('button', { name: 'a6' })).toBeVisible();
+	await inTree(page, (tree) => expect(tree.getByRole('button', { name: 'a6' })).toBeVisible());
+	// The line's moves, under a phone's board as in the tree.
+	const moves = page.locator('[data-region="strip"] .move-list, .tree').filter({ visible: true });
 	for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Next move' }).click();
 	await expect(moves.getByRole('button', { name: 'e5' })).toHaveClass(/current/);
 	await expect(page.getByTitle("C20 King's Pawn Game")).toBeVisible();
@@ -16,11 +41,13 @@ test('steps through a pasted PGN, shows engine lines and branches a variation', 
 	await expect(page.getByRole('list').filter({ hasText: /\d\. / }).first()).toBeVisible();
 
 	await clickMove(page, 'd2d4');
-	await expect(page.locator('.variation').getByRole('button', { name: 'd4' })).toHaveClass(
-		/current/
-	);
+	await inTree(page, async (tree) => {
+		await expect(tree.locator('.variation').getByRole('button', { name: 'd4' })).toHaveClass(
+			/current/
+		);
+		await expect(tree.getByRole('button', { name: 'Nf3' })).toBeVisible();
+	});
 	await expect(page.getByTitle('C20 Center Game')).toBeVisible();
-	await expect(moves.getByRole('button', { name: 'Nf3' })).toBeVisible();
 });
 
 test('places the eval bar above the board on a phone and beside it on a desktop, and the board stays put without it', async ({
@@ -47,7 +74,7 @@ test('places the eval bar above the board on a phone and beside it on a desktop,
 		expect(e.x + e.width).toBeLessThan(b.x);
 	}
 
-	await page.getByText('Engine', { exact: true }).click();
+	await engineSwitch(page).click();
 	await expect(bar).toHaveCount(0);
 	expect(await board.boundingBox()).toEqual(b);
 });
@@ -79,7 +106,9 @@ test('arrows and square highlights drawn by hand, with the mouse or by tapping',
 	await page.mouse.click(e4.x, e4.y, { button: 'right', delay: 50 });
 	await expect(page.locator('square.highlight:visible')).toHaveCount(0);
 
-	await page.getByRole('button', { name: /^Draw/ }).click();
+	await clickTool(page, 'Draw arrows');
+	// On a phone the choice is in More, whose sheet takes taps until it is gone.
+	await expect(page.locator('dialog[open]')).toHaveCount(0);
 	await clickMove(page, 'd2d4');
 	await expect(arrows).toHaveCount(2);
 	await clickMove(page, 'd2d4');
@@ -123,10 +152,10 @@ test('a drag lands on the right squares after the engine is turned off and on', 
 }) => {
 	await open(page, 'analysis');
 	await expect(page.getByRole('meter', { name: 'Evaluation' })).toHaveCount(1, { timeout: 30_000 });
-	await page.getByText('Engine', { exact: true }).click();
+	await engineSwitch(page).click();
 	await expect(page.getByRole('meter', { name: 'Evaluation' })).toHaveCount(0);
 	await page.waitForTimeout(300);
-	await page.getByText('Engine', { exact: true }).click();
+	await engineSwitch(page).click();
 	await expect(page.getByRole('meter', { name: 'Evaluation' })).toHaveCount(1);
 	await page.waitForTimeout(400);
 	await drag(page, 'e2e4');

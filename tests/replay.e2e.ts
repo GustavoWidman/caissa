@@ -133,9 +133,26 @@ async function watch(page: Page) {
 		);
 }
 
-/** The main-line move that leads to `ply`. */
+/**
+ * The main-line move that leads to `ply`: in the tree beside a wider board, or in the strip of the
+ * line's moves under a phone's.
+ */
 const moveTo = (page: Page, ply: number) =>
-	page.locator('.tree .mainline > button.move').nth(ply - 1);
+	page
+		.locator('.tree .mainline > button.move')
+		.nth(ply - 1)
+		.or(page.locator(`[data-region="strip"] button.move[data-ply="${ply}"]`))
+		.filter({ visible: true });
+
+/**
+ * Jumps to the start or the end of the line: with the buttons beside a wider board, and on a
+ * phone, whose strip steps one move at a time, with the keys.
+ */
+async function jump(page: Page, to: 'Start' | 'End of line') {
+	const button = page.getByRole('button', { name: to, exact: true });
+	if (await button.isVisible()) await button.click();
+	else await page.keyboard.press(to === 'Start' ? 'Home' : 'End');
+}
 
 test.describe('a jump of several moves', () => {
 	test('replays a jump of a few moves and lands on the target, its marks shown only at the end', async ({
@@ -164,10 +181,10 @@ test.describe('a jump of several moves', () => {
 		await expectBoard(page, LONG.start);
 
 		const frames = await watch(page);
-		await page.getByRole('button', { name: 'End of line' }).click();
+		await jump(page, 'End of line');
 		await expectBoard(page, LONG.end);
 		await expect.poll(() => lastMoveSquares(page)).toEqual(['e2', 'e8']);
-		await page.getByRole('button', { name: 'Start' }).click();
+		await jump(page, 'Start');
 		await expectBoard(page, LONG.start);
 		await expect.poll(() => lastMoveSquares(page)).toEqual([]);
 		const seen = await frames();
@@ -197,9 +214,9 @@ test.describe('a jump of several moves', () => {
 			await moveTo(page, ply).click();
 			await expectBoard(page, placementAt(SPECIAL.pgn, ply));
 		}
-		await page.getByRole('button', { name: 'Start' }).click();
+		await jump(page, 'Start');
 		await expectBoard(page, SPECIAL.start);
-		await page.getByRole('button', { name: 'End of line' }).click();
+		await jump(page, 'End of line');
 		await expectBoard(page, SPECIAL.end);
 	});
 
@@ -213,7 +230,7 @@ test.describe('a jump of several moves', () => {
 
 		await moveTo(page, 6).click();
 		await expect(frame(page)).toHaveClass(/replaying/);
-		await page.getByRole('button', { name: 'Start' }).click();
+		await jump(page, 'Start');
 		await expectBoard(page, LONG.start);
 	});
 
@@ -238,7 +255,7 @@ test.describe('a jump of several moves', () => {
 		await loadPosition(page, LONG.pgn);
 		await moveTo(page, 3).click();
 		await expectBoard(page, placementAt(LONG.pgn, 3));
-		await page.getByRole('button', { name: 'Start' }).click();
+		await jump(page, 'Start');
 		await expect(frame(page)).toHaveClass(/replaying/);
 		const box = (await frame(page).boundingBox())!;
 		const size = box.width / 8;
@@ -253,9 +270,9 @@ test.describe('a jump of several moves', () => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await loadPosition(page, LONG.pgn);
 		const frames = await watch(page);
-		await page.getByRole('button', { name: 'End of line' }).click();
+		await jump(page, 'End of line');
 		await expectBoard(page, LONG.end);
-		await page.getByRole('button', { name: 'Start' }).click();
+		await jump(page, 'Start');
 		await expectBoard(page, LONG.start);
 		const seen = await frames();
 		expect(seen.some((f) => f.replaying)).toBe(false);
