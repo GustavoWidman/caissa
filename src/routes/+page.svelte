@@ -6,7 +6,6 @@
 	import { BOTS, botById } from '#lib/bots/roster.ts';
 	import { START_FEN, replay, turnOf } from '#lib/chess/position.ts';
 	import type { Fen, SquareName, Uci } from '#lib/chess/types.ts';
-	import { lineOf, solverOf } from '#lib/puzzles/solve.ts';
 	import { puzzleRating, streakOf } from '#lib/puzzles/rating.ts';
 	import { themeLabel } from '#lib/puzzles/themes.ts';
 	import type { GameRecord, PuzzleRecord } from '#lib/store/index.ts';
@@ -77,7 +76,7 @@
 		return { ...standing, change: changeOf(standing.history), tally };
 	});
 
-	/** The puzzle rating, its change and streak, and the puzzle left open on its board. */
+	/** The puzzle rating, its change and streak, and the theme of a puzzle left open. */
 	const puzzle = $derived.by(() => {
 		if (!puzzles) return null;
 		const standing = puzzleRating(puzzles);
@@ -88,12 +87,7 @@
 			change: changeOf(standing.history),
 			streak: streakOf(standing),
 			href: open?.theme ? `${solve}?${new URLSearchParams({ theme: open.theme })}` : solve,
-			open: open && {
-				fen: lineOf(open.puzzle, open.progress).at(-1)!,
-				orientation: solverOf(open.puzzle),
-				lastMove: fromLast(open.puzzle.moves.slice(0, open.progress)),
-				theme: themeLabel(open.theme)
-			}
+			open: open && { theme: themeLabel(open.theme) }
 		};
 	});
 
@@ -147,9 +141,10 @@
 			<div class="main">
 				<!--
 					Play, with the bot who would play. A wider screen leads with it, beside a board set
-					up; a phone shows the bot, a tap from its options, and docks Play over the tab bar.
+					up; a phone greets with the bot when there is no game to pick up, and docks Play over
+					the tab bar.
 				-->
-				<section class="card hero" aria-label="Play a game">
+				<section class="card hero" class:spare={open} aria-label="Play a game">
 					<span class="hero-board">{@render miniBoard(START_FEN, 'white', null)}</span>
 					<div class="hero-body">
 						<a class="hero-who" href={nextHref} aria-label="Play {next.name}, {next.rating}">
@@ -172,7 +167,7 @@
 
 				{#if open}
 					<div class="continue-section">
-						<Section title="Continue">
+						<Section title="Continue" flush>
 							<a class="card interactive continue" href={open.href}>
 								{@render miniBoard(open.fen, open.orientation, open.lastMove)}
 								<span class="continue-text">
@@ -185,8 +180,10 @@
 											{/if}
 										</span>
 									</span>
-									<span class="continue-status" class:yours={open.yours}>{open.status}</span>
-									<span class="detail tabular">{open.moves}</span>
+									<span class="continue-state">
+										<span class="continue-status" class:yours={open.yours}>{open.status}</span>
+										<span class="detail tabular">· {open.moves}</span>
+									</span>
 									<span class="continue-go">Continue <Icon name="chevron" size={16} /></span>
 								</span>
 							</a>
@@ -194,7 +191,7 @@
 					</div>
 				{/if}
 
-				<Section title="Recent games">
+				<Section title="Recent games" flush>
 					{#if finished.length === 0}
 						<div class="card padded welcome">
 							<EmptyState face={CAISSA_FACE} text={NO_GAMES} />
@@ -212,6 +209,10 @@
 				</Section>
 			</div>
 
+			<!--
+				The two ratings, in cards of one shape: a head, the figure and how it moved, its trend,
+				and one line under it. Each card opens what it comes from.
+			-->
 			<div class="side">
 				<a class="card interactive stat" href={resolve('/games')}>
 					<span class="stat-head">
@@ -238,27 +239,32 @@
 								label="Rating over the last {Math.min(rating.games, TREND)} rated games"
 							/>
 						</span>
-						<span class="tally tabular">
+						<span class="foot tally tabular">
 							<span class="won">{rating.tally.won} W</span>
 							<span class="lost">{rating.tally.lost} L</span>
 							<span class="draw">{rating.tally.draw} D</span>
 						</span>
 					{:else}
 						<span class="figure-line"><span class="figure unrated">Unrated</span></span>
-						<span class="detail wraps">Win or lose a game against a bot without aids.</span>
+						<span class="trend none"></span>
+						<span class="foot detail">No rated games yet</span>
 					{/if}
 				</a>
 
-				<a class="card interactive stat puzzle" href={puzzle?.href ?? resolve('/puzzles/solve')}>
+				<a class="card interactive stat" href={puzzle?.href ?? resolve('/puzzles/solve')}>
 					<span class="stat-head">
 						<IconTile icon="puzzle" tint="orange" size={24} />
 						<span class="stat-name">Puzzles</span>
-						<span class="go">
-							{puzzle?.open ? 'Continue' : 'Solve'}<Icon name="chevron" size={16} />
-						</span>
+						<span class="go"><Icon name="chevron" size={16} /></span>
 					</span>
 					<span class="figure-line" class:loading={!puzzle}>
-						<span class="figure tabular">{puzzle ? Math.round(puzzle.rating) : START_RATING}</span>
+						{#if puzzle && !puzzle.history.length}
+							<span class="figure unrated">Unrated</span>
+						{:else}
+							<span class="figure tabular">
+								{puzzle ? Math.round(puzzle.rating) : START_RATING}
+							</span>
+						{/if}
 						{#if puzzle?.change != null}
 							<span
 								class="change tabular"
@@ -269,35 +275,30 @@
 							</span>
 						{/if}
 					</span>
-					{#if puzzle?.open}
-						<span class="puzzle-board">
-							{@render miniBoard(puzzle.open.fen, puzzle.open.orientation, puzzle.open.lastMove)}
-							<span class="puzzle-caption">
-								<span class="to-move">
-									<span class="side-dot {puzzle.open.orientation}"></span>
-									{puzzle.open.orientation === 'white' ? 'White' : 'Black'} to move
-								</span>
-								<span class="detail">{puzzle.open.theme}</span>
-							</span>
-						</span>
-					{:else if puzzle?.history.length}
+					{#if puzzle?.history.length}
 						<span class="trend">
 							<Sparkline
 								values={trendOf(puzzle.history)}
 								label="Puzzle rating over the latest puzzles"
 							/>
 						</span>
+					{:else}
+						<span class="trend none" class:loading={!puzzle}></span>
 					{/if}
-					<span class="detail wraps">
-						{#if puzzle?.streak && puzzle.streak > 1}
+					{#if puzzle?.open}
+						<span class="foot detail">
+							<span class="resume">Continue</span>
+							<span class="theme">· {puzzle.open.theme}</span>
+						</span>
+					{:else if puzzle?.streak && puzzle.streak > 1}
+						<span class="foot detail">
 							<Icon name="fire" size={14} fill />{puzzle.streak} in a row
-						{:else if puzzle?.history.length}
-							{puzzle.history.length}
-							{puzzle.history.length === 1 ? 'puzzle' : 'puzzles'} solved or missed
-						{:else}
-							Solve your first to start your rating.
-						{/if}
-					</span>
+						</span>
+					{:else if puzzle?.history.length}
+						<span class="foot detail tabular">{puzzle.history.length} played</span>
+					{:else}
+						<span class="foot detail" class:loading={!puzzle}>No puzzles yet</span>
+					{/if}
 				</a>
 			</div>
 		</div>
@@ -457,8 +458,17 @@
 		white-space: nowrap;
 	}
 
-	.continue-status {
+	.continue-state {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-1);
+		min-width: 0;
+		max-width: 100%;
 		margin-top: var(--space-1);
+	}
+
+	.continue-status {
+		flex: none;
 		color: var(--text-muted);
 		font-family: var(--font-display);
 		font-weight: var(--weight-bold);
@@ -551,6 +561,24 @@
 		height: 2rem;
 	}
 
+	/* Where a trend will be, a dashed rule until there is one. */
+	.none {
+		display: flex;
+		align-items: center;
+	}
+
+	.none::before {
+		content: '';
+		flex: 1;
+		border-top: 2px dashed var(--border-strong);
+	}
+
+	/* The line under the trend, at the card's foot, so the two cards line up row by row. */
+	.foot {
+		margin-top: auto;
+		min-height: 1.25rem;
+	}
+
 	.tally {
 		display: flex;
 		gap: var(--space-3);
@@ -579,79 +607,38 @@
 		color: var(--tile-orange);
 	}
 
-	.wraps {
-		flex-wrap: wrap;
-		overflow: visible;
-		white-space: normal;
-		line-height: var(--leading-snug);
-	}
-
-	.puzzle-board {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-	}
-
-	.puzzle-board .mini-board {
-		width: 4.5rem;
-	}
-
-	.puzzle-caption {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-		min-width: 0;
-	}
-
-	.to-move {
-		display: flex;
-		align-items: center;
-		gap: var(--space-1);
-		color: var(--text-strong);
+	.resume {
+		color: var(--primary-text);
 		font-family: var(--font-display);
-		font-size: var(--text-sm);
 		font-weight: var(--weight-bold);
 	}
 
-	.side-dot {
-		width: 0.625rem;
-		height: 0.625rem;
-		border-radius: 50%;
-		box-shadow: inset 0 0 0 1px var(--border-strong);
-	}
-
-	.side-dot.white {
-		background: var(--white-side);
-	}
-
-	.side-dot.black {
-		background: var(--black-side);
+	.theme {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	/*
-	 * A phone stacks the cards in one column: the game to pick up first, the ratings side by
-	 * side, the bot to play, then the games.
+	 * A phone stacks the cards in one column: the game to pick up, or the bot to play when
+	 * there is none, then the ratings side by side, then the games.
 	 */
 	@media (max-width: 759px) {
 		.main {
 			display: contents;
 		}
 
+		.hero,
 		.continue-section {
 			order: -2;
 		}
 
-		.puzzle-board {
-			gap: var(--space-2);
+		.spare {
+			display: none;
 		}
 
-		.puzzle-board .mini-board {
-			width: 3.5rem;
-		}
-
-		.to-move {
-			font-size: var(--text-xs);
-			white-space: nowrap;
+		.continue .mini-board {
+			width: 6rem;
 		}
 	}
 
@@ -756,10 +743,6 @@
 
 		.continue .mini-board {
 			width: 8.5rem;
-		}
-
-		.puzzle-board .mini-board {
-			width: 7rem;
 		}
 	}
 
