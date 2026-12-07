@@ -222,7 +222,7 @@
 {/snippet}
 
 {#snippet content()}
-	<div class="result" class:leaving class:wide={wide.current} {@attach fadeIn}>
+	<div class="result" class:leaving {@attach fadeIn}>
 		{#if reaction}
 			<!-- The bot speaks from its seat in the players' row. -->
 			<div class="said" class:end={botColor === 'black'}>
