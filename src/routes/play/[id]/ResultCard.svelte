@@ -450,6 +450,7 @@
 		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-md);
 		font-size: var(--text-xl);
+		font-family: var(--font-display);
 		font-weight: var(--weight-heavy);
 	}
 
@@ -482,6 +483,7 @@
 	}
 
 	.count {
+		font-family: var(--font-display);
 		font-weight: var(--weight-heavy);
 	}
 
@@ -504,6 +506,7 @@
 	}
 
 	.performance {
+		font-family: var(--font-display);
 		font-weight: var(--weight-heavy);
 	}
 
