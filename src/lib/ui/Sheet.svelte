@@ -142,7 +142,7 @@
 
 	.sheet::backdrop {
 		background: var(--scrim);
-		animation: fade var(--dur) var(--ease-out);
+		animation: fade var(--dur-slow) var(--ease-out);
 	}
 
 	.closing::backdrop {
@@ -156,7 +156,7 @@
 		max-height: min(0.88 * var(--app-height), 100%);
 		background: var(--surface);
 		border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-		box-shadow: var(--shadow-3);
+		box-shadow: var(--shadow-3), var(--hairline);
 		/* Clear of the home indicator, which the keyboard covers while it is up. */
 		padding-bottom: max(0px, var(--safe-bottom) - var(--keyboard));
 		animation: rise var(--dur-slow) var(--ease-slide);
@@ -192,6 +192,10 @@
 		justify-content: space-between;
 		gap: var(--space-2);
 		padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+	}
+
+	header h2 {
+		font-size: var(--text-xl);
 	}
 
 	.body {

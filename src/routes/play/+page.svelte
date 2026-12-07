@@ -168,7 +168,7 @@
 
 {#snippet greeting(tail: 'bottom' | 'start')}
 	{#if bot}
-		<Bubble {tail} fill="surface-2">{bot.lines.greet}</Bubble>
+		<Bubble {tail}>{bot.lines.greet}</Bubble>
 	{:else}
 		<p class="blurb">Take turns on one board.</p>
 	{/if}

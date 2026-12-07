@@ -140,6 +140,10 @@
 </dialog>
 
 <style>
+	/*
+	 * A panel over the dimmed page, edged by a hairline. It fades in over --dur-slow and out in
+	 * --dur-exit, so it leaves faster than it came.
+	 */
 	.dialog {
 		width: min(400px, calc(100vw - 2rem));
 		padding: 0;
@@ -147,7 +151,7 @@
 		border-radius: var(--radius-lg);
 		background: var(--surface);
 		color: var(--text);
-		box-shadow: var(--shadow-3);
+		box-shadow: var(--shadow-3), var(--hairline);
 	}
 
 	.dialog:focus {
@@ -155,27 +159,31 @@
 	}
 
 	.dialog[open] {
-		animation: pop var(--dur) var(--ease-out);
+		animation: pop var(--dur-slow) var(--ease-out);
 	}
 
 	.dialog::backdrop {
 		background: var(--scrim);
-		animation: fade var(--dur) var(--ease-out);
+		animation: fade var(--dur-slow) var(--ease-out);
 	}
 
 	.dialog.closing {
-		animation: pop-out var(--dur-fast) var(--ease-in) forwards;
+		animation: fade-out var(--dur-exit) var(--ease-in) forwards;
 	}
 
 	.closing::backdrop {
-		animation: fade-out var(--dur-fast) var(--ease-in) forwards;
+		animation: fade-out var(--dur-exit) var(--ease-in) forwards;
 	}
 
 	.panel {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
-		padding: var(--space-5);
+		padding: var(--space-6) var(--space-5) var(--space-5);
+	}
+
+	.head h2 {
+		font-size: var(--text-xl);
 	}
 
 	.head {
@@ -211,13 +219,6 @@
 		from {
 			opacity: 0;
 			translate: 0 6px;
-		}
-	}
-
-	@keyframes pop-out {
-		to {
-			opacity: 0;
-			translate: 0 4px;
 		}
 	}
 
