@@ -154,6 +154,44 @@ test('ten puzzles in a row, one analysed, leave Puzzles and the solver', async (
 	await expect(page).toHaveURL(/\/puzzles$/);
 });
 
+test.describe('Back in the nav bar', () => {
+	test.skip(({ isMobile }) => !isMobile, 'a phone shows the nav bar');
+
+	const navBack = async (page: Page) => {
+		await page.locator('header.navbar').getByRole('button', { name: 'Back' }).click();
+		await settled(page);
+	};
+
+	test('after a reload steps back through the same entries', async ({ page }) => {
+		const start = await fromHome(page);
+		// A game is kept once it has a move.
+		await play(page, 'g1f3');
+		await page.reload();
+		await expect(page.locator('cg-board')).toBeVisible();
+		await navBack(page);
+		await expect(page).toHaveURL(/\/play(\?[^/]*)?$/);
+		await navBack(page);
+		await expect(page).toHaveURL(/\/$/);
+		expect(await entries(page)).toBe(start + 2);
+	});
+
+	test('on the entry the app opened on puts the parent in its place', async ({ page }) => {
+		await fromHome(page);
+		await play(page, 'g1f3');
+		const game = page.url();
+		await open(page, 'more');
+		await page.goto(game);
+		await expect(page.locator('cg-board')).toBeVisible();
+		await settled(page);
+		const opened = await entries(page);
+		await navBack(page);
+		await expect(page).toHaveURL(/\/play$/);
+		await navBack(page);
+		await expect(page).toHaveURL(/\/$/);
+		expect(await entries(page)).toBe(opened);
+	});
+});
+
 /** Swipes from the left edge, clear of a board, two thirds of the way across. */
 async function swipeBack(page: Page) {
 	const edge = await page.evaluate(() => {
