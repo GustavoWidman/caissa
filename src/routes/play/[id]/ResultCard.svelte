@@ -779,7 +779,7 @@
 
 		.sheet tfoot th,
 		.sheet tfoot td {
-			padding-block: var(--space-3);
+			padding-block: var(--space-2);
 		}
 
 		.class-row td,
