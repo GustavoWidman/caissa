@@ -271,7 +271,7 @@
 				aria-current={item.current ? 'page' : undefined}
 				onclick={(event) => retap(event, item.href)}
 			>
-				<Icon name={item.icon} size={24} fill={item.current} />
+				<span class="tab-icon"><Icon name={item.icon} size={26} fill={item.current} /></span>
 				<span>{item.label}</span>
 			</a>
 		{/each}
@@ -360,15 +360,26 @@
 		text-decoration: none;
 		font-family: var(--font-display);
 		font-size: var(--text-2xs);
-		font-weight: var(--weight-bold);
+		font-weight: var(--weight-heavy);
 		transition: var(--transition-control);
+	}
+
+	.tab-icon {
+		display: flex;
+		transition: scale var(--dur-fast) var(--ease-out);
+	}
+
+	/* A press dims the tab and sinks its icon, in the frame it lands, and lets it back up after. */
+	.tab:active .tab-icon {
+		scale: 0.86;
+		transition-duration: var(--dur-instant);
 	}
 
 	.tab[aria-current='page'] {
 		color: var(--text-strong);
 	}
 
-	.tab[aria-current='page'] :global(.icon) {
+	.tab[aria-current='page'] .tab-icon {
 		color: var(--primary);
 	}
 

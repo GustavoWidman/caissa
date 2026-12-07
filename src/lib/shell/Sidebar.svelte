@@ -43,12 +43,12 @@
 
 {#if variant === 'full'}
 	<nav class="full" aria-label="Main">
-		<a class="brand" href={home} aria-label="caissa home"><Logo size={28} /></a>
+		<a class="brand" href={home} aria-label="caissa home"><Logo size={34} /></a>
 
 		<span class="play-slot" class:current={playing}>
 			<Button
 				variant="primary"
-				size="lg"
+				size="xl"
 				href={play}
 				icon="pawn"
 				block
@@ -62,7 +62,7 @@
 			{#each nav as item (item.href)}
 				<li>
 					<a class="link" href={item.href} aria-current={item.current ? 'page' : undefined}>
-						<Icon name={item.icon} size={22} fill={item.current} />
+						<Icon name={item.icon} size={24} fill={item.current} />
 						{item.label}
 					</a>
 				</li>
@@ -90,7 +90,7 @@
 			title="Play"
 			aria-current={playing ? 'page' : undefined}
 		>
-			<Icon name="pawn" size={22} />
+			<Icon name="pawn" size={24} fill />
 		</a>
 		<ul class="rail-links">
 			{#each nav as item (item.href)}
@@ -134,41 +134,49 @@
 	}
 
 	.full {
-		gap: var(--space-3);
-		padding: var(--space-4) var(--space-3);
+		gap: var(--space-4);
+		padding: var(--space-5) var(--space-3) var(--space-4);
 		overflow-y: auto;
 		scrollbar-width: thin;
 	}
 
 	.brand {
 		align-self: flex-start;
-		padding: var(--space-1) var(--space-1) var(--space-2);
+		padding: 0 var(--space-2) var(--space-1);
 		text-decoration: none;
 	}
 
 	.links {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-half);
-		margin-top: var(--space-2);
+		gap: var(--space-1);
+		margin-top: var(--space-1);
 	}
 
+	/* A section: its icon and name, bold, the current one lit on a raised pane. */
 	.link {
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
-		height: 2.5rem;
+		height: 3rem;
 		padding: 0 var(--space-3);
 		border-radius: var(--radius-md);
 		color: var(--text-muted);
-		font-weight: var(--weight-medium);
+		font-family: var(--font-display);
+		font-size: var(--text-lg);
+		font-weight: var(--weight-bold);
 		text-decoration: none;
+		transition: var(--transition-control);
+	}
+
+	.link :global(.icon) {
+		color: var(--text-faint);
 		transition: var(--transition-control);
 	}
 
 	.link[aria-current='page'] {
 		background: var(--current);
-		color: var(--text);
+		color: var(--text-strong);
 	}
 
 	.link[aria-current='page'] :global(.icon) {
@@ -199,7 +207,9 @@
 	.me-name {
 		min-width: 0;
 		overflow: hidden;
-		font-weight: var(--weight-medium);
+		color: var(--text-strong);
+		font-family: var(--font-display);
+		font-weight: var(--weight-bold);
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
@@ -215,16 +225,24 @@
 		text-decoration: none;
 	}
 
+	/* Play on the rail: a raised key, as the wide sidebar's button. */
 	.play {
 		display: grid;
 		place-items: center;
-		width: 2.75rem;
-		height: 2.75rem;
+		width: 3.25rem;
+		height: 3.25rem;
 		border-radius: var(--radius-lg);
-		background: var(--primary);
+		background: var(--raised-primary);
 		color: var(--on-primary);
-		box-shadow: inset 0 -3px 0 var(--primary-edge);
+		box-shadow: var(--raised-primary-shadow);
 		transition: var(--transition-control);
+	}
+
+	.play:active {
+		opacity: 1;
+		background: var(--raised-primary-pressed);
+		box-shadow: var(--raised-primary-shadow-pressed);
+		transition-duration: var(--dur-instant);
 	}
 
 	/* Play is the current place: a ring around it, as around a picked picture. */
@@ -239,9 +257,7 @@
 	}
 
 	.play.current {
-		box-shadow:
-			inset 0 -3px 0 var(--primary-edge),
-			var(--ring-selected-image);
+		box-shadow: var(--raised-primary-shadow), var(--ring-selected-image);
 	}
 
 	.rail-links {
@@ -278,11 +294,20 @@
 		.link:hover,
 		.me:hover {
 			background: var(--hover);
+			color: var(--text-strong);
+		}
+
+		.link:hover :global(.icon) {
 			color: var(--text);
 		}
 
+		.link[aria-current='page']:hover :global(.icon) {
+			color: var(--primary);
+		}
+
 		.play:hover {
-			background: var(--primary-hover);
+			background: var(--raised-primary-hover);
+			box-shadow: var(--raised-primary-shadow-hover);
 		}
 	}
 </style>

@@ -39,10 +39,11 @@
 	}
 
 	.wordmark {
-		font-size: calc(var(--size) * 0.66);
-		font-weight: var(--weight-bold);
-		letter-spacing: -0.02em;
+		font-family: var(--font-display);
+		font-size: calc(var(--size) * 0.72);
+		font-weight: var(--weight-heavy);
+		letter-spacing: -0.03em;
 		line-height: var(--leading-none);
-		color: var(--text);
+		color: var(--text-strong);
 	}
 </style>
