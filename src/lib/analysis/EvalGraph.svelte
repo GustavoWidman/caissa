@@ -18,6 +18,7 @@
 </script>
 
 <script lang="ts">
+	import Notation from '#lib/ui/Notation.svelte';
 	import { MOVE_CLASSES } from '#lib/ui/classes.ts';
 
 	interface Props {
@@ -126,7 +127,7 @@
 		</svg>
 	{/if}
 	{#if tipIndex !== null}
-		<div class="tip" style:left="{tipLeft}px">{describe(tipIndex)}</div>
+		<div class="tip" style:left="{tipLeft}px"><Notation text={describe(tipIndex)} /></div>
 	{/if}
 </div>
 
