@@ -64,7 +64,7 @@
 </script>
 
 <div class="player" class:active>
-	<Avatar {name} {face} {icon} {mood} size={36} />
+	<Avatar {name} {face} {icon} {mood} size={44} />
 	<div class="info">
 		<div class="name-line">
 			<span class="name">{name}</span>
