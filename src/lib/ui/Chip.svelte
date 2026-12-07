@@ -68,7 +68,7 @@
 
 	.solid {
 		--chip-text: var(--bg);
-		--chip-fill: var(--text);
+		--chip-fill: var(--text-strong);
 	}
 
 	button {

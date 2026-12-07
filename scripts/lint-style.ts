@@ -1,10 +1,10 @@
 /**
- * Style lint for the files under src/. Colours live in tokens, surfaces stay flat and
- * corners stay small:
+ * Style lint for the files under src/. Colours, gradients and shadows of raised controls live in
+ * tokens, and corners stay small:
  *
- * - no `gradient(` in a Svelte or CSS file other than src/app.css;
+ * - no `gradient(` in a Svelte or CSS file other than src/app.css, whose tokens hold them;
  * - no raw hex or rgb colour outside the files that define colours;
- * - no `border-radius` (or `--radius-*` token) above 8px, except 50% and 999px;
+ * - no `border-radius` (or `--radius-*` token) above 10px, except 50% and 999px;
  * - no `:hover` outside `@media (hover: hover)`, since a tap on a touch screen leaves it on.
  *
  * Weights, line heights, stacking, motion and control transitions come from the tokens in
@@ -36,7 +36,7 @@ const COLOUR_HOMES = new Set([
 const HEX = /(?<!href=["'])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])/i;
 const RGB = /\brgba?\(/i;
 const RADIUS = /(?:border(?:-[a-z]+)*-radius|--radius[\w-]*)\s*:\s*([^;{}]+)/gi;
-const MAX_RADIUS_PX = 8;
+const MAX_RADIUS_PX = 10;
 
 function radiusTooLarge(value: string): boolean {
 	return value

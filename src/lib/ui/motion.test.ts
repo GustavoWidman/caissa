@@ -34,7 +34,8 @@ describe('motion', () => {
 			fast: token('--dur-fast'),
 			base: token('--dur'),
 			slow: token('--dur-slow'),
-			data: token('--dur-data')
+			data: token('--dur-data'),
+			exit: token('--dur-exit')
 		});
 	});
 

@@ -21,24 +21,37 @@
 :root {
 	color-scheme: dark;
 
-	--bg: light-dark(#ebe9e4, #1e1d1b);
-	--surface: light-dark(#f8f7f4, #262522);
-	--surface-2: light-dark(#f0eeea, #2e2d2a);
-	--surface-3: light-dark(#e4e2dc, #383633);
-	--border: light-dark(rgb(40 30 20 / 0.1), rgb(255 255 255 / 0.07));
-	--border-strong: light-dark(rgb(40 30 20 / 0.18), rgb(255 255 255 / 0.12));
-	--text: light-dark(#22201d, #ecebe7);
-	--text-muted: light-dark(#5e5a53, #b3b0aa);
-	--text-faint: light-dark(#736f68, #94918b);
+	/*
+	 * A warm page with panels set apart from it: in the dark theme the panels sit darker than the
+	 * page, in the light one lighter. --surface is a card or a sheet, --surface-2 what sits on a
+	 * card, --surface-3 a filled control.
+	 */
+	--bg: light-dark(#ebeae7, #302e2b);
+	--surface: light-dark(#ffffff, #262421);
+	--surface-2: light-dark(#f4f3f1, #312e2b);
+	--surface-3: light-dark(#e6e4e1, #403d39);
+	--border: light-dark(rgb(38 36 33 / 0.08), rgb(255 255 255 / 0.08));
+	--border-strong: light-dark(rgb(38 36 33 / 0.16), rgb(255 255 255 / 0.14));
+	/*
+	 * Text in four steps of one ink: titles, names and big numbers in --text-strong, content in
+	 * --text, secondary lines in --text-muted, notes and placeholders in --text-faint. The dark
+	 * theme's are white at falling opacity, so each keeps its step over any panel.
+	 */
+	--text-strong: light-dark(#1d1b19, #ffffff);
+	--text: light-dark(#2b2926, rgb(255 255 255 / 0.85));
+	--text-muted: light-dark(#57534f, rgb(255 255 255 / 0.72));
+	--text-faint: light-dark(#6b6763, rgb(255 255 255 / 0.5));
 
-	--primary: #77a344;
-	--primary-hover: #82ae4f;
-	--primary-edge: #5a8235;
+	--primary: #81b64c;
+	--primary-hover: #8cc057;
+	/* The darker foot of a primary control's gradient, and its edge. */
+	--primary-deep: #5d9948;
+	--primary-edge: #45753c;
 	--on-primary: #ffffff;
-	--danger: light-dark(#c4473d, #d4544a);
-	--danger-hover: light-dark(#b23e35, #dc6056);
-	--warning: light-dark(#a86f12, #d9a03f);
-	--focus: light-dark(#3f78b5, #8cbcf0);
+	--danger: light-dark(#e02828, #fa412d);
+	--danger-hover: light-dark(#c92222, #ff6352);
+	--warning: light-dark(#a86f12, #e3aa24);
+	--focus: light-dark(#1a87c2, #4dc3ea);
 
 	/* Text in a status colour, darker on light surfaces so it keeps its contrast. */
 	--primary-text: light-dark(
@@ -60,10 +73,13 @@
 	/* What is picked among pictures, which a fill would not show on: a ring off its edge. */
 	--ring-selected-image: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary);
 
-	--track: light-dark(#d3d0c9, #4a4844);
-	--selected: light-dark(#ffffff, #4f4d49);
+	--track: light-dark(#d6d3cf, #4b4847);
+	--selected: light-dark(#ffffff, #575450);
 	--thumb: #ffffff;
-	--scrim: rgb(0 0 0 / 0.5);
+	--scrim: light-dark(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.77));
+	/** A speech bubble: white with dark words in both themes, so a voice reads apart from the app's. */
+	--speech: #ffffff;
+	--on-speech: #312e2b;
 	--clock-active: light-dark(#2e2d2a, #e9e7e2);
 	--on-clock-active: light-dark(#f1efea, #1b1a18);
 	--clock-low: light-dark(#ee6b60, #c4473d);
@@ -86,8 +102,21 @@
 		rgb(235 64 52 / 0.5) 35%,
 		rgb(235 64 52 / 0) 72%
 	);
-	--mark-dest: radial-gradient(circle, rgb(0 0 0 / 0.15) 0 16%, transparent 17%);
-	--mark-dest-capture: radial-gradient(circle, transparent 0 80%, rgb(0 0 0 / 0.15) 81% 100%);
+	/* A legal move: a dot a third of the square across, or a 4px ring round a piece to take. */
+	--mark-dest: radial-gradient(
+		circle closest-side,
+		rgb(0 0 0 / 0.14) calc(100% / 3),
+		transparent calc(100% / 3 + 0.5px)
+	);
+	--mark-dest-capture: radial-gradient(
+		circle closest-side,
+		transparent calc(100% - 4.5px),
+		rgb(0 0 0 / 0.14) calc(100% - 4px)
+	);
+	/* The last move and a picked piece's square. */
+	--mark-move: rgb(255 255 51 / 0.5);
+	/* A hint's square: the piece to move. */
+	--mark-hint: rgb(82 176 220 / 0.8);
 	--premove: rgb(230 40 40 / 0.7);
 	--mark-hover: linear-gradient(rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.12));
 	--arrow-user: rgb(255 170 0 / 0.8);
@@ -103,13 +132,17 @@
 	--font-display: 'Figtree', var(--font);
 	--font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
-	--text-xs: 0.75rem;
-	--text-sm: 0.8125rem;
-	--text-md: 0.875rem;
-	--text-lg: 1rem;
-	--text-xl: 1.25rem;
-	--text-2xl: 1.625rem;
-	--text-2xs: 0.6875rem;
+	--text-2xs: 0.75rem;
+	--text-xs: 0.8125rem;
+	--text-sm: 0.875rem;
+	/* Body text. */
+	--text-md: 0.9375rem;
+	/* Labels and buttons. */
+	--text-lg: 1.0625rem;
+	/* Titles, from a dialog's to a screen's. */
+	--text-xl: 1.375rem;
+	--text-2xl: 1.75rem;
+	--text-3xl: 1.9375rem;
 
 	--weight-regular: 400;
 	/* Labels, names and buttons. */
@@ -143,13 +176,79 @@
 	/* The leading picture of a list row, which its divider starts after. */
 	--row-media: 36px;
 
-	--radius-sm: 4px;
-	--radius-md: 6px;
-	--radius-lg: 8px;
+	--radius-sm: 3px;
+	--radius-md: 5px;
+	--radius-lg: 10px;
 	--radius-full: 999px;
 
-	--shadow-2: 0 6px 20px rgb(0 0 0 / 0.24);
-	--shadow-3: 0 12px 32px rgb(0 0 0 / 0.3);
+	/* What a raised control or panel casts. */
+	--shadow-1: 0 1px 2px rgb(0 0 0 / 0.14), 0 2px 4px rgb(0 0 0 / 0.1);
+	/* A popover over the screen. */
+	--shadow-2: 0 3px 8px light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.3));
+	/* A dialog or a sheet. */
+	--shadow-3: 0 8px 24px light-dark(rgb(0 0 0 / 0.22), rgb(0 0 0 / 0.65));
+	/* The 1px edge inside a panel that sets it off from what it floats over. */
+	--hairline: inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.1));
+
+	/*
+	 * Raised controls. Each is a gradient over a top highlight, a foot line and two inner glows,
+	 * with --shadow-1 under it; pressed, the gradient deepens at its foot and the highlight moves
+	 * to the foot, so the press shows as shading and nothing moves.
+	 */
+	--raised-primary: linear-gradient(var(--primary), var(--primary-deep));
+	--raised-primary-hover:
+		linear-gradient(rgb(178 224 104 / 0.5), transparent),
+		linear-gradient(var(--primary), var(--primary-deep));
+	--raised-primary-pressed: linear-gradient(
+		var(--primary),
+		var(--primary-deep) 65%,
+		var(--primary-edge)
+	);
+	--raised-primary-shadow:
+		inset 0 1px 0 rgb(178 224 104 / 0.4), inset 0 -1px 0 var(--primary-edge),
+		inset 0 2px 4px rgb(178 224 104 / 0.5), inset 0 -2px 4px rgb(69 117 60 / 0.5), var(--shadow-1);
+	--raised-primary-shadow-hover:
+		inset 0 1px 0 rgb(216 250 157 / 0.4), inset 0 2px 4px rgb(178 224 104 / 0.5),
+		inset 0 -1px 0 var(--primary-edge), inset 0 -2px 4px rgb(69 117 60 / 0.5), var(--shadow-1);
+	--raised-primary-shadow-pressed:
+		inset 0 -1px 0 rgb(129 182 76 / 0.5), inset 0 -2px 4px rgb(69 117 60 / 0.5), var(--shadow-1);
+
+	--raised-danger: linear-gradient(#fa412d, #e02828);
+	--raised-danger-hover:
+		linear-gradient(rgb(255 138 117 / 0.5), transparent), linear-gradient(#fa412d, #ad1f24);
+	--raised-danger-pressed: linear-gradient(#fa412d, #e02828 65%, #ad1f24);
+	--raised-danger-shadow:
+		inset 0 1px 0 rgb(255 177 150 / 0.4), inset 0 -1px 0 #ad1f24,
+		inset 0 -2px 4px rgb(136 24 34 / 0.5), inset 0 2px 4px rgb(255 138 117 / 0.5), var(--shadow-1);
+	--raised-danger-shadow-pressed:
+		inset 0 -1px 0 rgb(224 40 40 / 0.5), inset 0 -2px 4px #ad1f24, var(--shadow-1);
+
+	/* A secondary control: a pane of light over the panel in the dark, white card in the light. */
+	--raised: linear-gradient(
+		light-dark(#ffffff, rgb(255 255 255 / 0.1)),
+		light-dark(#f3f2f0, rgb(255 255 255 / 0.05))
+	);
+	--raised-hover: linear-gradient(
+		light-dark(#ffffff, rgb(255 255 255 / 0.14)),
+		light-dark(#f7f6f4, rgb(255 255 255 / 0.08))
+	);
+	--raised-pressed: linear-gradient(
+		light-dark(#ecebe8, rgb(255 255 255 / 0.14)),
+		light-dark(#f3f2f0, rgb(255 255 255 / 0.02))
+	);
+	--raised-shadow:
+		inset 0 1px 0 light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.08)),
+		inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.07), transparent),
+		inset 0 -1px 0 light-dark(rgb(0 0 0 / 0.08), transparent), var(--shadow-1);
+	--raised-shadow-pressed:
+		inset 0 -1px 0 light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.1)),
+		inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.08), transparent),
+		inset 0 1px 1px light-dark(rgb(0 0 0 / 0.06), transparent), var(--shadow-1);
+	/* The well a segmented control's indicator slides in. */
+	--sunken: light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.2));
+	--sunken-shadow: inset 0 1px 2px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.2));
+	/* The 1px shadow under the label of a raised control. */
+	--raised-text-shadow: 0 1px 0 rgb(0 0 0 / 0.2);
 
 	--z-raised: 1;
 	/* Over the board: promotion, a typed move, the live chip. */
@@ -163,16 +262,18 @@
 
 	/*
 	 * Durations, mirrored for scripts in src/lib/ui/motion.ts. Colour changes take --dur-fast, small
-	 * moves --dur, large surfaces --dur-slow, a value settling --dur-data, and loading pulses loop
-	 * at --dur-loop.
+	 * moves --dur, large surfaces --dur-slow, a value settling --dur-data, a surface leaving
+	 * --dur-exit, and loading pulses loop at --dur-loop.
 	 */
-	--dur-fast: 120ms;
+	--dur-fast: 150ms;
 	--dur: 200ms;
-	--dur-slow: 280ms;
-	--dur-data: 450ms;
+	--dur-slow: 300ms;
+	--dur-data: 400ms;
 	--dur-loop: 1.4s;
+	/* A surface leaving, quicker than it came in. */
+	--dur-exit: 100ms;
 	/* Enters and state changes. */
-	--ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+	--ease-out: cubic-bezier(0, 0, 0.2, 1);
 	/* Exits. */
 	--ease-in: cubic-bezier(0.4, 0, 1, 1);
 	/* What moves in place, and loops. */
@@ -249,6 +350,7 @@
 		--dur: 0ms;
 		--dur-slow: 0ms;
 		--dur-data: 0ms;
+		--dur-exit: 0ms;
 	}
 
 	*,
@@ -592,15 +694,18 @@ p {
 }
 
 h1 {
+	color: var(--text-strong);
+	font-family: var(--font-display);
 	font-size: var(--text-2xl);
-	font-weight: var(--weight-bold);
+	font-weight: var(--weight-heavy);
 	line-height: var(--leading-tight);
-	letter-spacing: -0.01em;
 }
 
 h2 {
+	color: var(--text-strong);
+	font-family: var(--font-display);
 	font-size: var(--text-lg);
-	font-weight: var(--weight-medium);
+	font-weight: var(--weight-heavy);
 	line-height: var(--leading-tight);
 }
 
@@ -682,6 +787,7 @@ input[type='range']::-webkit-slider-runnable-track {
 .card {
 	background: var(--surface);
 	border-radius: var(--radius-lg);
+	box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 0.08), transparent);
 }
 
 .card.padded {
