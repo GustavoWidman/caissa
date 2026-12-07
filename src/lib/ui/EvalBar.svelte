@@ -2,7 +2,7 @@
 	import type { Color, Score } from '#lib/chess/types.ts';
 	import { expectedPoints } from '#lib/review/points.ts';
 	import { fade } from 'svelte/transition';
-	import { formatLead } from './format.ts';
+	import { formatLead, formatScore } from './format.ts';
 	import { duration, easeIn, easeOut } from './motion.ts';
 
 	interface Props {
@@ -22,6 +22,11 @@
 	const share = $derived(score ? expectedPoints(score) : 0.5);
 	/** White's lead as a number, signed when Black leads. */
 	const label = $derived(score ? formatLead(score) : '');
+	/**
+	 * What the bar prints. Along a vertical bar the label stands upright, so it drops the sign: it
+	 * stands at the leading side's end, over that side's colour, which says who leads.
+	 */
+	const shown = $derived(score && direction === 'vertical' ? formatScore(score) : label);
 	const whiteLeads = $derived(share >= 0.5);
 	/**
 	 * The label stands at the leading side's end, over its fill, which reaches past the middle:
@@ -52,7 +57,7 @@
 				in:fade={{ duration: duration('fast'), easing: easeOut }}
 				out:fade={{ duration: duration('fast'), easing: easeIn }}
 			>
-				{label}
+				{shown}
 			</span>
 		{/key}
 	{/if}
@@ -69,7 +74,7 @@
 	}
 
 	.vertical {
-		width: 20px;
+		width: 24px;
 		height: 100%;
 	}
 
@@ -103,10 +108,7 @@
 		transform-origin: right;
 	}
 
-	/*
-	 * The label stands at the leading side's end, in the colour that reads over that side's fill.
-	 * Along a vertical bar it reads upward, so a value of any length fits its width.
-	 */
+	/* The label stands at the leading side's end, in the colour that reads over that side's fill. */
 	.label {
 		position: absolute;
 		display: flex;
@@ -127,13 +129,12 @@
 	}
 
 	.vertical .label {
-		inset: auto 0 5px;
-		writing-mode: vertical-rl;
-		rotate: 180deg;
+		inset: auto 0 6px;
+		font-size: 11px;
 	}
 
 	.vertical .label.far {
-		inset: 5px 0 auto;
+		inset: 6px 0 auto;
 	}
 
 	.horizontal .label {

@@ -124,7 +124,7 @@
 	/* Between a title and its subtitle, and an icon and its label. */
 	--space-half: 0.125rem;
 	/* The width an evaluation bar takes beside a board, with its gap. */
-	--eval-gutter: calc(20px + var(--space-2));
+	--eval-gutter: calc(24px + var(--space-2));
 	/* The leading picture of a list row, which its divider starts after. */
 	--row-media: 36px;
 
