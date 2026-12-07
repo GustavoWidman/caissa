@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Color, EngineLine, Score } from '#lib/chess/types.ts';
 import { cp, evaluation, fen, judging, line, mate } from '#lib/review/fixtures.ts';
 import { judgeMove } from '#lib/review/index.ts';
-import { explainMove, hintFor } from './index.ts';
+import { IN_PLAY_CHARS, explainMove, hintFor, inPlay } from './index.ts';
 
 function explain(
 	position: string,
@@ -169,5 +169,19 @@ describe('hints', () => {
 			level: 1
 		});
 		expect(hint.headline).toBe('The black knight on e5 is loose.');
+	});
+});
+
+describe('in play', () => {
+	it('says the headline and the first sentence where both fit a bubble', () => {
+		const note = { headline: 'Best move.', body: 'Nf3 develops a piece. It also guards e5.' };
+		expect(inPlay(note)).toEqual({ headline: 'Best move.', body: 'Nf3 develops a piece.' });
+	});
+
+	it('says the headline alone where the sentence would run past the bubble', () => {
+		const long = `Qd4 ${'attacks the rook and threatens mate '.repeat(3)}on g7.`;
+		const note = { headline: 'Mistake. You missed a double attack.', body: long };
+		expect(note.headline.length + long.length).toBeGreaterThan(IN_PLAY_CHARS);
+		expect(inPlay(note)).toEqual({ headline: note.headline, body: '' });
 	});
 });

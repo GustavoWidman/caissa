@@ -33,5 +33,25 @@ export interface ExplainArgs {
 	readonly student: Color;
 }
 
+/**
+ * The most characters a note says in play, headline and sentence together: what three lines of a
+ * game's speech bubble hold on the narrowest phone.
+ */
+export const IN_PLAY_CHARS = 88;
+
+/**
+ * What the coach says of a note during a game, where it speaks in a bubble of a fixed size: the
+ * headline, and the body's first sentence where both fit the bubble. The whole note waits for
+ * the game's review.
+ */
+export function inPlay(note: Pick<CoachNote, 'headline' | 'body'>): {
+	headline: string;
+	body: string;
+} {
+	const [first = ''] = note.body.split(/(?<=[.!?]) (?=[A-Z0-9])/);
+	const fits = note.headline.length + 1 + first.length <= IN_PLAY_CHARS;
+	return { headline: note.headline, body: fits ? first : '' };
+}
+
 export { explainMove } from './explain.ts';
 export { hintFor } from './hint.ts';
