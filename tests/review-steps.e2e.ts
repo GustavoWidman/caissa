@@ -182,15 +182,30 @@ test('a jump across the game goes straight there, while a step plays its move', 
 	}
 });
 
-test('Start review waits for the analysis, with how far it is over it', async ({ page }) => {
+test('Start review waits for every position to have an evaluation, and the analysis refines on', async ({
+	page
+}) => {
 	test.setTimeout(240_000);
 	await importGame(page);
+	// The engine's script waits, so no position has an evaluation until `release` runs.
+	let release!: () => void;
+	const held = new Promise<void>((done) => (release = done));
+	await page.route('**/engine/stockfish-*', async (route) => {
+		await held;
+		await route.continue();
+	});
 	await openReview(page);
-	// Part of the game is analysed: enough for figures, not yet for the review.
-	await expect(page.getByRole('status')).toHaveText(/^Analysing [1-9]\d?%$/, { timeout: 60_000 });
 	const start = page.getByRole('button', { name: 'Start review' });
+	await expect(page.getByRole('status')).toHaveText('Analysing 0%');
 	await expect(start).toBeDisabled();
+	await expect(page.getByLabel('You accuracy')).toHaveText('–');
 	const before = await start.boundingBox();
+	release();
+	// Every position has an evaluation long before the full-depth pass is done.
+	await expect(start).toBeEnabled({ timeout: 60_000 });
+	await expect(page.getByLabel('You accuracy')).toHaveText(/^\d+\.\d$/);
+	await expect(page.getByRole('status')).toHaveText(/^Analysing \d+%$/);
+	expect(await start.boundingBox()).toEqual(before);
 	await expect(page.getByRole('status')).toHaveCount(0, { timeout: 180_000 });
 	await expect(start).toBeEnabled();
 	expect(await start.boundingBox()).toEqual(before);

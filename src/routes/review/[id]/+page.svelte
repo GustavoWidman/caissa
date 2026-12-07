@@ -402,7 +402,7 @@
 <!-- The whole summary, analysis state included, shown in full with nothing to scroll. -->
 {#snippet summary()}
 	<div class="summary-pane">
-		<ReviewSummary {review} settled={phase.kind === 'ready'} players={players!} {graph} />
+		<ReviewSummary review={session.evaluated ? review : null} players={players!} {graph} />
 		<div class="analysis">
 			{#if phase.kind === 'analysing'}
 				<p class="status tabular" role="status">Analysing {progress}%</p>
@@ -437,15 +437,9 @@
 	{/if}
 {/snippet}
 
-<!-- The review starts once the analysis is done; until then the status over it says how far it is. -->
+<!-- The review starts once every position has an evaluation, and refines as the analysis runs. -->
 {#snippet startChoice()}
-	<Button
-		variant="primary"
-		size="lg"
-		block
-		onclick={() => enter(1)}
-		disabled={phase.kind !== 'ready'}
-	>
+	<Button variant="primary" size="lg" block onclick={() => enter(1)} disabled={!session.evaluated}>
 		Start review
 	</Button>
 {/snippet}
