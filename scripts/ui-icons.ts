@@ -66,7 +66,21 @@ const PHOSPHOR = {
 	expand: 'sidebar-simple',
 	sync: 'arrows-clockwise',
 	info: 'info',
-	data: 'database'
+	data: 'database',
+	crown: 'crown',
+	target: 'target',
+	user: 'user',
+	users: 'users',
+	palette: 'palette',
+	sparkle: 'sparkle',
+	hourglass: 'hourglass',
+	fire: 'fire',
+	trend: 'trend-up',
+	robot: 'robot',
+	star: 'star',
+	sword: 'sword',
+	medal: 'medal',
+	ruler: 'ruler'
 } as const;
 
 /** A pawn: head, collar, body and base, solid in both weights. */
