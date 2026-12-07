@@ -11,7 +11,6 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import type { DrawShape } from '@lichess-org/chessground/draw';
 	import { parseSquare } from 'chessops/util';
-	import { replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Board from '#lib/board/Board.svelte';
@@ -26,6 +25,7 @@
 	import { countOf } from '#lib/puzzles/catalog.ts';
 	import { ratingChange, streakOf } from '#lib/puzzles/rating.ts';
 	import { solverOf } from '#lib/puzzles/solve.ts';
+	import { amend } from '#lib/shell/navigate.ts';
 	import { SCREEN_MOTION } from '#lib/shell/screens.ts';
 	import { themeLabel } from '#lib/puzzles/themes.ts';
 	import { PuzzleTrainer } from '#lib/puzzles/trainer.svelte.ts';
@@ -74,7 +74,7 @@
 			const url = new URL(location.href);
 			if (url.searchParams.get('puzzle') === id) return;
 			url.searchParams.set('puzzle', id);
-			replaceState(url, page.state);
+			void amend(url);
 		});
 	});
 
@@ -305,7 +305,7 @@
 	const next = () => swap(() => trainer.next());
 
 	function mix() {
-		replaceState(resolve('/puzzles/solve'), page.state);
+		void amend(resolve('/puzzles/solve'));
 		swap(() => trainer.train(null));
 	}
 

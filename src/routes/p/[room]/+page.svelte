@@ -2,10 +2,10 @@
 	import { tick, untrack } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { faceFrom, ownFaceSpec } from '#lib/faces/own.ts';
+	import { amend } from '#lib/shell/navigate.ts';
 	import { browserDeps } from '#lib/game/browser.ts';
 	import {
 		OnlineMatch,
@@ -58,7 +58,7 @@
 			// The key rides in the fragment, which no server sees. It leaves the address bar at
 			// once, and stays only in this device's store of rooms.
 			const fromLink = parseInvite(location.href);
-			if (location.hash) untrack(() => replaceState(location.pathname, page.state));
+			if (location.hash) untrack(() => void amend(location.pathname));
 			// One tab plays a room; this one waits for any other to let it go.
 			if (!(await lockRoom(name))) {
 				elsewhere = true;

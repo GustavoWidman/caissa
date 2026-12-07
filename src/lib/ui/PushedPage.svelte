@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { back as goBack } from '#lib/shell/navigate.ts';
 	import IconButton from './IconButton.svelte';
 	import NavBar from './NavBar.svelte';
 	import Page from './Page.svelte';
@@ -22,17 +22,6 @@
 	}
 
 	let { title, parent, wide = false, back = true, actions, children }: Props = $props();
-
-	/** Whether the page before this one is a page of the app, so Back can return to it. */
-	let returnable = false;
-	afterNavigate(({ from }) => {
-		returnable = from !== null;
-	});
-
-	function goBack() {
-		if (returnable) history.back();
-		else void goto(parent);
-	}
 </script>
 
 <!-- A screen pushed over a tab: under a nav bar on a phone, a page with Back on a desktop. -->
@@ -41,7 +30,9 @@
 	<Page {title} {wide} aside={actions}>
 		{#snippet lead()}
 			{#if back}
-				<span class="back"><IconButton icon="prev" label="Back" onclick={goBack} /></span>
+				<span class="back">
+					<IconButton icon="prev" label="Back" onclick={() => goBack(parent)} />
+				</span>
 			{/if}
 		{/snippet}
 		{@render children()}

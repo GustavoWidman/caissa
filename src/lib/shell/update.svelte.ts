@@ -65,9 +65,13 @@ class Update {
 		return () => stop.abort();
 	}
 
-	/** Lets the waiting build take over, then loads `href` in it, or this page again. */
-	reload(href?: string): void {
-		const load = () => (href ? location.assign(href) : location.reload());
+	/**
+	 * Lets the waiting build take over, then loads `href` in it, or this page again. `replace`
+	 * loads `href` in place of the entry on show in the history.
+	 */
+	reload(href?: string, { replace = false } = {}): void {
+		const load = () =>
+			href ? (replace ? location.replace(href) : location.assign(href)) : location.reload();
 		const waiting = this.#registration?.waiting;
 		if (!waiting) return load();
 		navigator.serviceWorker.addEventListener('controllerchange', load, { once: true });

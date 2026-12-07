@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { back as goBack } from '#lib/shell/navigate.ts';
 	import IconButton from './IconButton.svelte';
 	import { screenBack } from './back.svelte.ts';
 
@@ -19,15 +19,8 @@
 
 	let { title, parent, subtitle, actions }: Props = $props();
 
-	/** Whether the page before this one is a page of the app, so Back can return to it. */
-	let returnable = false;
-	afterNavigate(({ from }) => {
-		returnable = from !== null;
-	});
-
 	function back() {
-		if (returnable) history.back();
-		else if (parent) void goto(parent);
+		if (parent) goBack(parent);
 	}
 
 	// Offered to a wider screen, which hides this bar.

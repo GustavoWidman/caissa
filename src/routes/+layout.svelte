@@ -10,7 +10,15 @@
 	import { loadPieceSet } from '#lib/board/themes.ts';
 	import { ownFaceSpec } from '#lib/faces/own.ts';
 	import ShortcutsSheet from '#lib/keys/ShortcutsSheet.svelte';
-	import { SCREEN_MOTION, moveOf, screenOf, type Motion, type Tab } from '#lib/shell/screens.ts';
+	import { followLinks, journeyUnderWay } from '#lib/shell/navigate.ts';
+	import {
+		SCREEN_MOTION,
+		moveOf,
+		routeOf,
+		screenOf,
+		type Motion,
+		type Tab
+	} from '#lib/shell/screens.ts';
 	import { swipeMotion, watchSwipeBack } from '#lib/shell/swipe.ts';
 	import Sidebar, { type NavItem } from '#lib/shell/Sidebar.svelte';
 	import UpdateBar from '#lib/shell/UpdateBar.svelte';
@@ -63,17 +71,8 @@
 			scrolled.set(from.url.pathname, window.scrollY);
 	});
 
-	/**
-	 * A build waiting to take over does at the next move to another screen, which loads in full,
-	 * so a window left open for days still runs the new build. A step back through history is
-	 * left alone, so the history stays as it was.
-	 */
-	beforeNavigate(({ to, type, willUnload, cancel }) => {
-		if (!update.ready || willUnload || (type !== 'link' && type !== 'goto')) return;
-		if (!to || to.url.origin !== location.origin) return;
-		cancel();
-		update.reload(to.url.href);
-	});
+	// Every link goes through the app's trail of screens, which loads a build waiting to take over.
+	followLinks();
 	afterNavigate(({ to, type }) => {
 		if (type !== 'link' && type !== 'goto') return;
 		if (!to || screenOf(to.route.id, to.url).depth > 0) return;
@@ -143,6 +142,10 @@
 	 * The router puts a screen up once its transition is ready, even one that a newer navigation,
 	 * such as a back gesture, overtook while it waited. So each navigation waits for the one before
 	 * it to land, and the newest screen is the one left up.
+	 *
+	 * A move that goes back through the history and then on to a screen, as from a game's review
+	 * to a tab, is one transition, from the screen it leaves to the one it lands on: the entry it
+	 * passes through comes and goes under the picture of the first.
 	 */
 	let landed: Promise<void> = Promise.resolve();
 	let running: ViewTransition | null = null;
@@ -152,8 +155,11 @@
 			() => undefined,
 			() => undefined
 		);
+		const journey = journeyUnderWay();
+		if (journey?.started) return before;
+		if (journey) journey.started = true;
 		if (!document.startViewTransition) return before;
-		const motion = swipeMotion() ?? motionOf(navigation);
+		const motion = swipeMotion() ?? motionOf(navigation, journey?.to);
 		if (!motion) return before;
 		const root = document.documentElement;
 		root.dataset.navigation = motion;
@@ -162,6 +168,7 @@
 				await before;
 				ready();
 				await navigation.complete;
+				await journey?.done;
 			});
 			running = transition;
 			// One that a newer transition skipped leaves the newer one's motion in place.
@@ -171,14 +178,18 @@
 		});
 	});
 
-	/** How the screen moves on a navigation, or null to change it at once. */
-	function motionOf(navigation: OnNavigate): Motion | null {
+	/**
+	 * How the screen moves on a navigation, or on to `end` past it, or null to change it at once.
+	 */
+	function motionOf(navigation: OnNavigate, end?: URL): Motion | null {
 		if (prefersReducedMotion.current || !navigation.from || !navigation.to) return null;
 		if (navigation.type === 'popstate' && animated) return null;
 		const move = moveOf(
 			screenOf(navigation.from.route.id, navigation.from.url),
-			screenOf(navigation.to.route.id, navigation.to.url),
-			navigation.type === 'popstate' && (navigation.delta ?? 0) < 0
+			end
+				? screenOf(routeOf(end.pathname), end)
+				: screenOf(navigation.to.route.id, navigation.to.url),
+			!end && navigation.type === 'popstate' && (navigation.delta ?? 0) < 0
 		);
 		return move && SCREEN_MOTION[phone.current ? 'phone' : 'desktop'][move];
 	}

@@ -3,9 +3,9 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import type { DrawShape } from '@lichess-org/chessground/draw';
 	import type { Key } from '@lichess-org/chessground/types';
-	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import { go as open } from '#lib/shell/navigate.ts';
 	import EvalGraph, { GRAPH_CLASSES } from '#lib/analysis/EvalGraph.svelte';
 	import ReviewSummary from '#lib/analysis/ReviewSummary.svelte';
 	import { downloadPgn } from '#lib/analysis/files.ts';
@@ -320,7 +320,7 @@
 	/** Steps through the moves from `target`, pushing the step from the summary. */
 	function enter(target: number) {
 		go(target);
-		if (mode === 'summary') void goto(`${summaryUrl}?step=moves`);
+		if (mode === 'summary') void open(`${summaryUrl}?step=moves`);
 	}
 
 	function setRetry(kind: 'trying' | 'shown') {

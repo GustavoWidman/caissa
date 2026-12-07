@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { browserDeps } from '#lib/game/browser.ts';
 	import { GameSession } from '#lib/game/session.svelte.ts';
+	import { go } from '#lib/shell/navigate.ts';
 	import type { GameId } from '#lib/store/index.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
@@ -38,8 +38,7 @@
 			if (friendly && !game.result) {
 				const room = roomOf((await store?.rooms.list().catch(() => [])) ?? [], game.id);
 				if (gone) return;
-				if (room)
-					return void goto(resolve('/p/[room]', { room: room.room }), { replaceState: true });
+				if (room) return void go(resolve('/p/[room]', { room: room.room }), { replace: true });
 			}
 			current = new GameSession(
 				game,

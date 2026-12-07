@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import { amend, back } from '#lib/shell/navigate.ts';
 	import { keyIn } from '#lib/sync/keys.ts';
 	import { session } from '#lib/sync/session.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
@@ -41,7 +41,7 @@
 		if (!fragment) return;
 		untrack(() => {
 			// The key leaves the address bar and the history at once.
-			replaceState(resolve('/account/link'), {});
+			void amend(resolve('/account/link'));
 			const key = keyIn(fragment);
 			if (key) opened = key;
 			else {
@@ -106,17 +106,8 @@
 		}
 	}
 
-	/** Whether a page of the app opened this one, so leaving can step back to it. */
-	let returnable = false;
-	afterNavigate(({ from }) => {
-		returnable = from !== null;
-	});
-
 	/** Back to where the person came from, or to Account when a link opened this screen. */
-	function done() {
-		if (returnable) history.back();
-		else void goto(resolve('/account'), { replaceState: true });
-	}
+	const done = () => back(resolve('/account'));
 </script>
 
 <Screen title="Link this device">
