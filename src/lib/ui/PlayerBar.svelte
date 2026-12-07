@@ -39,6 +39,13 @@
 		 * the face and the clock, for a few seconds.
 		 */
 		speech?: string | null;
+		/**
+		 * One slim line, as over and under a phone's board in a game: a small face, the name and
+		 * the captured pieces in a row, and the clock at the end.
+		 */
+		slim?: boolean;
+		/** Whether the face and name show. A slim row under the player's own board leaves them out. */
+		named?: boolean;
 	}
 
 	let {
@@ -54,7 +61,9 @@
 		status,
 		badge,
 		clock,
-		speech
+		speech,
+		slim = false,
+		named = true
 	}: Props = $props();
 
 	const material = $derived(materialOf(fen));
@@ -63,15 +72,19 @@
 	const other = $derived(color === 'white' ? 'black' : 'white');
 </script>
 
-<div class="player" class:active>
-	<Avatar {name} {face} {icon} {mood} size={44} />
+<div class="player" class:active class:slim>
+	{#if named}<Avatar {name} {face} {icon} {mood} size={slim ? 28 : 40} />{/if}
 	<div class="info">
-		<div class="name-line">
-			<span class="name">{name}</span>
-			{#if rating != null}<span class="rating tabular">{rating}</span>{/if}
-			{#if status}<span class="status">{status}</span>{/if}
-			{@render badge?.()}
-		</div>
+		{#if named}
+			<div class="name-line">
+				<span class="name">{name}</span>
+				{#if rating != null}<span class="rating tabular">({rating})</span>{/if}
+				{#if status}<span class="status">{status}</span>{/if}
+				{@render badge?.()}
+			</div>
+		{:else}
+			<span class="visually-hidden">{name}</span>
+		{/if}
 		{#if captures}
 			<div class="captured" aria-label="Captured pieces">
 				{#each captured as role, i (i)}
@@ -94,7 +107,7 @@
 	.player {
 		display: flex;
 		align-items: center;
-		gap: var(--space-3);
+		gap: var(--space-2);
 		min-height: 2.5rem;
 		min-width: 0;
 	}
@@ -108,33 +121,37 @@
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 1px;
+		gap: var(--space-half);
 	}
 
 	.name-line {
 		display: flex;
 		align-items: baseline;
-		gap: var(--space-2);
+		gap: var(--space-1);
 		min-width: 0;
+		line-height: var(--leading-tight);
 	}
 
 	.name {
 		color: var(--text-strong);
 		font-family: var(--font-display);
-		font-weight: var(--weight-bold);
+		font-size: var(--text-md);
+		font-weight: var(--weight-heavy);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
 	.rating {
-		color: var(--text-muted);
+		flex: none;
+		color: var(--text-faint);
+		font-size: var(--text-sm);
 	}
 
 	.status {
 		color: var(--text-faint);
 		font-size: var(--text-sm);
-		animation: breathe 1.4s ease-in-out infinite;
+		animation: breathe var(--dur-loop) var(--ease-in-out) infinite;
 	}
 
 	.captured {
@@ -160,13 +177,40 @@
 
 	.lead {
 		margin-left: var(--space-1);
-		color: var(--text-muted);
+		color: var(--text-faint);
+		font-family: var(--font-display);
 		font-size: var(--text-xs);
-		font-weight: var(--weight-medium);
+		font-weight: var(--weight-bold);
 	}
 
 	.clock-slot {
 		flex: none;
+	}
+
+	/* Slim: everything on one line, the captured pieces after the name. */
+	.slim {
+		min-height: 0;
+		height: 100%;
+	}
+
+	.slim .info {
+		flex-direction: row;
+		justify-content: flex-start;
+		align-items: center;
+		gap: var(--space-2);
+	}
+
+	.slim .name-line {
+		flex: 0 1 auto;
+	}
+
+	.slim .captured {
+		flex: 0 1 auto;
+		overflow: hidden;
+	}
+
+	.slim .taken:first-child {
+		margin-left: 0;
 	}
 
 	@keyframes breathe {
