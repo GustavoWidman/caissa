@@ -8,6 +8,8 @@
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { on } from 'svelte/events';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import type { Color } from '#lib/chess/types.ts';
 	import ClassBadge from './ClassBadge.svelte';
@@ -64,10 +66,28 @@
 		return at.left >= box.left + start - 1 && at.right <= box.right - end + 1;
 	}
 
+	/** How long the list holds where a hand left it before it centres a move again. */
+	const HELD_MS = 1200;
+	/** How long the list's own glide runs at most. */
+	const GLIDE_MS = 600;
+
+	/** Fingers on the list, which it never scrolls from under. */
+	let fingers = 0;
+	/** When a hand last scrolled the list, or let go of it. */
+	let handled = -Infinity;
+	/** Whether a hand has scrolled the list since it last centred the move on the board. */
+	let wandered = false;
+	/** Until when the list's scrolling is its own glide rather than a hand's. */
+	let gliding = 0;
 	let check: ReturnType<typeof setTimeout> | undefined;
+	let later: ReturnType<typeof setTimeout> | undefined;
+
+	const held = () => fingers > 0 || performance.now() - handled < HELD_MS;
 
 	/** Centres the move on the board in the list, as far as the list can scroll. */
 	function reveal(behavior: ScrollBehavior) {
+		wandered = false;
+		gliding = performance.now() + GLIDE_MS;
 		const el = current();
 		if (!el) return void (ply === 0 && scroller.scrollTo({ left: 0, top: 0, behavior }));
 		const box = scroller.getBoundingClientRect();
@@ -77,18 +97,33 @@
 		scroller.scrollTo({ left, top, behavior });
 		// A glide that a change of layout cut short, as a badge landing on the move, ends at once.
 		clearTimeout(check);
-		if (behavior === 'smooth') check = setTimeout(() => whole() || reveal('instant'), 600);
+		if (behavior === 'smooth')
+			check = setTimeout(() => held() || wandered || whole() || reveal('instant'), GLIDE_MS);
+	}
+
+	/** Centres the move on the board once no hand holds the list, waiting until then if one does. */
+	function follow() {
+		clearTimeout(later);
+		if (!held()) return reveal(glide());
+		later = setTimeout(follow, Math.max(50, handled + HELD_MS - performance.now()));
 	}
 
 	const glide = (): ScrollBehavior => (prefersReducedMotion.current ? 'instant' : 'smooth');
 
-	$effect(() => reveal(glide()));
+	// Only a change of the move on the board moves the list.
+	$effect(() => {
+		void ply;
+		void prefersReducedMotion.current;
+		untrack(follow);
+	});
 
 	$effect(() => {
 		let first = true;
 		const observer = new ResizeObserver(() => {
 			edges();
-			reveal(first ? 'instant' : glide());
+			// A change of layout keeps the move on the board in the middle, unless a hand moved it.
+			if (first) reveal('instant');
+			else if (!held() && !wandered) reveal(glide());
 			first = false;
 		});
 		observer.observe(list);
@@ -96,7 +131,51 @@
 		return () => {
 			observer.disconnect();
 			clearTimeout(check);
+			clearTimeout(later);
 		};
+	});
+
+	/** The phone's strip, which lays the moves out in a row. */
+	const STRIP = '(max-width: 759px)';
+	/** As far as a tap reaches to a move, in CSS pixels: the width of a finger's target. */
+	const REACH = 44;
+
+	/**
+	 * A tap on the strip that lands between moves, as on a move's number, goes to the nearest
+	 * move within a finger's reach. Each move's target so reaches halfway to the next, at least
+	 * 44 px across, while the moves keep their places.
+	 */
+	function tapBetween(event: MouseEvent) {
+		if ((event.target as Element).closest('button.move') || !matchMedia(STRIP).matches) return;
+		let nearest: { ply: number; distance: number } | null = null;
+		for (const move of list.querySelectorAll<HTMLElement>('button.move')) {
+			const box = move.getBoundingClientRect();
+			const distance = Math.abs(box.left + box.width / 2 - event.clientX);
+			if (distance < (nearest?.distance ?? REACH))
+				nearest = { ply: Number(move.dataset.ply), distance };
+		}
+		if (nearest) onjump?.(nearest.ply);
+	}
+
+	$effect(() => {
+		const touched = () => {
+			fingers = 0;
+			handled = performance.now();
+		};
+		const stops = [
+			on(scroller, 'touchstart', (e) => (fingers = e.touches.length), { passive: true }),
+			on(scroller, 'touchend', touched),
+			on(scroller, 'touchcancel', touched),
+			on(scroller, 'wheel', () => (handled = performance.now()), { passive: true }),
+			on(scroller, 'scroll', () => {
+				edges();
+				if (performance.now() < gliding && !fingers) return;
+				handled = performance.now();
+				wandered = true;
+			}),
+			on(list, 'click', tapBetween)
+		];
+		return () => stops.forEach((stop) => stop());
 	});
 </script>
 
@@ -128,7 +207,6 @@
 <div
 	class="move-list fade-sides"
 	bind:this={scroller}
-	onscroll={edges}
 	style:--hidden-start="{hidden.start}px"
 	style:--hidden-end="{hidden.end}px"
 >

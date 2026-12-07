@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { importGame, open, settled, type Screen } from './app.ts';
+import { importGame, moves, open, playQuietly, settled, startBotGame, type Screen } from './app.ts';
 
 /** The smallest square a finger can be sure to hit, in CSS pixels. */
 const TARGET = 44;
@@ -105,5 +105,32 @@ test.describe('on a phone', () => {
 		await expect(page.getByRole('dialog')).toBeVisible();
 		await page.waitForTimeout(400);
 		expect(await smallTargets(page)).toEqual([]);
+	});
+
+	test('every move of the move strip is 44 px across to a finger', async ({ page }) => {
+		// Moves with no badge, the narrowest the strip draws.
+		await startBotGame(page);
+		await playQuietly(page, 3);
+		const strip = page.locator('.move-list');
+		await moves(page)
+			.nth(2)
+			.evaluate((el) => el.scrollIntoView({ block: 'nearest', inline: 'center' }));
+		await page.waitForTimeout(300);
+		// Taps along the strip's middle, 2 px apart: which move each one goes to.
+		const STEP = 2;
+		const box = (await strip.boundingBox())!;
+		const y = box.y + box.height / 2;
+		const hits: (string | null)[] = [];
+		for (let x = box.x + box.width * 0.15; x < box.x + box.width * 0.85; x += STEP) {
+			await page.touchscreen.tap(x, y);
+			await page.waitForTimeout(20);
+			hits.push(await strip.locator('button.move.current').getAttribute('data-ply'));
+		}
+		const across = new Map<string, number>();
+		for (const ply of hits) if (ply) across.set(ply, (across.get(ply) ?? 0) + STEP);
+		// The moves whose whole target the taps crossed, clear of either end.
+		const whole = [...across].filter(([ply]) => ply !== hits[0] && ply !== hits.at(-1));
+		expect(whole.length).toBeGreaterThanOrEqual(3);
+		expect(whole.filter(([, width]) => width < TARGET - STEP)).toEqual([]);
 	});
 });
