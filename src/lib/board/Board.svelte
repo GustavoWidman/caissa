@@ -85,6 +85,12 @@
 	}
 
 	const reducedMotion = new MediaQuery('(prefers-reduced-motion: reduce)');
+	const touch = new MediaQuery('(pointer: coarse)');
+	/**
+	 * How far a press moves before it drags the piece, in CSS pixels. A finger wobbles as it taps,
+	 * and a tap that started a drag would lift the piece and could drop it on the next square.
+	 */
+	const DRAG_PX = { mouse: 3, touch: 10 } as const;
 
 	let {
 		fen,
@@ -171,6 +177,12 @@
 				rookCastle: false
 			},
 			premovable: { enabled: false },
+			// Each press waits out the distance on touch; chessground would otherwise drop it for
+			// every press after the first drag.
+			draggable: {
+				distance: touch.current ? DRAG_PX.touch : DRAG_PX.mouse,
+				autoDistance: !touch.current
+			},
 			highlight: {
 				lastMove: settings.current.highlightLastMove,
 				check: true,
@@ -437,7 +449,22 @@
 		remeasure();
 		settle();
 		const touch = event.touches[0];
-		if (event.touches.length === 1 && touch) pressPremoves(event, touch);
+		if (event.touches.length === 1 && touch && !pressPremoves(event, touch)) followLift();
+	}
+
+	/**
+	 * Whether a finger drags a piece, past the distance that tells a drag from a tap. Chessground
+	 * marks the piece under a press as dragging from the start, so this is what lifts it.
+	 */
+	let lifted = $state(false);
+
+	function followLift() {
+		const step = () => {
+			const current = api?.state.draggable.current;
+			lifted = !!current?.started;
+			if (current) requestAnimationFrame(step);
+		};
+		requestAnimationFrame(step);
 	}
 
 	$effect(() => {
@@ -489,6 +516,7 @@
 	class:hide-dests={!showDests}
 	class:classed={lastMoveClass !== null}
 	class:replaying
+	class:lifted
 	style={boardStyle(settings.current.board, settings.current.pieces)}
 	style:--move-class={lastMoveClass && MOVE_CLASSES[lastMoveClass].color}
 >
