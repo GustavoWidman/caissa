@@ -350,6 +350,43 @@ describe('a bot that plays with Maia', () => {
 		expect(session.maiaError).toBe('maia failed: its worker did not start');
 	});
 
+	/** Plays `count` moves for White, each answered by the bot. */
+	async function playMoves(session: GameSession, count: number) {
+		for (let i = 0; i < count; i++) {
+			session.move(legalMoves(session.liveFen)[0]!);
+			await botMoves();
+		}
+	}
+
+	it('starts Maia afresh on the next move after it fails, and says no more once it answers', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const starts: string[] = [];
+		const disposed: string[] = [];
+		const session = against(async () => {
+			const name = starts.length === 0 ? 'broken' : 'fresh';
+			starts.push(name);
+			const maia = name === 'broken' ? broken : even;
+			return { ...maia, dispose: () => void disposed.push(name) };
+		});
+		await playMoves(session, 1);
+		expect(session.maiaDown).toBe(true);
+		await playMoves(session, 1);
+		expect(starts).toEqual(['broken', 'fresh']);
+		expect(disposed).toEqual(['broken']);
+		expect(session.maiaDown).toBe(false);
+		expect(session.maiaError).toBeNull();
+	});
+
+	it('starts Maia afresh only once in a game, and plays from the engine after', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		let starts = 0;
+		const session = against(async () => (starts++, broken));
+		await playMoves(session, 4);
+		expect(session.record.moves).toHaveLength(8);
+		expect(starts).toBe(2);
+		expect(session.maiaDown).toBe(true);
+	});
+
 	it('says so when Maia never starts', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => undefined);
 		const session = against(() => Promise.reject(new Error('the chunk did not load')));

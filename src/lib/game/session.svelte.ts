@@ -163,7 +163,7 @@ export class GameSession {
 	notice = $state<string | null>(null);
 	/**
 	 * What went wrong with Maia, for a bot that plays with it: it failed to load or to answer, and
-	 * the bot plays from the engine instead. Null while Maia is well.
+	 * the bot plays from the engine until Maia answers again. Null while Maia is well.
 	 */
 	maiaError = $state<string | null>(null);
 	/** Moves queued for the human's next turns while the bot is to move. */
@@ -183,6 +183,8 @@ export class GameSession {
 	readonly #deps: SessionDeps;
 	#botEngine: Promise<Engine> | undefined;
 	#maia: Promise<Maia> | undefined;
+	/** Whether Maia has had its one fresh start after failing. */
+	#maiaRestarted = false;
 	#analysisEngine: Promise<Engine> | undefined;
 	#analyser: Promise<Analyser> | undefined;
 	#ahead: ReviewAhead | undefined;
@@ -470,7 +472,7 @@ export class GameSession {
 		try {
 			const started = Date.now();
 			const engine = this.#botsEngine();
-			if (styleOf(bot.id).maia && this.#deps.startMaia) this.#maia ??= this.#deps.startMaia();
+			const maia = styleOf(bot.id).maia ? this.#startMaia() : undefined;
 			let uci: Uci;
 			let delayMs = 0;
 			try {
@@ -479,11 +481,14 @@ export class GameSession {
 					fen,
 					history: this.record.moves,
 					positions: this.fens,
-					maia: await this.#maia?.catch((error) => {
-						console.error(error);
-						this.#maiaFailed(error);
-						return undefined;
-					}),
+					maia: await maia?.then(
+						(m) => this.#heard(m),
+						(error) => {
+							console.error(error);
+							this.#maiaFailed(error);
+							return undefined;
+						}
+					),
 					onMaiaError: (error) => this.#maiaFailed(error),
 					engine: await engine,
 					random: this.#deps.random,
@@ -523,6 +528,34 @@ export class GameSession {
 		} finally {
 			if (this.#botRun === run) this.#botRun = undefined;
 		}
+	}
+
+	/**
+	 * Maia for the bot's move. One that failed starts afresh once, in a new worker, on the next
+	 * move; one that fails again leaves the bot on the engine for the rest of the game, so a
+	 * device that cannot run Maia does not pay for a start every move.
+	 */
+	#startMaia(): Promise<Maia> | undefined {
+		const start = this.#deps.startMaia;
+		if (!start) return undefined;
+		if (this.maiaDown && !this.#maiaRestarted) {
+			this.#maiaRestarted = true;
+			void this.#maia?.then((m) => m.dispose()).catch(() => undefined);
+			this.#maia = undefined;
+		}
+		return (this.#maia ??= start());
+	}
+
+	/** Maia, telling the session each time it answers. */
+	#heard(maia: Maia): Maia {
+		return {
+			predict: async (...args) => {
+				const prediction = await maia.predict(...args);
+				this.maiaError = null;
+				return prediction;
+			},
+			dispose: () => maia.dispose()
+		};
 	}
 
 	#maiaFailed(error: unknown) {
