@@ -11,6 +11,7 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import type { Color } from '#lib/chess/types.ts';
 	import ClassBadge from './ClassBadge.svelte';
+	import Notation from './Notation.svelte';
 
 	interface Props {
 		moves: readonly MoveListItem[];
@@ -112,7 +113,12 @@
 			onclick={() => onjump?.(index + 1)}
 		>
 			{#if move.class}<ClassBadge moveClass={move.class} size={18} />{/if}
-			<span class="san">{move.san}</span>
+			<span class="san">
+				<Notation
+					text={move.san}
+					color={(index + (firstColor === 'black' ? 1 : 0)) % 2 ? 'black' : 'white'}
+				/>
+			</span>
 		</button>
 	{:else}
 		<span class="move empty"></span>

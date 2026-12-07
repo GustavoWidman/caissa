@@ -40,6 +40,7 @@
 	import { settings } from '#lib/store/settings.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import NavBar from '#lib/ui/NavBar.svelte';
+	import Notation from '#lib/ui/Notation.svelte';
 	import EvalBar from '#lib/ui/EvalBar.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import { duration, easeIn, easeOut, glide, leave } from '#lib/ui/motion.ts';
@@ -382,8 +383,11 @@
 					<span class="score tabular" class:black={signedScore(pv.score).includes('−')}>
 						{signedScore(pv.score)}
 					</span>
+					<!-- A move without its number is Black's: White's moves all carry theirs. -->
 					<span class="pv">
-						{#each sanLine(node.fen, pv.pv) as move, j (j)}<span>{move}</span>{/each}
+						{#each sanLine(node.fen, pv.pv) as move, j (j)}<span>
+								<Notation text={move} color="black" />
+							</span>{/each}
 					</span>
 				</button>
 			</li>

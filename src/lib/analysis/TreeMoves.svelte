@@ -1,7 +1,10 @@
 <script lang="ts">
+	import { turnOf } from '#lib/chess/position.ts';
 	import type { MoveClass } from '#lib/review/index.ts';
 	import ClassBadge from '#lib/ui/ClassBadge.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
+	import Notation from '#lib/ui/Notation.svelte';
+	import { other } from './format.ts';
 	import {
 		writeTree,
 		type MoveTree,
@@ -47,7 +50,9 @@
 			onclick={() => onselect(move.node.id)}
 		>
 			{#if moveClass}<ClassBadge {moveClass} size={14} />{/if}
-			{move.node.move?.san}
+			{#if move.node.move}<span>
+					<Notation text={move.node.move.san} color={other(turnOf(move.node.fen))} />
+				</span>{/if}
 		</button>{#each move.variations as variation (variation[0]!.node.id)}<span class="variation">
 				{@render line(variation)}
 			</span>{/each}
