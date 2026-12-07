@@ -1,6 +1,6 @@
-import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { readLocalJson, writeLocal } from '#lib/local.ts';
+import { go } from '#lib/shell/navigate.ts';
 import { newInvite, openingTerms, type Terms } from '#lib/online/index.ts';
 import { parseTerms } from '#lib/online/terms.ts';
 import type { Assists, GameId, RoomRecord, Store } from '#lib/store/index.ts';
@@ -41,7 +41,7 @@ export async function hostRoom(terms: Terms): Promise<void> {
 		await prune(store).catch(() => undefined);
 		await store.rooms.put(room).catch(() => undefined);
 	}
-	await goto(resolve('/p/[room]', { room: invite.room }), { replaceState: true });
+	await go(resolve('/p/[room]', { room: invite.room }), { replace: true });
 }
 
 /** The room just made on this page, which a store that cannot save would otherwise lose. */

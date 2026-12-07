@@ -8,8 +8,8 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { fly } from 'svelte/transition';
 	import { duration, easeIn, easeOut } from '#lib/ui/motion.ts';
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { go } from '#lib/shell/navigate.ts';
 	import Board from '#lib/board/Board.svelte';
 	import BoardScreen from '#lib/board/BoardScreen.svelte';
 	import { coachShapes, marksToShapes } from '#lib/board/overlays.ts';
@@ -281,7 +281,7 @@
 		const outcome =
 			over?.winner === null ? 'drew' : over?.winner === session.botColor ? 'won' : 'lost';
 		rematched = { id: game.id, line: REMATCH_LINES[outcome] };
-		void launch(game, { replace: true });
+		void launch(game);
 	}
 
 	const reopened = untrack(() => (rematched?.id === record.id ? rematched.line : null));
@@ -336,11 +336,11 @@
 			draw: { run: () => (confirmDraw = true), when: playing },
 			resign: { run: () => (confirmResign = true), when: () => !over },
 			review: {
-				run: () => goto(resolve('/review/[id]', { id: record.id })),
+				run: () => go(resolve('/review/[id]', { id: record.id })),
 				when: () => over?.termination !== 'aborted'
 			},
 			rematch: { run: rematch },
-			newGame: { run: () => goto(resolve('/play')) }
+			newGame: { run: () => go(resolve('/play')) }
 		}
 	});
 

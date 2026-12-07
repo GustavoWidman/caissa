@@ -1,5 +1,5 @@
-import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
+import { go } from '#lib/shell/navigate.ts';
 import { writeLocal } from '#lib/local.ts';
 import type { GameRecord } from '#lib/store/index.ts';
 
@@ -7,12 +7,12 @@ import type { GameRecord } from '#lib/store/index.ts';
 let launched: GameRecord | undefined;
 
 /**
- * Opens a new game. A game that replaces the one on screen, as a rematch does, takes its place
- * in the history, so Back leaves both.
+ * Opens a new game. A game opened from another, as a rematch, takes its place in the history,
+ * so Back leaves both.
  */
-export async function launch(game: GameRecord, { replace = false } = {}): Promise<void> {
+export async function launch(game: GameRecord): Promise<void> {
 	launched = structuredClone(game);
-	await goto(resolve('/play/[id]', { id: game.id }), { replaceState: replace });
+	await go(resolve('/play/[id]', { id: game.id }));
 }
 
 /**

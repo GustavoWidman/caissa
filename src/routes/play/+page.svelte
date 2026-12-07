@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { fly, scale } from 'svelte/transition';
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { go } from '#lib/shell/navigate.ts';
 	import { pieceUrl } from '#lib/board/themes.ts';
 	import { faceOf } from '#lib/bots/faces.ts';
 	import { BOTS, bandOf, botById, type BotId } from '#lib/bots/roster.ts';
@@ -93,17 +93,17 @@
 	}
 
 	function select(who: Opponent) {
-		void goto(setupUrl(who, step), { replace: true, reset: false });
+		void go(setupUrl(who, step), { replace: true, reset: false });
 	}
 
 	function choose(who: Opponent = opponent) {
 		pushed = true;
-		void goto(setupUrl(who, 'options'));
+		void go(setupUrl(who, 'options'));
 	}
 
 	function back() {
 		if (pushed) history.back();
-		else void goto(setupUrl(opponent, 'opponent'), { replace: true });
+		else void go(setupUrl(opponent, 'opponent'), { replace: true });
 	}
 
 	/** A friend on this device: their options beside the bots where they show, else pushed. */
