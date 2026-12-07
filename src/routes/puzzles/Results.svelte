@@ -15,13 +15,8 @@
 
 	let { records, streak }: Props = $props();
 
-	/** The latest results, oldest first. */
-	const recent = $derived(
-		records
-			.filter((r) => r.result)
-			.slice(0, 10)
-			.reverse()
-	);
+	/** The latest results, newest first. */
+	const recent = $derived(records.filter((r) => r.result).slice(0, 10));
 </script>
 
 <div class="results">
@@ -55,9 +50,16 @@
 		font-weight: var(--weight-medium);
 	}
 
+	/*
+	 * Newest at the end of the row, as many whole tiles as fit: the oldest that do not wrap to a
+	 * line of their own, out of sight, rather than show cut in half.
+	 */
 	.recent {
 		display: flex;
+		flex-flow: row-reverse wrap;
+		justify-content: flex-end;
 		gap: 3px;
+		height: 1.5rem;
 		min-width: 0;
 		margin: 0;
 		padding: 0;
