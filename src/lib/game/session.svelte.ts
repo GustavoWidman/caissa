@@ -104,8 +104,11 @@ export interface SessionDeps {
 	 * bot's reply waits for one on the player's move. Without it, nothing waits.
 	 */
 	readonly flourish?: (moveClass: MoveClass) => FlourishTiming | null;
-	/** Starts the review's analysis of a game against a bot, which runs while the player thinks. */
-	readonly reviewAhead?: (gameId: GameId) => ReviewAhead;
+	/**
+	 * Starts the review's analysis of a game against a bot, which runs while the player thinks on
+	 * `engine`, the bot's own, once the bot has started it.
+	 */
+	readonly reviewAhead?: (gameId: GameId, engine: () => Promise<Engine> | undefined) => ReviewAhead;
 }
 
 /** A coach message that does not stop the game. */
@@ -236,7 +239,7 @@ export class GameSession {
 			this.#judge();
 		});
 		if (this.phase.kind === 'over') return void this.#kick();
-		if (this.vsBot) this.#ahead = this.#deps.reviewAhead?.(this.record.id);
+		if (this.vsBot) this.#ahead = this.#deps.reviewAhead?.(this.record.id, () => this.#botEngine);
 		if (this.record.moves.length === 0) {
 			this.#deps.sound('start');
 			if (this.bot) this.speech = this.bot.lines.greet;
@@ -249,11 +252,11 @@ export class GameSession {
 		this.#disposed = true;
 		this.#botRun?.abort();
 		clearTimeout(this.#timer);
+		this.#ahead?.dispose();
 		void this.#botEngine?.then((e) => e.dispose());
 		void this.#maia?.then((m) => m.dispose()).catch(() => undefined);
 		void this.#analyser?.then((a) => a.dispose());
 		void this.#analysisEngine?.then((e) => e.dispose());
-		this.#ahead?.dispose();
 		for (const w of this.#waiters) w.resolve();
 		this.#waiters = [];
 	}
@@ -455,12 +458,11 @@ export class GameSession {
 		const { signal } = run;
 		const fen = this.liveFen;
 		const humanIndex = this.record.moves.length - 1;
+		// The review analysing ahead on the bot's engine lets it go.
+		this.#ahead?.update(this.fens, false);
 		try {
 			const started = Date.now();
-			this.#botEngine ??= this.#deps.startEngine().then(async (engine) => {
-				await engine.newGame();
-				return engine;
-			});
+			const engine = this.#botsEngine();
 			if (styleOf(bot.id).maia && this.#deps.startMaia) this.#maia ??= this.#deps.startMaia();
 			let uci: Uci;
 			let delayMs = 0;
@@ -476,7 +478,7 @@ export class GameSession {
 						return undefined;
 					}),
 					onMaiaError: () => (this.maiaDown = true),
-					engine: await this.#botEngine,
+					engine: await engine,
 					random: this.#deps.random,
 					clockMs: this.clockMs(this.botColor!),
 					signal
@@ -514,6 +516,13 @@ export class GameSession {
 		} finally {
 			if (this.#botRun === run) this.#botRun = undefined;
 		}
+	}
+
+	#botsEngine(): Promise<Engine> {
+		return (this.#botEngine ??= this.#deps.startEngine().then(async (engine) => {
+			await engine.newGame();
+			return engine;
+		}));
 	}
 
 	/** How long the bot's reply waits for the board's flourish on the move at `index`. */

@@ -24,7 +24,10 @@ const localLive: LiveStore = {
 	clear: (id) => writeLocal(key(id), null)
 };
 
-/** With `store`, a game against a bot analyses ahead for its review into it. */
+/**
+ * With `store`, a game against a bot analyses ahead for its review into it, on the bot's engine
+ * while the player thinks.
+ */
 export function browserDeps(
 	save: (game: GameRecord) => unknown,
 	store: Store | null = null
@@ -40,8 +43,6 @@ export function browserDeps(
 		live: localLive,
 		flourish: (moveClass) =>
 			flourishTiming(moveClass, settings.current, prefersReducedMotion.current),
-		reviewAhead: store
-			? (gameId) => reviewAhead({ store, gameId, startEngine: createEngine })
-			: undefined
+		reviewAhead: store ? (gameId, engine) => reviewAhead({ store, gameId, engine }) : undefined
 	};
 }
