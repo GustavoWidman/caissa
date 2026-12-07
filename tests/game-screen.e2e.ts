@@ -395,3 +395,40 @@ for (const phone of [
 			expect(phone.width - block.right, `${block.region}, right`).toBeCloseTo(gutter, 0);
 		}
 	});
+
+for (const phone of [
+	{ width: 402, height: 700 },
+	{ width: 375, height: 667 }
+])
+	test(`at ${phone.width}×${phone.height} in a browser, the voices keep room under the nav bar and shrink to fit`, async ({
+		page,
+		isMobile
+	}) => {
+		test.skip(!isMobile, 'a phone’s layout');
+		await page.setViewportSize({ width: phone.width, height: phone.height });
+		await startAgainst(page, 'Pip', '10 min');
+		await shuffle(page, 1);
+		await settled(page);
+		await page.waitForTimeout(400);
+
+		const board = (await page.locator('[data-region="board"]').boundingBox())!;
+		expect(board.width).toBe(phone.width);
+
+		const navbar = (await page.locator('.navbar').boundingBox())!;
+		const top = navbar.y + navbar.height;
+		const face = (await page.locator('[data-region="speech"] .speaker').boundingBox())!;
+		const bubble = (await page.locator('[data-region="speech"] .bubble').last().boundingBox())!;
+		expect(face.y - top, 'room over the face').toBeGreaterThanOrEqual(8);
+		expect(bubble.y - top, 'room over the bubble').toBeGreaterThanOrEqual(8);
+
+		const opponent = (await page.locator('[data-region="opponent"]').boundingBox())!;
+		expect(face.y + face.height).toBeLessThanOrEqual(opponent.y + 0.5);
+		expect(bubble.y + bubble.height).toBeLessThanOrEqual(opponent.y + 0.5);
+
+		const clipped = await page
+			.locator('[data-region="speech"] .words')
+			.evaluateAll(
+				(all) => all.filter((words) => words.scrollHeight > words.clientHeight + 1).length
+			);
+		expect(clipped, 'lines cut short').toBe(0);
+	});
