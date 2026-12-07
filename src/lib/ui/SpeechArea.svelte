@@ -1,0 +1,146 @@
+<!--
+	@component
+	Who speaks during a game: the speaker's face, large, at the foot of the area's start, and beside
+	it the latest lines in bubbles of one fixed size, the newest at the foot. As many bubbles show
+	as the area's height holds, up to two. A new line comes in at the foot and pushes the others up,
+	and the oldest out; with reduced motion, lines cross-fade in place.
+
+	A bubble never grows, scrolls or fades out part of what it says: every line said in a game is
+	written to fit one, three lines of text at most on the narrowest phone.
+-->
+<script lang="ts" generics="T extends { readonly key: string }">
+	import type { Snippet } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { fade, fly } from 'svelte/transition';
+	import Face from '#lib/faces/Face.svelte';
+	import type { FaceSpec, Mood } from '#lib/faces/render.ts';
+	import Bubble from './Bubble.svelte';
+	import { DURATIONS, easeIn, easeOut } from './motion.ts';
+
+	interface Props {
+		/** The lines said, oldest first. Each key names one line for as long as it is up. */
+		lines: readonly T[];
+		/** Who said the newest line. */
+		speaker: { readonly name: string; readonly face: FaceSpec; readonly mood?: Mood };
+		/** One line in its bubble. */
+		line: Snippet<[T]>;
+	}
+
+	let { lines, speaker, line }: Props = $props();
+
+	/** A bubble's height and the room between two, in rem: the same as `--bubble` and `--gap`. */
+	const BUBBLE = 4.25;
+	const GAP = 0.375;
+	/** The largest face, in pixels, and its share of the area's width on a narrower screen. */
+	const FACE = 96;
+	const FACE_SHARE = 0.235;
+
+	let height = $state(0);
+	let width = $state(0);
+	const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+	/** How many bubbles the area holds: one, or two where it is tall enough for both. */
+	const room = $derived(height && height + GAP * rem() >= 2 * (BUBBLE + GAP) * rem() ? 2 : 1);
+	const shown = $derived(lines.slice(-room));
+	/** As large as the area's height allows, up to its share of the width, so words keep room. */
+	const faceSize = $derived(
+		Math.round(Math.min(FACE, height || BUBBLE * 16, (width || 400) * FACE_SHARE))
+	);
+
+	const still = $derived(prefersReducedMotion.current);
+	const enter = (node: Element) =>
+		still
+			? fade(node, { duration: DURATIONS.base, easing: easeOut })
+			: fly(node, { y: 16, duration: DURATIONS.slow, easing: easeOut });
+	const exit = (node: Element) =>
+		still
+			? fade(node, { duration: DURATIONS.base, easing: easeIn })
+			: fly(node, { y: -12, duration: DURATIONS.base, easing: easeIn });
+</script>
+
+<div
+	class="speech-area"
+	bind:clientHeight={height}
+	bind:clientWidth={width}
+	style:--face="{faceSize}px"
+>
+	<div class="speaker" aria-hidden="true">
+		{#key speaker.name}
+			<span class="face" in:fade={{ duration: DURATIONS.base }}>
+				<Face spec={speaker.face} mood={speaker.mood} size={faceSize} />
+			</span>
+		{/key}
+	</div>
+	<div class="lines" aria-live="polite" aria-label="{speaker.name} says">
+		{#each shown as said, i (said.key)}
+			<div class="slot" style:--from-foot={shown.length - 1 - i} in:enter out:exit>
+				<Bubble as="div" tail={i === shown.length - 1 ? 'start' : 'none'} tailAt="1.25rem">
+					<div class="words">{@render line(said)}</div>
+				</Bubble>
+			</div>
+		{/each}
+	</div>
+</div>
+
+<style>
+	.speech-area {
+		--bubble: 4.25rem;
+		--gap: 0.375rem;
+		display: flex;
+		align-items: flex-end;
+		gap: var(--space-2);
+		height: 100%;
+		min-height: var(--bubble);
+	}
+
+	.speaker {
+		position: relative;
+		flex: none;
+		width: var(--face);
+		height: var(--face);
+	}
+
+	.face {
+		position: absolute;
+		inset: 0;
+		display: flex;
+	}
+
+	/* The bubbles, one fixed size each, held from the foot of the area up. */
+	.lines {
+		position: relative;
+		flex: 1;
+		min-width: 0;
+		height: 100%;
+	}
+
+	.slot {
+		position: absolute;
+		inset: auto 0 0;
+		height: var(--bubble);
+		translate: 0 calc(-1 * var(--from-foot) * (var(--bubble) + var(--gap)));
+		transition: translate var(--dur-slow) var(--ease-out);
+	}
+
+	.slot > :global(.bubble) {
+		display: flex;
+		align-items: center;
+		width: 100%;
+		height: 100%;
+		padding: calc(1.5 * var(--space-1)) calc(2.5 * var(--space-1));
+		font-size: var(--text-sm);
+		line-height: var(--leading-tight);
+	}
+
+	/* Every line is written to fit; should one not, the bubble keeps its size all the same. */
+	.words {
+		width: 100%;
+		max-height: 100%;
+		overflow: hidden;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.slot {
+			transition: none;
+		}
+	}
+</style>

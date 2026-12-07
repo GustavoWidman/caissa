@@ -4,8 +4,8 @@
 	import { duration, easeIn } from './motion.ts';
 
 	interface Props {
-		/** The side the tail points out of, towards the speaker. */
-		tail?: 'start' | 'top' | 'bottom' | 'end';
+		/** The side the tail points out of, towards the speaker, or `none` for a bubble without one. */
+		tail?: 'start' | 'top' | 'bottom' | 'end' | 'none';
 		/**
 		 * How far along its side the tail sits: from the left on the top and bottom, from the
 		 * bottom on the start and end.
@@ -53,6 +53,10 @@
 		font-weight: var(--weight-medium);
 		line-height: var(--leading-snug);
 		animation: enter var(--dur) var(--ease-out);
+	}
+
+	.none::after {
+		display: none;
 	}
 
 	.bubble::after {
