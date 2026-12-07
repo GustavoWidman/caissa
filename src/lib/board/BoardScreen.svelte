@@ -19,15 +19,22 @@
 	then the home indicator, or the tab bar on a tab's screen. Without `phoneBoard`, only the
 	message area and the controls.
 
+	With `speech`, a game's phone layout, the voices stand over the board instead of a message
+	area under it: `speech`, taking the height the rows leave, at least one bubble's; the upper
+	player's slim row; the board; the evaluation, when shown; the lower player's slim row; the
+	strip; and the controls. Every block but the board keeps to one side gutter, `--gutter`.
+
 	On a wider screen the board stands between the two bars, with room over the upper bar and a
 	gutter to its left for the evaluation bar. Beside it a card as
 	tall as the screen allows holds Back, when the screen's nav bar offers one, and `head`, then
 	`panel` filling the height left, then `message` and `controls`, each of a fixed height:
-	`--desk-message` and `--desk-controls`, set by the screen. Without `message` the panel takes
-	its height as well, as a review's summary does.
+	`--desk-message` and `--desk-controls`, set by the screen. With `messageFirst` the message
+	stands under the head, over the panel. Without `message` the panel takes its height as well,
+	as a review's summary does.
 
 	On a phone the board's size comes from the height left once the tallest set of rows any screen
-	has is set aside, so every board screen at the same size draws the same board in the same place.
+	has is set aside, so every board screen at the same size draws the same board in the same place;
+	a game's, with its voices over it, stands lower.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -60,6 +67,10 @@
 		/** What is said. Every phone layout has the area; a wider one only with this. */
 		message?: Snippet;
 		controls: Snippet;
+		/** Who speaks, over a phone's board, in place of the message area under it. */
+		speech?: Snippet;
+		/** Whether a wider screen's message stands under the head, over the panel. */
+		messageFirst?: boolean;
 		/** The top of the card beside the board, on a wider screen. */
 		head?: Snippet;
 		/** What fills the card between its head and the message, on a wider screen. */
@@ -81,6 +92,8 @@
 		strip,
 		message,
 		controls,
+		speech,
+		messageFirst = false,
 		head,
 		panel,
 		...data
@@ -130,10 +143,27 @@
 						{@render head?.()}
 					</header>
 				{/if}
+				{#if message && messageFirst}
+					<div class="message first" data-region="message">{@render message()}</div>
+				{/if}
 				<div class="panel">{@render panel?.()}</div>
-				{#if message}<div class="message" data-region="message">{@render message()}</div>{/if}
+				{#if message && !messageFirst}
+					<div class="message" data-region="message">{@render message()}</div>
+				{/if}
 				<div class="controls" data-region="controls">{@render controls()}</div>
 			</aside>
+		</div>
+	{:else if speech}
+		<div class="column speaking" class:nav class:evaluated={!!evaluation}>
+			<div class="speech" data-region="speech" data-gutter>{@render speech()}</div>
+			<div class="slim" data-region="opponent" data-gutter>{@render opponent?.()}</div>
+			<div class="board-row" data-region="board">{@render board()}</div>
+			{#if evaluation}
+				<div class="evaluation under" data-gutter>{@render evaluation()}</div>
+			{/if}
+			<div class="slim" data-region="own" data-gutter>{@render own?.()}</div>
+			{#if strip}<div class="strip" data-region="strip" data-gutter>{@render strip()}</div>{/if}
+			<div class="controls" data-region="controls" data-gutter>{@render controls()}</div>
 		</div>
 	{:else}
 		<div class="column" class:nav>
@@ -223,9 +253,11 @@
 		scrollbar-width: thin;
 	}
 
+	/* One row, as tall as the box, which what stands in it fills. */
 	.controls {
 		position: relative;
 		display: grid;
+		grid-template-rows: minmax(0, 1fr);
 		min-width: 0;
 	}
 
@@ -395,6 +427,55 @@
 	}
 
 	/*
+	 * A game's phone layout: rows of fixed heights round the board, and the voices over them
+	 * taking what is left. The board is as wide as the screen while the rows and one bubble fit
+	 * under the nav bar; a taller screen gives the rest to the voices, for a second bubble.
+	 */
+	.column.speaking {
+		--gutter: var(--space-4);
+		--slim: 2.25rem;
+		--strip: 2.75rem;
+		--controls: 3.5rem;
+		--bubble: 4.25rem;
+		--eval-h: 0px;
+		--rows: calc(2 * var(--slim) + var(--strip) + var(--controls) + var(--bubble) + var(--eval-h));
+		overflow: clip;
+	}
+
+	.column.speaking.evaluated {
+		--eval-h: var(--eval-row);
+	}
+
+	.speaking > [data-gutter] {
+		padding-inline: var(--gutter);
+	}
+
+	.speaking .speech {
+		flex: 1 1 0;
+		min-height: var(--bubble);
+	}
+
+	.speaking .slim {
+		display: flex;
+		align-items: center;
+		height: var(--slim);
+	}
+
+	.speaking .slim > :global(*) {
+		flex: 1;
+		min-width: 0;
+	}
+
+	/* A move cut by an end of the strip fades out whole, rather than showing a sliver. */
+	.speaking .strip {
+		--edge-fade: 2.5rem;
+	}
+
+	.speaking .controls {
+		padding-block: 0;
+	}
+
+	/*
 	 * Wider. The board between its bars, room over the top bar, a gutter either side for an
 	 * evaluation bar, and beside it all the card, as tall.
 	 */
@@ -504,6 +585,11 @@
 		border-top: 1px solid var(--border);
 	}
 
+	.side .message.first {
+		border-top: 0;
+		border-bottom: 1px solid var(--border);
+	}
+
 	.side .controls {
 		height: var(--desk-controls, 4.5rem);
 		padding: var(--space-2);
@@ -523,6 +609,11 @@
 
 		.side {
 			height: max(var(--side-height), var(--tall) - var(--column) - var(--gap));
+		}
+
+		/* Over the panel, the message keeps to a few lines, so the panel keeps room of its own. */
+		.side .message.first {
+			height: min(var(--message), 5.5rem);
 		}
 	}
 </style>
