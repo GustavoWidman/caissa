@@ -275,12 +275,12 @@
 	/* Without a board, what is said takes the height over the controls. */
 	.column .message {
 		flex: 1 1 0;
-		padding: var(--space-1) var(--space-3);
+		padding: var(--space-1) var(--gutter);
 	}
 
 	.column .controls {
 		height: var(--controls);
-		padding: var(--space-1) var(--space-2) var(--space-2);
+		padding: var(--space-1) var(--gutter) var(--space-2);
 	}
 
 	/*
