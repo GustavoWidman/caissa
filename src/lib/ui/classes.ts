@@ -102,6 +102,20 @@ export function badgeSvg(moveClass: MoveClass): string {
 	return discSvg(color, glyph);
 }
 
+/** Whether a move was the one sought, as a puzzle marks it: a check, or a cross. */
+export type MoveMark = 'correct' | 'incorrect';
+
+export const MOVE_MARKS: Readonly<Record<MoveMark, MoveClassStyle>> = {
+	correct: { label: 'Correct', color: '#6fae3c', glyph: MOVE_CLASSES.good.glyph },
+	incorrect: { label: 'Incorrect', color: '#e9473c', glyph: MOVE_CLASSES.miss.glyph }
+};
+
+/** The badge for a move mark, as `discSvg` draws it. */
+export function markSvg(mark: MoveMark): string {
+	const { color, glyph } = MOVE_MARKS[mark];
+	return discSvg(color, glyph);
+}
+
 /** A move badge's radius, in hundredths of a square. */
 const BADGE_RADIUS = 21;
 const OVERHANG = 10;
@@ -149,6 +163,19 @@ export function annotationShape(
 	moveClass: MoveClass,
 	orientation: Color = 'white'
 ): DrawShape {
+	return badgeShape(square, badgeSvg(moveClass), orientation);
+}
+
+/** A chessground shape that pins a move mark's badge where `annotationShape` pins a class's. */
+export function markShape(
+	square: SquareName,
+	mark: MoveMark,
+	orientation: Color = 'white'
+): DrawShape {
+	return badgeShape(square, markSvg(mark), orientation);
+}
+
+function badgeShape(square: SquareName, svg: string, orientation: Color): DrawShape {
 	const [x, y] = badgeCentre(square, orientation);
 	const scale = BADGE_RADIUS / 10;
 	return {
@@ -156,7 +183,7 @@ export function annotationShape(
 		customSvg: {
 			html:
 				`<g transform="translate(${x} ${y}) scale(${scale})">` +
-				`<g class="move-badge">${badgeSvg(moveClass)}</g></g>`
+				`<g class="move-badge">${svg}</g></g>`
 		}
 	};
 }
