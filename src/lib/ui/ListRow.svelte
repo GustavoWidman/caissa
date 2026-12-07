@@ -54,7 +54,7 @@
 		{/if}
 	</span>
 	{#if trailing}<span class="trailing">{@render trailing()}</span>{/if}
-	{#if href}<span class="chevron"><Icon name="chevron" /></span>{/if}
+	{#if href}<span class="chevron"><Icon name="chevron" size={18} /></span>{/if}
 {/snippet}
 
 {#if href}
@@ -75,7 +75,7 @@
 		flex-wrap: wrap;
 		gap: var(--space-2) var(--space-3);
 		width: 100%;
-		min-height: 3rem;
+		min-height: 3.25rem;
 		padding: var(--space-2) var(--row-inset, 0px);
 		border: 0;
 		background: transparent;
@@ -135,6 +135,8 @@
 	}
 
 	.title {
+		color: var(--text-strong);
+		font-weight: var(--weight-medium);
 		line-height: var(--leading-snug);
 	}
 

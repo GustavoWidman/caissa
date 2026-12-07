@@ -23,12 +23,14 @@
 		min-width: 0;
 		border-radius: var(--radius-lg);
 		background: var(--surface);
+		box-shadow: var(--panel-shadow);
 	}
 
 	.flush {
 		--row-inset: 0px;
 		border-radius: 0;
 		background: none;
+		box-shadow: none;
 	}
 
 	.list > :global(*) {
