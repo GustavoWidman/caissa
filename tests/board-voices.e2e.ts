@@ -16,10 +16,10 @@ import {
 
 /**
  * On a phone a review, a puzzle and the analysis board speak over the board, as a game does: the
- * coach's face and a bubble of one size for the screen, or the engine's lines. Nothing docks over
- * the board or opens over it, so no square is ever covered and there is no control to expand what
- * is said: a note longer than its bubble scrolls inside it, with a thumb that shows there is more,
- * and no word is cut off or faded out. Every block but the board keeps to one side gutter, and the
+ * coach's face and a bubble that fits its note, centred on the face, or the engine's lines. Nothing
+ * docks over the board or opens over it, so no square is ever covered and there is no control to
+ * expand what is said: a note longer than the area scrolls inside its bubble, with a thumb that
+ * shows there is more, and no word is cut off or faded out. Every block but the board keeps to one side gutter, and the
  * page never scrolls. Measured on the installed app of an iPhone 16 Pro and on a small phone in a
  * browser.
  */
@@ -151,7 +151,16 @@ function bubbleProblems(page: Page): Promise<string[]> {
 		if (box.bottom > innerHeight) problems.push('the bubble off the screen');
 		if (scroller.scrollWidth > scroller.clientWidth + 0.5)
 			problems.push('words run past its width');
-		if (scroller.scrollHeight > scroller.clientHeight + 1) {
+		const face = area.querySelector('.coach.board > :first-child')!.getBoundingClientRect();
+		if (Math.abs(box.top + box.height / 2 - (face.top + face.height / 2)) > 1)
+			problems.push('the bubble off the face’s middle');
+		if (scroller.scrollHeight <= scroller.clientHeight + 1) {
+			// A note it holds whole, the bubble fits to it, with no empty band under the words.
+			const words = scroller.querySelector('.swap')!.getBoundingClientRect();
+			const room = parseFloat(getComputedStyle(scroller).paddingBottom);
+			if (scroller.getBoundingClientRect().bottom - words.bottom > room + 1)
+				problems.push('room left empty under the note');
+		} else {
 			if (getComputedStyle(scroller).overflowY !== 'auto') problems.push('longer, and no scroll');
 			if (!bubble.querySelector('.thumb')) problems.push('longer, and no thumb');
 			// The last line shows whole once scrolled to the end.
