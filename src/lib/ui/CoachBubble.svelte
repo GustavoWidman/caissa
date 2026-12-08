@@ -35,8 +35,8 @@
 		/**
 		 * The face and the bubble from it: the face before the bubble on a card, beside a board;
 		 * after it on a phone's summary; and over a phone's board, as tall as the area it stands
-		 * in, the face as large as the area allows and the bubble of a fixed size, both centred
-		 * in the area's height and on each other.
+		 * in, the face as large as the area allows and the bubble as tall as its note, both
+		 * centred in the area's height and on each other.
 		 */
 		variant?: 'card' | 'speech' | 'board';
 		/** The face's size, larger where the coach has the room to lead the screen. */
@@ -198,8 +198,8 @@
 	}
 
 	/*
-	 * Over a board: the face at the area's start, and beside it the bubble, of one height for the
-	 * screen, the two centred in the area's height as a game's voices are.
+	 * Over a board: the face at the area's start, and beside it the bubble, as tall as its note up
+	 * to the area's height, the two centred in the area's height as a game's voices are.
 	 */
 	.board {
 		align-items: center;
@@ -209,7 +209,7 @@
 
 	.board :global(.bubble) {
 		display: flex;
-		height: min(100%, 8rem);
+		max-height: 100%;
 		padding: 0;
 	}
 
