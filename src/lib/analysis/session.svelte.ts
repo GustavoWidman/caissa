@@ -49,24 +49,37 @@ export class ReviewSession {
 		});
 	});
 
+	/**
+	 * Loads the game and its analysis, and analyses what the analysis lacks. Run again after a
+	 * failure, it goes on from what the failed run stored.
+	 */
 	async load(store: Store | null, id: GameId): Promise<void> {
-		const [game, cached, book] = await Promise.all([
-			store?.games.get(id),
-			store?.analyses.get(id),
-			loadOpeningBook()
-		]);
-		if (!store || !game) {
-			this.phase = { kind: 'missing' };
-			return;
+		this.phase = { kind: 'loading' };
+		try {
+			const [game, cached, book] = await Promise.all([
+				store?.games.get(id),
+				store?.analyses.get(id),
+				loadOpeningBook()
+			]);
+			if (!store || !game) {
+				this.phase = { kind: 'missing' };
+				return;
+			}
+			this.game = game;
+			this.#book = book;
+			if (covers(cached, game, REVIEW_DEPTH)) {
+				this.evals = cached.evals;
+				this.phase = { kind: 'ready' };
+				return;
+			}
+			await this.#analyse(store, game, cached);
+		} catch (error) {
+			if (!this.#controller.signal.aborted)
+				this.phase = {
+					kind: 'failed',
+					message: error instanceof Error ? error.message : String(error)
+				};
 		}
-		this.game = game;
-		this.#book = book;
-		if (covers(cached, game, REVIEW_DEPTH)) {
-			this.evals = cached.evals;
-			this.phase = { kind: 'ready' };
-			return;
-		}
-		await this.#analyse(store, game, cached);
 	}
 
 	/**
@@ -103,17 +116,10 @@ export class ReviewSession {
 					}, REFRESH_MS);
 				}
 			});
-			clearTimeout(timer);
 			this.evals = evals;
 			this.phase = { kind: 'ready' };
-		} catch (error) {
-			clearTimeout(timer);
-			if (!signal.aborted)
-				this.phase = {
-					kind: 'failed',
-					message: error instanceof Error ? error.message : String(error)
-				};
 		} finally {
+			clearTimeout(timer);
 			pool?.dispose();
 			await saver.flush();
 		}

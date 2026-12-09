@@ -103,13 +103,15 @@
 	/** Whether the card sums the game up in figures, or only in its result. */
 	const figures = $derived(!aborted && !failed);
 
+	const analyse = async () => analysis.load(await getStore(), record.id);
+
 	onMount(() => {
 		// The engines go to the review. A game against a friend stays open, since the two
 		// sides may still settle its ending.
 		if (!session.vsRemote) session.dispose();
 		void (async () => {
 			const store = await getStore();
-			if (!aborted) void analysis.load(store, record.id);
+			if (!aborted) void analyse();
 			const others = ((await store?.games.list()) ?? []).filter((g) => g.id !== record.id);
 			ratings = { before: playerRating(others), after: playerRating([...others, record]) };
 		})();
@@ -324,6 +326,13 @@
 				</tbody>
 			{/if}
 		</table>
+
+		{#if analysis.phase.kind === 'failed'}
+			<p class="unanalysed">
+				Analysis failed
+				<Button size="sm" variant="ghost" onclick={analyse}>Try again</Button>
+			</p>
+		{/if}
 
 		<div class="actions">
 			{#if !aborted}
@@ -745,6 +754,17 @@
 	.leaving .said,
 	.leaving.result .arrived * {
 		animation: none;
+	}
+
+	.unanalysed {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-2);
+		margin-top: var(--space-3);
+		color: var(--text-muted);
+		font-size: var(--text-sm);
+		font-weight: var(--weight-medium);
 	}
 
 	/* The review leads, the width of the card, over the other two choices side by side. */
