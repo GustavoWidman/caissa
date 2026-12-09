@@ -1,7 +1,7 @@
 import { loadOpeningBook, type OpeningBook } from '#lib/chess/openings.ts';
 import { replay } from '#lib/chess/position.ts';
 import type { Color, Evaluation } from '#lib/chess/types.ts';
-import { createPool } from '#lib/engine/index.ts';
+import { createPool, type EnginePool } from '#lib/engine/index.ts';
 import { reviewGame, type GameReview } from '#lib/review/index.ts';
 import type { GameAnalysis, GameId, GameRecord, Store } from '#lib/store/index.ts';
 import { analysisSaver, covers, storedEvals } from './cache.ts';
@@ -81,10 +81,11 @@ export class ReviewSession {
 		this.phase = { kind: 'analysing', done, total };
 		const signal = this.#controller.signal;
 		const saver = analysisSaver(store, game.id);
-		const pool = await createPool();
+		let pool: EnginePool | undefined;
 		let latest: Progress | undefined;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		try {
+			pool = await createPool();
 			const evals = await analyseGame({
 				pool,
 				startFen: game.startFen,
@@ -113,7 +114,7 @@ export class ReviewSession {
 					message: error instanceof Error ? error.message : String(error)
 				};
 		} finally {
-			pool.dispose();
+			pool?.dispose();
 			await saver.flush();
 		}
 	}

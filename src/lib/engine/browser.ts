@@ -40,26 +40,41 @@ function device(): Device {
 }
 
 /**
+ * The longest an engine takes to start. A worker whose WebAssembly cannot get its memory neither
+ * answers nor fails, so an engine still starting after this has failed to.
+ */
+export const START_MS = 30_000;
+
+/**
  * The single-threaded build only. The threaded build is 5 to 10% faster per thread in Chromium
  * but stalls at random in WebKit, which every iOS browser uses, and extra threads do not
  * reach a given depth sooner.
  */
 async function startWorker(hashMb: number): Promise<Engine> {
 	const worker = new Worker('/engine/stockfish-19-lite-single.js');
+	let timer: ReturnType<typeof setTimeout> | undefined;
 	const failed = new Promise<never>((_, reject) => {
 		worker.onerror = (event) => reject(new Error(`engine failed to load: ${event.message}`));
+		timer = setTimeout(() => reject(new Error('engine failed to start in time')), START_MS);
 	});
-	return Promise.race([
-		startEngine(
-			{
-				send: (command) => worker.postMessage(command),
-				listen: (onLine) => (worker.onmessage = (event) => onLine(String(event.data))),
-				terminate: () => worker.terminate()
-			},
-			{ hashMb }
-		),
-		failed
-	]);
+	try {
+		return await Promise.race([
+			startEngine(
+				{
+					send: (command) => worker.postMessage(command),
+					listen: (onLine) => (worker.onmessage = (event) => onLine(String(event.data))),
+					terminate: () => worker.terminate()
+				},
+				{ hashMb }
+			),
+			failed
+		]);
+	} catch (error) {
+		worker.terminate();
+		throw error;
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 /** Starts one Stockfish 19 lite worker. */
@@ -67,8 +82,17 @@ export function createEngine(): Promise<Engine> {
 	return startWorker(settingsFor(device()).hashMb);
 }
 
-/** Several single-threaded engines; the default size suits the device. */
+/**
+ * Several single-threaded engines; the default size suits the device. When one fails to start,
+ * the pool does, and the engines that did start end.
+ */
 export async function createPool(size = settingsFor(device()).poolSize): Promise<EnginePool> {
-	const engines = await Promise.all(Array.from({ length: size }, () => startWorker(16)));
+	const starts = await Promise.allSettled(Array.from({ length: size }, () => startWorker(16)));
+	const engines = starts.flatMap((start) => (start.status === 'fulfilled' ? [start.value] : []));
+	const failed = starts.find((start) => start.status === 'rejected');
+	if (failed) {
+		for (const engine of engines) engine.dispose();
+		throw failed.reason;
+	}
 	return poolOf(engines);
 }
