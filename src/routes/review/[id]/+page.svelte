@@ -113,9 +113,11 @@
 	/** The opening on the board in the move step. */
 	const openingNow = $derived(book ? openingAlong(book, fens.slice(0, ply + 1)) : undefined);
 
+	const analyse = async () => session.load(await getStore(), page.params.id as GameId);
+
 	onMount(() => {
 		void loadOpeningBook().then((b) => (book = b));
-		void getStore().then((store) => session.load(store, page.params.id as GameId));
+		void analyse();
 		return () => {
 			session.dispose();
 			void engine?.then((e) => e.dispose()).catch(() => undefined);
@@ -460,7 +462,10 @@
 			{#if phase.kind === 'analysing'}
 				<p class="status tabular" role="status">Analysing {progress}%</p>
 			{:else if phase.kind === 'failed'}
-				<p class="status failed" role="status">Analysis failed</p>
+				<p class="status failed">
+					<span role="status">Analysis failed</span>
+					<Button size="sm" variant="ghost" onclick={analyse}>Try again</Button>
+				</p>
 			{:else if phase.kind === 'ready'}
 				<p class="status settled">{momentCount}</p>
 			{/if}
@@ -784,7 +789,15 @@
 	}
 
 	.failed {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
 		color: var(--danger);
+	}
+
+	/* The button keeps to the line's height, its hit area reaching past it. */
+	.failed :global(.button) {
+		margin-block: calc((var(--text-sm) * var(--leading-snug) - 2rem) / 2);
 	}
 
 	.progress {
