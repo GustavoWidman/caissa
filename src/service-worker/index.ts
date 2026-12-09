@@ -4,10 +4,11 @@
  * Each build precaches itself, static files included (the engine and the piece sets), under
  * its own cache, and every navigation gets the cached app shell. Two sets of files are the
  * exception. Maia, the model the human-like bots play with: the model, the worker that runs it
- * and onnxruntime's WebAssembly, about 13 MB compressed that only a game against one of them
- * needs. And the puzzle shards, 2.4 MB of which a player near one rating needs one or two. They
- * are fetched on first use into a cache of their own that outlives builds; a new build drops
- * from it whatever it no longer ships, as a shard whose contents, and so name, changed.
+ * and onnxruntime's WebAssembly, about 13 MB compressed. And the puzzle shards, 2.4 MB. They
+ * live in a cache of their own that outlives builds. A build fetches those the cache lacks as
+ * it installs, and takes over only after, so that its first launch plays Maia and deals puzzles
+ * with no network; one that fails to arrive is fetched on first use. A new build drops from the
+ * cache whatever it no longer ships, as a worker or a shard whose contents, and so name, changed.
  *
  * A new build installs in the background and waits: it takes over at the next launch, once no
  * window runs the old build, or sooner when a page posts `skip-waiting`. Taking over at once
@@ -29,12 +30,30 @@ const PRECACHE = [SHELL, ...FILES.filter((path) => !lazy(path))];
 const KEEP = ['/engine/', '/pieces/'];
 
 self.addEventListener('install', (event) => {
-	event.waitUntil(
-		caches
-			.open(CACHE)
-			.then((cache) => cache.addAll(PRECACHE.map((path) => new Request(path, { cache: 'reload' }))))
-	);
+	event.waitUntil(Promise.all([precache(), fetchLazy()]));
 });
+
+async function precache() {
+	const cache = await caches.open(CACHE);
+	await cache.addAll(PRECACHE.map((path) => new Request(path, { cache: 'reload' })));
+}
+
+/**
+ * Fetches the build's lazy files the lazy cache lacks. One that fails waits for its first use.
+ * They skip the browser's HTTP cache, which this cache makes redundant. Through it, Chromium
+ * fails a page's request for the model while this fetches it too (ERR_CACHE_WRITE_FAILURE), as
+ * when Maia starts during the install.
+ */
+async function fetchLazy() {
+	const kept = await caches.open(LAZY_CACHE);
+	await Promise.allSettled(
+		FILES.filter(lazy).map(async (path) => {
+			if (await kept.match(path)) return;
+			const response = await fetch(path, { cache: 'no-store' });
+			if (response.ok) await kept.put(path, response);
+		})
+	);
+}
 
 self.addEventListener('activate', (event) => {
 	event.waitUntil(activate());
