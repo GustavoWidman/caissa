@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { controlled, open } from './app.ts';
+import { installed, open } from './app.ts';
 
 const SHARDS = readdirSync('static/lichess-puzzles')
 	.filter((f) => f.endsWith('.json'))
@@ -61,9 +61,15 @@ test.describe('with no service worker in control', () => {
 	});
 });
 
-test('saved puzzle shards stay saved and answer offline', async ({ page, context }) => {
-	await reloadedSaved(page, await download(page));
-	await controlled(page);
+test('the app installs with every puzzle shard, which answer offline', async ({
+	page,
+	context
+}) => {
+	await installed(page);
+	await open(page, 'data');
+	const row = page.locator('.row', { hasText: 'Offline puzzles' });
+	await expect(row).toContainText(`${PUZZLES} puzzles saved on this device`);
+	await expect(row.getByRole('button')).toHaveCount(0);
 	await context.setOffline(true);
 	const answered = await page.evaluate(
 		(paths) =>

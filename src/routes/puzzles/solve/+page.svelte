@@ -185,7 +185,7 @@
 					return {
 						tone: 'warning',
 						headline: 'The puzzles didn’t load.',
-						body: 'Puzzles near your rating download the first time you play them.'
+						body: 'They load once you’re online.'
 					};
 				case 'exhausted':
 					return {

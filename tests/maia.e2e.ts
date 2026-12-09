@@ -16,7 +16,9 @@ import {
 const LAZY = /\/maia\/maia3-5m\.onnx$|ort-wasm-simd-threaded[^/]*\.wasm$/;
 const KNIGHT_SHUFFLE = ['g1f3', 'b1c3', 'f3g1', 'c3b1', 'g1f3', 'b1c3', 'f3g1', 'c3b1'];
 
-test('the Maia model loads for a game against a Maia bot, and not before', async ({ page }) => {
+test('the Maia model is on the device once the app installs, and loads for a Maia bot only', async ({
+	page
+}) => {
 	const fetched: string[] = [];
 	const errors: string[] = [];
 	page.on('request', (request) => {
@@ -26,7 +28,7 @@ test('the Maia model loads for a game against a Maia bot, and not before', async
 		if (message.type() === 'error') errors.push(message.text());
 	});
 
-	// Give the service worker its first install, which precaches everything else.
+	// The service worker's first install fetches them with everything else.
 	await installed(page);
 	const precached = await page.evaluate(async () => {
 		const paths: string[] = [];
@@ -35,7 +37,7 @@ test('the Maia model loads for a game against a Maia bot, and not before', async
 		return paths;
 	});
 	expect(precached.length).toBeGreaterThan(10);
-	expect(precached.filter((url) => LAZY.test(url))).toEqual([]);
+	expect(precached.filter((url) => LAZY.test(url))).toHaveLength(2);
 	await open(page, 'play');
 	await botTile(page, 'Otto').click();
 	await expect(botTile(page, 'Otto')).toHaveAttribute('aria-checked', 'true');
