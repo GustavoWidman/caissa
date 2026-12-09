@@ -5,6 +5,22 @@
  */
 import * as ort from 'onnxruntime-web/wasm';
 
+/**
+ * The most the runtime's memory grows to, in 64 KiB pages: 512 MiB, where the model runs in
+ * about 60 MB. The runtime's build shares its memory, for threads it never starts here, and
+ * asks for a 4 GiB maximum. A shared memory cannot move, so WebKit reserves its whole maximum
+ * up front, and iOS has room for only three 4 GiB reservations in a page, which the engines
+ * running beside Maia take first. A smaller maximum fits beside them.
+ */
+const MAX_PAGES = 8192;
+
+WebAssembly.Memory = class extends WebAssembly.Memory {
+	constructor(descriptor: WebAssembly.MemoryDescriptor) {
+		const { shared, maximum = MAX_PAGES } = descriptor;
+		super(shared ? { ...descriptor, maximum: Math.min(maximum, MAX_PAGES) } : descriptor);
+	}
+};
+
 interface Init {
 	readonly model: string;
 }
