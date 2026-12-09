@@ -7,6 +7,7 @@ import {
 	playQuietly,
 	resign,
 	settled,
+	starveEngines,
 	startBotGame
 } from './app.ts';
 
@@ -175,6 +176,21 @@ test('the first rated game sets the rating, and the next one changes it', async 
 	card = page.getByRole('dialog', { name: 'Pip won' });
 	await expect(card.getByLabel(/^Rating change −\d+$/)).toBeVisible();
 	await expect(card.getByLabel('First rating')).toHaveCount(0);
+});
+
+test('a card whose analysis cannot run says so, and a retry runs it', async ({ page, context }) => {
+	test.setTimeout(120_000);
+	await startAgainst(page, 'Pip');
+	await shuffle(page, 2);
+	const engines = await starveEngines(context);
+	await resign(page);
+	const card = page.getByRole('dialog', { name: 'Pip won' });
+	await expect(card.getByText('Analysis failed')).toBeVisible();
+	await expect(card.getByRole('table')).toHaveAttribute('aria-busy', 'false');
+	engines.mend();
+	await card.getByRole('button', { name: 'Try again' }).click();
+	await expect(card.getByLabel('You accuracy')).toHaveText(/^\d+\.\d$/, { timeout: 60_000 });
+	await expect(card.getByText('Analysis failed')).toHaveCount(0);
 });
 
 test.describe('the result card on a phone', () => {

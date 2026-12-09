@@ -3,6 +3,7 @@ import {
 	expect,
 	test,
 	type Browser,
+	type BrowserContext,
 	type BrowserContextOptions,
 	type Page
 } from '@playwright/test';
@@ -168,6 +169,24 @@ export const lift = (page: Page, point: Point) =>
 		});
 		target.dispatchEvent(event);
 	}, point);
+
+/**
+ * From now on, until `mend` runs, each engine that starts finds no memory for its WebAssembly, as
+ * on a phone whose memory Maia and the other engines took. Only with the service worker blocked,
+ * so that an engine's requests reach the route.
+ */
+export async function starveEngines(context: BrowserContext) {
+	const script = readFileSync('static/engine/stockfish-19-lite-single.js', 'utf8');
+	const outOfMemory = `WebAssembly.instantiate = WebAssembly.instantiateStreaming = () =>
+		Promise.reject(new RangeError('Out of memory'));\n`;
+	let starved = true;
+	await context.route('**/engine/stockfish-19-lite-single.js', (route) =>
+		starved
+			? route.fulfill({ contentType: 'text/javascript', body: outOfMemory + script })
+			: route.fallback()
+	);
+	return { mend: () => (starved = false) };
+}
 
 /** Another device of the player's: a fresh browser context with this project's device. */
 export async function newDevice(
