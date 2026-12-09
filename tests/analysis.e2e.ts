@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { clickMove, clickTool, drag, loadPosition, open } from './app.ts';
+import { clickMove, clickTool, drag, loadPosition, open, starveEngines } from './app.ts';
 
 /**
  * The engine's switch: in the card beside a wider board, and in the nav bar over the analysis
@@ -268,4 +268,19 @@ test('the eval label reads whole over the leading side’s fill, at any value', 
 		const backing = seen.whiteLeads ? seen.whiteFill : seen.blackFill;
 		expect(contrast(seen.text, backing)).toBeGreaterThanOrEqual(3);
 	}
+});
+
+test.describe('an engine that cannot start', () => {
+	test.use({ serviceWorkers: 'block' });
+
+	test('says so, and starts once the engine is turned off and on', async ({ page, context }) => {
+		const engines = await starveEngines(context);
+		await open(page, 'analysis');
+		await expect(page.getByText('Engine didn’t start')).toBeVisible();
+		engines.mend();
+		await engineSwitch(page).click();
+		await expect(page.getByText('Engine didn’t start')).toHaveCount(0);
+		await engineSwitch(page).click();
+		await expect(page.getByText(/^Depth \d+$/)).toBeVisible({ timeout: 30_000 });
+	});
 });

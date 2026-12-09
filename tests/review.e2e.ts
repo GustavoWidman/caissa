@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { importGame, open, openReview } from './app.ts';
+import { importGame, open, openReview, starveEngines } from './app.ts';
 
 test('reviews an imported game, then reuses the analysis from the games list', async ({ page }) => {
 	test.setTimeout(240_000);
@@ -112,5 +112,20 @@ test.describe('before the analysis', () => {
 			[box.x + box.width / 2, box.y + box.height / 4]
 		);
 		expect(painted).not.toBe(black);
+	});
+});
+
+test.describe('an analysis that cannot run', () => {
+	test.use({ serviceWorkers: 'block' });
+
+	test('says so, and a retry runs it', async ({ page, context }) => {
+		test.setTimeout(240_000);
+		await importGame(page);
+		const engines = await starveEngines(context);
+		await openReview(page);
+		await expect(page.getByRole('status')).toHaveText('Analysis failed');
+		engines.mend();
+		await page.getByRole('button', { name: 'Try again' }).click();
+		await expect(page.getByLabel('You accuracy')).toHaveText(/^\d+\.\d$/, { timeout: 180_000 });
 	});
 });
