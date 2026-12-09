@@ -104,6 +104,8 @@
 	const evals = new SvelteMap<Fen, Evaluation>();
 	let live = $state.raw<Evaluation | null>(null);
 	let engine: Promise<Engine> | undefined;
+	/** The engine failed to start. It starts afresh on the next position, or turned off and on. */
+	let engineFailed = $state(false);
 
 	const node = $derived(nodeOf(tree, selected));
 	const line = $derived(pathTo(tree, selected).map((n) => n.fen));
@@ -124,6 +126,11 @@
 		if (score.kind !== 'mate') return 'Stalemate';
 		return `Checkmate. ${score.winner === 'white' ? 'White' : 'Black'} wins.`;
 	});
+	const engineState = $derived.by(() => {
+		if (ended) return ended;
+		if (engineFailed) return 'Engine didn’t start';
+		return evaluation ? `Depth ${evaluation.depth}` : 'Starting…';
+	});
 	const lastMove = $derived(
 		node.move
 			? ([node.move.uci.slice(0, 2), node.move.uci.slice(2, 4)] as [SquareName, SquareName])
@@ -142,9 +149,16 @@
 		const controller = new AbortController();
 		live = null;
 		void (async () => {
-			engine ??= createEngine();
-			const ready = await engine;
-			if (controller.signal.aborted) return;
+			if (!engine) {
+				engineFailed = false;
+				engine = createEngine();
+			}
+			const ready = await engine.catch(() => null);
+			if (!ready) {
+				engine = undefined;
+				engineFailed = true;
+			}
+			if (!ready || controller.signal.aborted) return;
 			const result = await ready
 				.search(
 					{ fen, limit: { kind: 'infinite' }, multiPv },
@@ -384,7 +398,7 @@
 
 {#snippet depth()}
 	<span class="depth tabular">
-		{#if engineOn}{ended ?? (evaluation ? `Depth ${evaluation.depth}` : 'Starting…')}{/if}
+		{#if engineOn}{engineState}{/if}
 	</span>
 {/snippet}
 
