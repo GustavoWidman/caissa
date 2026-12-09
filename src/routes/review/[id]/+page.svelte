@@ -21,7 +21,7 @@
 	import { play, replay, sanOf, turnOf } from '#lib/chess/position.ts';
 	import type { Color, Fen, SquareName, Uci } from '#lib/chess/types.ts';
 	import type { CoachNote } from '#lib/coach/index.ts';
-	import { createAnalyser, createEngine, type Analyser } from '#lib/engine/index.ts';
+	import { createAnalyser, createEngine, type Analyser, type Engine } from '#lib/engine/index.ts';
 	import { playerFace } from '#lib/faces/own.ts';
 	import { useShortcuts } from '#lib/keys/shortcuts.svelte.ts';
 	import { expectedPoints, type MoveClass, type MoveJudgement } from '#lib/review/index.ts';
@@ -85,6 +85,8 @@
 	let retry = $state.raw<Retry>({ kind: 'off' });
 	let copied = $state(false);
 	let moreOpen = $state(false);
+	/** The engine that searches a retried move, started for the first one. */
+	let engine: Promise<Engine> | undefined;
 	let analyser: Promise<Analyser> | undefined;
 
 	const game = $derived(session.game);
@@ -116,7 +118,7 @@
 		void getStore().then((store) => session.load(store, page.params.id as GameId));
 		return () => {
 			session.dispose();
-			void analyser?.then((a) => a.dispose());
+			void engine?.then((e) => e.dispose()).catch(() => undefined);
 		};
 	});
 
@@ -330,7 +332,8 @@
 	}
 
 	function evaluate(fen: Fen) {
-		analyser ??= createEngine().then(createAnalyser);
+		engine ??= createEngine();
+		analyser ??= engine.then(createAnalyser);
 		return analyser.then((a) => a.evaluate(fen, { depth: REVIEW_DEPTH }));
 	}
 
