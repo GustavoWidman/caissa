@@ -441,9 +441,11 @@ every pull request runs `nix flake check`, which type checks, lints, runs the un
 the site and the relay, and boots the relay's nixos module in a vm. a pull request also has to raise the version in `package.json` unless it is
 labeled `no-release`.
 
-a push to main with a version that has no release yet builds the site for each system, pushes it
-to cache.r3dlust.com pinned as `caissa-<system>`, then tags `v<version>` and publishes a github
-release listing the commits since the last one.
+a push to main with a version that has no release yet builds the site for each system and the
+server for each linux, pushes them to cache.r3dlust.com pinned as `caissa-<system>` and
+`caissa-server-<system>`, then tags `v<version>` and publishes a github release listing the
+commits since the last one. a host that deploys the release downloads both instead of building
+them.
 
 ---
 

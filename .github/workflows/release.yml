@@ -1,8 +1,8 @@
 name: release
 
 # A push to main that brings a version with no release yet is checked, built for each
-# system, and pushed to the cache, where caissa-<system> pins the newest build, then tagged
-# and released at that commit. A push that releases nothing, such as a pull request
+# system, and pushed to the cache, where caissa-<system> pins the newest site and, on Linux,
+# caissa-server-<system> the newest server, then tagged and released at that commit. A push that releases nothing, such as a pull request
 # labeled no-release, builds nothing.
 
 on:
@@ -131,7 +131,17 @@ jobs:
           NIKS3_BIN: ${{ steps.cache.outputs.binary-dir }}/niks3
           NIKS3_AUTH_TOKEN_SCRIPT: ${{ steps.cache.outputs.auth-token-script }}
           NIKS3_SERVER_URL: https://cache.r3dlust.com
-        run: .github/scripts/publish-cache "${{ matrix.system }}" "$(readlink result)"
+        run: .github/scripts/publish-cache caissa "${{ matrix.system }}" "$(readlink result)"
+      # The server runs on Linux hosts, which would otherwise compile it as they deploy.
+      - if: runner.os == 'Linux'
+        run: nix build .#caissa-server --print-build-logs --out-link result-server
+      - name: Publish and pin caissa's server
+        if: runner.os == 'Linux'
+        env:
+          NIKS3_BIN: ${{ steps.cache.outputs.binary-dir }}/niks3
+          NIKS3_AUTH_TOKEN_SCRIPT: ${{ steps.cache.outputs.auth-token-script }}
+          NIKS3_SERVER_URL: https://cache.r3dlust.com
+        run: .github/scripts/publish-cache caissa-server "${{ matrix.system }}" "$(readlink result-server)"
 
   release:
     needs: cache
