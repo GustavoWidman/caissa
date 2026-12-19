@@ -1,8 +1,9 @@
 import { castlingSide } from 'chessops/chess';
 import { moveOf, play, positionOf } from '#lib/chess/position.ts';
 import type { Fen, Uci } from '#lib/chess/types.ts';
+import type { SoundThemeId } from '#lib/store/index.ts';
 import { settings } from '#lib/store/settings.svelte.ts';
-import { SOUND_KINDS, renderSound, type SoundKind } from './synth.ts';
+import { SOUND_KINDS, renderSound, type SoundKind } from './cues.ts';
 
 export type { SoundKind };
 
@@ -17,7 +18,20 @@ let output: Output | undefined;
  * interrupted can stay silent even once it reports running again.
  */
 let stale = false;
-const buffers = new Map<SoundKind, Promise<AudioBuffer>>();
+
+/** Every sound of the theme last played, rendered as soon as an output or a sound needs it. */
+let bank:
+	| { readonly theme: SoundThemeId; readonly sounds: Map<SoundKind, Promise<AudioBuffer[]>> }
+	| undefined;
+
+function soundsOf(theme: SoundThemeId, sampleRate: number) {
+	if (bank?.theme !== theme)
+		bank = {
+			theme,
+			sounds: new Map(SOUND_KINDS.map((kind) => [kind, renderSound(kind, theme, sampleRate)]))
+		};
+	return bank.sounds;
+}
 
 const running = (ctx: AudioContext) => ctx.state === 'running';
 
@@ -45,7 +59,7 @@ export function unlockAudioOnGesture(): void {
 		void output?.ctx.close().catch(() => undefined);
 		output = open();
 		stale = false;
-		if (!buffers.size) for (const kind of SOUND_KINDS) buffers.set(kind, renderSound(kind));
+		soundsOf(settings.current.sound.theme, output.ctx.sampleRate);
 	};
 	for (const e of ['pointerdown', 'keydown', 'touchend'] as const)
 		window.addEventListener(e, wake, { capture: true, passive: true });
@@ -58,10 +72,10 @@ export function unlockAudioOnGesture(): void {
 const RESUME_MS = 100;
 
 export async function playSound(kind: SoundKind): Promise<void> {
-	const { enabled, volume } = settings.current.sound;
-	const buffer = buffers.get(kind);
-	if (!enabled || !output || !buffer) return;
+	const { enabled, volume, theme } = settings.current.sound;
+	if (!enabled || !output) return;
 	const { ctx, master } = output;
+	const takes = soundsOf(theme, ctx.sampleRate).get(kind)!;
 	// A sound started on an output that stays stopped would play late, with every other one, once
 	// a gesture wakes it, so it is dropped instead.
 	if (!running(ctx)) {
@@ -72,7 +86,8 @@ export async function playSound(kind: SoundKind): Promise<void> {
 		if (!running(ctx)) return;
 	}
 	const src = ctx.createBufferSource();
-	src.buffer = await buffer;
+	const all = await takes;
+	src.buffer = all[Math.floor(Math.random() * all.length)]!;
 	master.gain.value = volume;
 	src.connect(master);
 	src.start();

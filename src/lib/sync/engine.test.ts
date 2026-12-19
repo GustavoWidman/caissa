@@ -3,7 +3,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 import type { Uci } from '#lib/chess/types.ts';
 import { played, puzzleAt } from '#lib/puzzles/fixtures.ts';
-import { DEFAULT_ASSISTS } from '#lib/store/defaults.ts';
+import { DEFAULT_ASSISTS, DEFAULT_SETTINGS } from '#lib/store/defaults.ts';
 import { game } from '#lib/store/fixtures.ts';
 import type { GameId, Store } from '#lib/store/index.ts';
 import { recordKey } from '#lib/store/records.ts';
@@ -359,7 +359,7 @@ it('merges the settings field by field, and keeps each device’s own', async ()
 	// Offline, each changes a field of its own, and both change the pieces, the laptop later.
 	now.mockReturnValue(10_000);
 	await phone.store.settings.put({ theme: 'light', pieces: 'cardinal' });
-	await phone.store.settings.put({ sound: { enabled: false, volume: 0.2 } });
+	await phone.store.settings.put({ sound: { enabled: false, volume: 0.2, theme: 'synth' } });
 	now.mockReturnValue(20_000);
 	await laptop.store.settings.put({ board: 'blue', pieces: 'maestro' });
 	now.mockRestore();
@@ -372,8 +372,12 @@ it('merges the settings field by field, and keeps each device’s own', async ()
 		const { theme, board, pieces } = await store.settings.get();
 		expect({ theme, board, pieces }).toEqual({ theme: 'light', board: 'blue', pieces: 'maestro' });
 	}
-	expect((await phone.store.settings.get()).sound).toEqual({ enabled: false, volume: 0.2 });
-	expect((await laptop.store.settings.get()).sound.enabled).toBe(true);
+	expect((await phone.store.settings.get()).sound).toEqual({
+		enabled: false,
+		volume: 0.2,
+		theme: 'synth'
+	});
+	expect((await laptop.store.settings.get()).sound).toEqual(DEFAULT_SETTINGS.sound);
 	// The laptop's settings in memory took the merge, so its next change starts from it.
 	expect(settings.current.theme).toBe('light');
 });

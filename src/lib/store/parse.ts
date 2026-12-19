@@ -19,6 +19,7 @@ import {
 	type Settings,
 	type SettingsRecord,
 	type SettingsTimes,
+	type SoundThemeId,
 	type StoredGame,
 	type StoredPuzzle,
 	type TimeControl
@@ -111,6 +112,7 @@ const TERMINATIONS: Record<Termination, true> = {
 	abandoned: true,
 	error: true
 };
+const SOUND_THEMES: Record<SoundThemeId, true> = { wood: true, glass: true, synth: true };
 const BOARDS: Record<BoardThemeId, true> = {
 	green: true,
 	brown: true,
@@ -352,7 +354,11 @@ export function parseSettings(value: unknown, path: string): Settings {
 					? d.sound.enabled
 					: boolean(sound.enabled, `${path}.sound.enabled`),
 			volume:
-				sound.volume === undefined ? d.sound.volume : number(sound.volume, `${path}.sound.volume`)
+				sound.volume === undefined ? d.sound.volume : number(sound.volume, `${path}.sound.volume`),
+			theme:
+				sound.theme === undefined
+					? d.sound.theme
+					: oneOf(sound.theme, `${path}.sound.theme`, SOUND_THEMES)
 		},
 		assists: field('assists', (x, p) => assists(x, p, d.assists), d.assists)
 	};

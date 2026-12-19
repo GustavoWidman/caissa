@@ -13,6 +13,10 @@
   ...
 }:
 {
+  "@anaarsonist/ruido@0.1.0" = fetchurl {
+    url = "https://registry.npmjs.org/@anaarsonist/ruido/-/ruido-0.1.0.tgz";
+    hash = "sha512-9b3N2JksSKnSdfgqp7lT1OaDrxqXy6OKUMHD7mdnegLF+6mitNWP2G3E/lCCd4ZZDL9D09/bA2XFhtcj20nSCg==";
+  };
   "@badrap/result@0.3.1" = fetchurl {
     url = "https://registry.npmjs.org/@badrap/result/-/result-0.3.1.tgz";
     hash = "sha512-ECvpsyZYknoRD0peG1K+UkX5llld3TyK1Ot9Cq2epSoWK19nyzpGKVl98sadSmohu5wHNuiDl+Ex9SVdcIjiFg==";

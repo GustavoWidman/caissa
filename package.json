@@ -39,6 +39,7 @@
 		"vitest": "^5.1.2"
 	},
 	"dependencies": {
+		"@anaarsonist/ruido": "0.1.0",
 		"@lichess-org/chessground": "^10.5.0",
 		"chessops": "^0.15.2",
 		"idb": "^8.0.4",

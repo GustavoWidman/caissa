@@ -461,10 +461,11 @@ describe('change tracking', () => {
 
 	it('keeps the sound and the draw key on the device', async () => {
 		const { store } = await device();
-		await store.settings.put({ sound: { enabled: false, volume: 0.1 }, drawKey: 'shift' });
+		const sound = { enabled: false, volume: 0.1, theme: 'glass' } as const;
+		await store.settings.put({ sound, drawKey: 'shift' });
 		expect(await store.sync.pending()).toEqual([]);
 		expect(await store.sync.settings()).toEqual({ synced: null, times: {} });
-		expect(await store.settings.get()).toMatchObject({ drawKey: 'shift' });
+		expect(await store.settings.get()).toMatchObject({ sound, drawKey: 'shift' });
 	});
 
 	it('records when each synced field changed, an assist at a time', async () => {

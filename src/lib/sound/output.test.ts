@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./synth.ts', async (original) => ({
-	...(await original<typeof import('./synth.ts')>()),
-	renderSound: () => Promise.resolve({} as AudioBuffer)
+vi.mock('./cues.ts', async (original) => ({
+	...(await original<typeof import('./cues.ts')>()),
+	renderSound: () => Promise.resolve([{} as AudioBuffer])
 }));
 
 /** An AudioContext as far as the sound module uses one, with WebKit's `interrupted` state. */
@@ -14,6 +14,7 @@ class FakeContext {
 	/** Whether `resume` starts it again; outside a gesture, iOS leaves it stopped. */
 	resumes = false;
 	readonly destination = {};
+	readonly sampleRate = 48000;
 
 	constructor() {
 		FakeContext.opened.push(this);
