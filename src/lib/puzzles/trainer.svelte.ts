@@ -1,5 +1,5 @@
 import type { Fen, Uci } from '#lib/chess/types.ts';
-import type { SoundKind } from '#lib/sound/synth.ts';
+import type { SoundKind } from '#lib/sound/index.ts';
 import type { PuzzleRecord, Store } from '#lib/store/index.ts';
 import type { Band, Catalog } from './catalog.ts';
 import type { Puzzle } from './index.ts';

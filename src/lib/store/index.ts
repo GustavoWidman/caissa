@@ -64,6 +64,8 @@ export type BoardThemeId = 'green' | 'brown' | 'blue' | 'slate' | 'walnut';
 export type PieceSetId = 'staunty' | 'tatiana' | 'gioco' | 'cardinal' | 'maestro' | 'cburnett';
 /** The key that makes a left-button drag draw, the way a right-button drag does. */
 export type DrawKeyId = 'alt' | 'ctrl' | 'shift' | 'meta' | 'off';
+/** The material the sounds are made of: ruido's themes of the same names. */
+export type SoundThemeId = 'wood' | 'glass' | 'synth';
 
 /** The face the player picked for themselves. */
 export interface OwnFace {
@@ -98,7 +100,11 @@ export interface SyncedSettings {
 /** The settings that stay on one device, which has its own speakers and keyboard. */
 export interface DeviceSettings {
 	readonly drawKey: DrawKeyId;
-	readonly sound: { readonly enabled: boolean; readonly volume: number };
+	readonly sound: {
+		readonly enabled: boolean;
+		readonly volume: number;
+		readonly theme: SoundThemeId;
+	};
 }
 
 export interface Settings extends SyncedSettings, DeviceSettings {

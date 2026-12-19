@@ -410,7 +410,7 @@ and 16 sockets go a lot less far.
 │   │   ├── store/       # indexeddb, import and export, the derived rating
 │   │   ├── puzzles/     # the puzzle set's catalog, the trainer, its judge, picker and rating
 │   │   ├── board/       # the chessground board, themes, pieces, marks
-│   │   ├── sound/       # synthesized move sounds
+│   │   ├── sound/       # move and game sounds, synthesized with ruido
 │   │   └── ui/          # the component kit
 │   ├── routes/          # home, play, friend rooms, puzzles, review, analysis, games, settings
 │   └── service-worker/  # precache and offline navigation

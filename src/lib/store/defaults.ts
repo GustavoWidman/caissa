@@ -29,6 +29,6 @@ export const DEFAULT_SETTINGS: Settings = {
 	autoQueen: false,
 	confirmResign: true,
 	typeMoves: false,
-	sound: { enabled: true, volume: 0.7 },
+	sound: { enabled: true, volume: 0.7, theme: 'wood' },
 	assists: DEFAULT_ASSISTS
 };
