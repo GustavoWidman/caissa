@@ -26,6 +26,12 @@
 		{ value: 'slow', label: 'Slow' }
 	] as const;
 
+	const SOUND_THEME_OPTIONS = [
+		{ value: 'wood', label: 'Wood' },
+		{ value: 'glass', label: 'Glass' },
+		{ value: 'synth', label: 'Synth' }
+	] as const;
+
 	const DRAW_KEY_OPTIONS = [
 		...(['alt', 'ctrl', 'shift', 'meta'] as const).map((value) => ({
 			value,
@@ -105,6 +111,20 @@
 							settings.update({ sound: { ...s.sound, volume: Number(e.currentTarget.value) } });
 							sliding = null;
 							playSound('move');
+						}}
+					/>
+				{/snippet}
+			</ListRow>
+			<ListRow title="Theme" disabled={!s.sound.enabled}>
+				{#snippet trailing()}
+					<Segmented
+						label="Sound theme"
+						options={SOUND_THEME_OPTIONS}
+						value={s.sound.theme}
+						disabled={!s.sound.enabled}
+						onchange={(theme) => {
+							settings.update({ sound: { ...s.sound, theme } });
+							void playSound('move');
 						}}
 					/>
 				{/snippet}

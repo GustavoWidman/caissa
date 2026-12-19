@@ -3,10 +3,11 @@
 		options: readonly { readonly value: T; readonly label: string }[];
 		value: T;
 		label: string;
+		disabled?: boolean;
 		onchange?: (value: T) => void;
 	}
 
-	let { options, value = $bindable(), label, onchange }: Props = $props();
+	let { options, value = $bindable(), label, disabled = false, onchange }: Props = $props();
 
 	const index = $derived(
 		Math.max(
@@ -31,6 +32,7 @@
 			aria-checked={option.value === value}
 			class="hit-area"
 			class:selected={option.value === value}
+			{disabled}
 			onclick={() => {
 				value = option.value;
 				onchange?.(option.value);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { drag, startLocalGame } from './app.ts';
+import { drag, open, startLocalGame, storedSetting } from './app.ts';
 
 /** A sound the app played, as its loudest sample and its first channel's samples summed. */
 interface Heard {
@@ -46,6 +46,34 @@ function audible({ peak }: Heard) {
 	expect(peak).toBeGreaterThan(0.1);
 	expect(peak).toBeLessThan(1);
 }
+
+test('each sound theme sets down a piece of its own material', async ({ page }) => {
+	await open(page, 'gameplay');
+	const themes = page.getByRole('radiogroup', { name: 'Sound theme' });
+	const prints: number[] = [];
+	for (const [name, theme] of [
+		['Glass', 'glass'],
+		['Synth', 'synth'],
+		['Wood', 'wood']
+	] as const) {
+		const before = (await heard(page)).length;
+		await themes.getByRole('radio', { name }).click();
+		const sound = await next(page, before);
+		audible(sound);
+		prints.push(sound.print);
+		await expect.poll(() => storedSetting(page, 'sound')).toMatchObject({ theme });
+	}
+	expect(new Set(prints).size).toBe(3);
+});
+
+test('the sound theme waits while sounds are off', async ({ page }) => {
+	await open(page, 'gameplay');
+	await page.getByText('Sounds', { exact: true }).click();
+	await expect(page.getByRole('switch', { name: 'Sounds' })).not.toBeChecked();
+	await expect(
+		page.getByRole('radiogroup', { name: 'Sound theme' }).getByRole('radio', { name: 'Glass' })
+	).toBeDisabled();
+});
 
 test('a game sounds its start and every move', async ({ page }) => {
 	await startLocalGame(page);
