@@ -444,8 +444,8 @@ labeled `no-release`.
 a push to main with a version that has no release yet builds the site for each system and the
 server for each linux, pushes them to cache.r3dlust.com pinned as `caissa-<system>` and
 `caissa-server-<system>`, then tags `v<version>` and publishes a github release listing the
-commits since the last one. a host that deploys the release downloads both instead of building
-them.
+commits since the last one. the `stable` branch moves to it last, so a host that follows
+`github:GustavoWidman/caissa/stable` downloads both instead of building them.
 
 ---
 
