@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="288" viewBox="0 0 600 288" role="img" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+<title>how often a bot plays the move a person played in the same position, by the person&#x27;s rating. 600–900: 36% with maia, 20% with a weakened stockfish. 1000–1300: 46% with maia, 26% with a weakened stockfish. 1400–1700: 50% with maia, 27% with a weakened stockfish. 1800–2000: 52% with maia, 32% with a weakened stockfish. 2100–2300: 55% with maia, 37% with a weakened stockfish. 2400–2700: 58% with maia, 42% with a weakened stockfish.</title>
+<text x="0.0" y="17.0" fill="#f0f6fc" font-size="16" font-weight="600" text-anchor="start">how often a bot plays the move a person played</text>
+<text x="32.0" y="241.0" fill="#9198a1" font-size="14" font-weight="400" text-anchor="end">0%</text>
+<path d="M40 236.0H500" stroke="#3d444d"/>
+<text x="32.0" y="186.7" fill="#9198a1" font-size="14" font-weight="400" text-anchor="end">20%</text>
+<path d="M40 181.7H500" stroke="#3d444d" stroke-dasharray="2 5"/>
+<text x="32.0" y="132.4" fill="#9198a1" font-size="14" font-weight="400" text-anchor="end">40%</text>
+<path d="M40 127.4H500" stroke="#3d444d" stroke-dasharray="2 5"/>
+<text x="32.0" y="78.1" fill="#9198a1" font-size="14" font-weight="400" text-anchor="end">60%</text>
+<path d="M40 73.1H500" stroke="#3d444d" stroke-dasharray="2 5"/>
+<text x="64.0" y="258.0" fill="#9198a1" font-size="13" font-weight="400" text-anchor="middle">600–900</text>
+<text x="146.4" y="258.0" fill="#9198a1" font-size="13" font-weight="400" text-anchor="middle">1000–1300</text>
+<text x="228.8" y="258.0" fill="#9198a1" font-size="13" font-weight="400" text-anchor="middle">1400–1700</text>
+<text x="311.2" y="258.0" fill="#9198a1" font-size="13" font-weight="400" text-anchor="middle">1800–2000</text>
+<text x="393.6" y="258.0" fill="#9198a1" font-size="13" font-weight="400" text-anchor="middle">2100–2300</text>
+<text x="476.0" y="258.0" fill="#9198a1" font-size="13" font-weight="400" text-anchor="middle">2400–2700</text>
+<text x="270.0" y="280.0" fill="#9198a1" font-size="14" font-weight="400" text-anchor="middle">rating of the person</text>
+<path d="M64.0 183.1L146.4 164.6L228.8 164.1L311.2 148.3L393.6 135.6L476.0 122.5" fill="none" stroke="#7d8590" stroke-width="2.5" stroke-linejoin="round"/>
+<circle cx="64.0" cy="183.1" r="5" fill="#7d8590" stroke="#0d1117" stroke-width="2"/>
+<text x="64.0" y="171.1" fill="#f0f6fc" font-size="14" font-weight="600" text-anchor="middle">20%</text>
+<circle cx="146.4" cy="164.6" r="5" fill="#7d8590" stroke="#0d1117" stroke-width="2"/>
+<circle cx="228.8" cy="164.1" r="5" fill="#7d8590" stroke="#0d1117" stroke-width="2"/>
+<text x="228.8" y="152.1" fill="#f0f6fc" font-size="14" font-weight="600" text-anchor="middle">27%</text>
+<circle cx="311.2" cy="148.3" r="5" fill="#7d8590" stroke="#0d1117" stroke-width="2"/>
+<circle cx="393.6" cy="135.6" r="5" fill="#7d8590" stroke="#0d1117" stroke-width="2"/>
+<circle cx="476.0" cy="122.5" r="5" fill="#7d8590" stroke="#0d1117" stroke-width="2"/>
+<text x="476.0" y="110.5" fill="#f0f6fc" font-size="14" font-weight="600" text-anchor="middle">42%</text>
+<text x="502.0" y="127.5" fill="#f0f6fc" font-size="14" font-weight="400" text-anchor="start">stockfish,</text>
+<text x="502.0" y="144.5" fill="#f0f6fc" font-size="14" font-weight="400" text-anchor="start">made weaker</text>
+<path d="M64.0 138.8L146.4 111.7L228.8 99.5L311.2 94.0L393.6 85.9L476.0 78.6" fill="none" stroke="#5f9e40" stroke-width="2.5" stroke-linejoin="round"/>
+<circle cx="64.0" cy="138.8" r="5" fill="#5f9e40" stroke="#0d1117" stroke-width="2"/>
+<text x="64.0" y="126.8" fill="#f0f6fc" font-size="14" font-weight="600" text-anchor="middle">36%</text>
+<circle cx="146.4" cy="111.7" r="5" fill="#5f9e40" stroke="#0d1117" stroke-width="2"/>
+<circle cx="228.8" cy="99.5" r="5" fill="#5f9e40" stroke="#0d1117" stroke-width="2"/>
+<text x="228.8" y="87.5" fill="#f0f6fc" font-size="14" font-weight="600" text-anchor="middle">50%</text>
+<circle cx="311.2" cy="94.0" r="5" fill="#5f9e40" stroke="#0d1117" stroke-width="2"/>
+<circle cx="393.6" cy="85.9" r="5" fill="#5f9e40" stroke="#0d1117" stroke-width="2"/>
+<circle cx="476.0" cy="78.6" r="5" fill="#5f9e40" stroke="#0d1117" stroke-width="2"/>
+<text x="476.0" y="66.6" fill="#f0f6fc" font-size="14" font-weight="600" text-anchor="middle">58%</text>
+<text x="502.0" y="83.6" fill="#f0f6fc" font-size="14" font-weight="600" text-anchor="start">maia</text>
+</svg>
