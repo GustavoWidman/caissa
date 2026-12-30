@@ -1,0 +1,78 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /server
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: America/Sao_Paulo
+    allow:
+      - dependency-type: all
+    ignore:
+      # the version axum runs on: the errors of any other one compile and are never recognized
+      - dependency-name: tungstenite
+    groups:
+      crates:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    labels: [no-release]
+    commit-message:
+      prefix: build
+      include: scope
+
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: America/Sao_Paulo
+    ignore:
+      # TypeScript 7 does not run under bun, which runs the check
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+    groups:
+      packages:
+        patterns: ["*"]
+        # one pull request each, as they decide how the bots play and how the site sounds
+        exclude-patterns: ["stockfish", "onnxruntime-web", "@anaarsonist/ruido"]
+        update-types: [minor, patch]
+    labels: [no-release]
+    commit-message:
+      prefix: build
+      include: scope
+
+  - package-ecosystem: nix
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: America/Sao_Paulo
+    # upstreamer's releases come from the same hands, so they need no waiting time
+    cooldown:
+      default-days: 3
+      exclude: [upstreamer]
+    groups:
+      inputs:
+        patterns: ["*"]
+    labels: [no-release]
+    commit-message:
+      prefix: build
+      include: scope
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: America/Sao_Paulo
+    groups:
+      actions:
+        patterns: ["*"]
+    labels: [no-release]
+    commit-message:
+      prefix: build
+      include: scope
