@@ -23,7 +23,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Require a version bump or the no-release label
@@ -47,7 +47,7 @@ jobs:
     if: github.event_name == 'pull_request' || inputs.nix
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # the relay's NixOS test boots a VM, which needs /dev/kvm open to the runner's user
       - name: Open KVM to the runner
         run: |
@@ -55,7 +55,7 @@ jobs:
             | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: nixbuild/nix-quick-install-action@v34
+      - uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
         with:
           nix_conf: |
             substituters = https://cache.nixos.org/ https://cache.r3dlust.com
@@ -71,7 +71,7 @@ jobs:
           printf '%s\n' "$tree" > "$RUNNER_TEMP/nix-check-tree"
           printf 'tree=%s\n' "$tree" >> "$GITHUB_OUTPUT"
       - if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nix-check-${{ steps.tree.outputs.tree }}
           path: ${{ runner.temp }}/nix-check-tree

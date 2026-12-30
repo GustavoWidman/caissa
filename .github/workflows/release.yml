@@ -24,7 +24,7 @@ jobs:
     outputs:
       release: ${{ steps.find.outputs.release }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
       - id: find
@@ -56,7 +56,7 @@ jobs:
     outputs:
       run: ${{ steps.find.outputs.run }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
       - id: find
@@ -98,10 +98,10 @@ jobs:
           - system: aarch64-darwin
             runner: macos-15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-      - uses: nixbuild/nix-quick-install-action@v34
+      - uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
         with:
           nix_conf: |
             substituters = https://cache.nixos.org/ https://cache.r3dlust.com
@@ -110,7 +110,7 @@ jobs:
             max-jobs = auto
       - name: Configure the niks3 cache
         id: cache
-        uses: Mic92/niks3-action@v1
+        uses: Mic92/niks3-action@6eb1248f040c37bebec898f7939f1b66532e012c # v1.13.0
         with:
           server-url: https://cache.r3dlust.com
           substituter: https://cache.r3dlust.com
@@ -151,7 +151,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
