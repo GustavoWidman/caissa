@@ -31,7 +31,7 @@
         (lib.fileset.maybeMissing ../static)
       ];
 
-      bunDeps = bunLib.fetchBunDeps { bunNix = ../.bun.nix; };
+      bunDeps = bunLib.fetchBunDeps { bunNix = ./bun-deps.nix; };
 
       caissa = bunLib.mkDerivation {
         pname = "caissa";

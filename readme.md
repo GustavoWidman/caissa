@@ -166,8 +166,6 @@ bun run test           # unit tests with the real engine, and the relay's
 
 # end to end, on webkit at phone size and chromium at desktop size
 PORT=4391 bunx playwright test
-
-nix develop -c lock    # after changing dependencies, to refresh .bun.nix
 ```
 
 the dev server passes `/relay/*` and `/sync/v1` on to `127.0.0.1:$RELAY_PORT`, 8790 unless you set it. the end-to-end tests start a relay of their own at `$PORT + 2000`.

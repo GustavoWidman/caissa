@@ -1,7 +1,6 @@
-{ bun2nix, ... }:
-{
+_: {
   perSystem =
-    { pkgs, system, ... }:
+    { pkgs, ... }:
     {
       devshells.default = {
         motd = "";
@@ -10,20 +9,6 @@
           nodejs
         ];
         commands = [
-          {
-            name = "lock";
-            help = "regenerate .bun.nix from bun.lock";
-            # bun2nix refuses lockfileVersion 2, although the package layout it reads is the
-            # same as in version 1.
-            command = ''
-              set -eu
-              cd "$PRJ_ROOT"
-              lock=$(mktemp)
-              trap 'rm -f "$lock"' EXIT
-              sed 's/"lockfileVersion": 2,/"lockfileVersion": 1,/' bun.lock > "$lock"
-              ${bun2nix.packages.${system}.default}/bin/bun2nix --lock-file "$lock" --output-file .bun.nix
-            '';
-          }
           {
             name = "e2e";
             help = "build the site, then run the end-to-end suite on a phone and a desktop";
