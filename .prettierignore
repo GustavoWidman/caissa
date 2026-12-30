@@ -1,5 +1,4 @@
 bun.lock
-.bun.nix
 /static/engine
 /static/pieces
 /src/lib/chess/openings.json
