@@ -10,11 +10,9 @@
       url = "github:baileyluTCD/bun2nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # The proxy the NixOS module configures, for the VM test that serves the site through it.
-    upstreamer = {
-      url = "github:GustavoWidman/upstreamer";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+    # The proxy the NixOS module configures, for the VM test that serves the site through it. With
+    # its own nixpkgs, which is what cache.r3dlust.com holds a build of.
+    upstreamer.url = "github:GustavoWidman/upstreamer/stable";
   };
 
   outputs =
